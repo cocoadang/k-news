@@ -144,7 +144,11 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
           // widening discovery or reopening uncertain caption calls.
           if(isWallstreet&&r.hold===VIDIQ_QUOTA_HOLD)r.wallstreetCaptionQuotaDeferred=true;
           const waitMs=isWallstreet&&r.wallstreetCaptionQuotaDeferred?WALLSTREET_QUOTA_WAIT_MS:CAPTION_WAIT_MS;
-          if(r.stage==='text_waiting'&&now-r.firstSeen>=waitMs){
+          const recoverExpired=Boolean(manualRunId)&&usesSupadata&&r.stage==='text_caption_expired'&&
+            r.hold==='caption_not_obtained_within_48h'&&!r.supadataAttempts&&
+            Number.isFinite(r.video.publishedAt)&&now-r.video.publishedAt<=7*86400000;
+          if(recoverExpired)r.stage='text_waiting';
+          if(!recoverExpired&&r.stage==='text_waiting'&&now-r.firstSeen>=waitMs){
             r.stage='text_caption_expired';r.hold=waitMs===CAPTION_WAIT_MS?'caption_not_obtained_within_48h':'caption_quota_wait_window_elapsed';continue;
           }
           if(r.stage==='text_waiting'&&isWallstreet&&c.vidiqApproved===true&&captions){

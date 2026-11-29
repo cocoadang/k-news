@@ -229,7 +229,10 @@ function FearGreedBand({rating}: {rating: string}) {
   const {lang} = useLang();
   const band = fearGreedBands[rating];
   return <span className="whitespace-nowrap text-[10px] sm:text-sm" title={band.range}>
-    {lang === 'en' ? rating : band.labelKo}{' '}
+    {lang === 'en' && rating.startsWith('extreme ') ? <>
+      <span className="sr-only sm:not-sr-only">{rating}</span>
+      <span aria-hidden="true" className="sm:hidden">{rating.replace('extreme ', 'Ext. ')}</span>
+    </> : lang === 'en' ? rating : band.labelKo}{' '}
     <span className="tabular-nums text-slate-400">{band.cutoff}</span>
   </span>;
 }

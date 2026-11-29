@@ -51,7 +51,7 @@ test('rolling Supadata budget keeps legacy reservations and accepts renewed cred
  assert.equal(reserveSupadata(s,balance,start+day,c),false);
  refundSupadata(s,start);
  assert.equal(reserveSupadata(s,balance,start+day,c),true);
- assert.equal(reserveSupadata(s,balance,start+32*day,c),true);
+ assert.equal(reserveSupadata(s,balance,start+31*day,c),true);
  assert.equal(s.supadata.used,2);
- assert.throws(()=>reserveSupadata(s,{...balance,organizationId:'wrong'},start+32*day,c));
+ assert.throws(()=>reserveSupadata(s,{...balance,organizationId:'wrong'},start+31*day,c));
 });

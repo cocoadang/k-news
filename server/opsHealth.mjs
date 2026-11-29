@@ -94,13 +94,12 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
         reviewRequired:recent.filter(r=>youtube.videos[r.id]?.summaryAutoRetry?.status==='review_required'||youtube.videos[r.id]?.summaryAutoRetry?.status==='inflight').length},
       recent, counts: { done: recent.filter(r => DONE.includes(r.stage)).length, active: recent.filter(r => ACTIVE.includes(r.stage)).length, failed: failed.length },
       summaryBudget: { todayMicros: textDay, dailyLimitMicros: config.dailySummaryMicros ?? null, monthMicros: textMonth, monthlyLimitMicros: config.monthlySummaryMicros ?? null, monthPct: pct(textMonth, config.monthlySummaryMicros) },
-      supadata: sd ? { used: sd.used ?? 0, cycleLimit: config.supadataCycleLimit ?? null, usedPct: pct(sd.used ?? 0, config.supadataCycleLimit), today: sd.days?.[today] ?? 0, dailyLimit: config.supadataDailyLimit ?? null, cycleEnd: sd.end ?? null } : null,
+      supadata: sd ? { used: sd.used ?? 0, cycleLimit: config.supadataCycleLimit ?? null, usedPct: pct(sd.used ?? 0, config.supadataCycleLimit), today: sd.days?.[today] ?? 0, dailyLimit: config.supadataDailyLimit ?? null, cycleEnd: sd.end ?? null, ...(sd.mode==='rolling' ? {budgetMode:'rolling',windowDays:31} : {}) } : null,
       ceoVideo: { month: ceoMonth, monthlyLimit: config.ceoVideo?.monthlyVideos ?? null },
     };
     if (yt.summaryBudget.monthPct >= 80) issues.push(`유튜브 요약 예산 ${yt.summaryBudget.monthPct}% 사용`);
     if (yt.supadata?.usedPct >= 80) issues.push(`Supadata 사용량 ${yt.supadata.usedPct}%`);
-    // Supadata 결제 주기는 Cloud Run 환경변수(KNEWS_SUPADATA_WINDOW_START/END)로 명시하며, 만료되면 자막 수집이 조용히 멈춘다.
-    const windowEnd = Number.isFinite(config.supadataCycleEnd) ? config.supadataCycleEnd : null;
+    const windowEnd = config.supadataRollingBudget!==true && Number.isFinite(config.supadataCycleEnd) ? config.supadataCycleEnd : null;
     if (windowEnd !== null) { yt.supadataWindowEnd = windowEnd; if (now >= windowEnd) issues.push(`Supadata 결제 주기 설정 만료(${kstDay(windowEnd)}) — KNEWS_SUPADATA_WINDOW_START/END 갱신 필요`); }
     const supadataHeld = recent.filter(r => r.stage === 'text_waiting' && /^supadata_/.test(r.hold || '') && now - (r.firstSeen || now) >= 6 * H);
     if (supadataHeld.length) issues.push(`Supadata 자막 대기 6시간 이상 ${supadataHeld.length}건(${supadataHeld[0].hold})`);

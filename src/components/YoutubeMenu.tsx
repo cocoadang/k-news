@@ -14,6 +14,32 @@ export function YoutubeMenu({isAdmin,onLogin}:{isAdmin:boolean;onLogin:()=>void}
   const [videos,setVideos]=useState<Video[]>([]),[selected,setSelected]=useState<string|null>(null),[filter,setFilter]=useState('all');
   const [status,setStatus]=useState<'loading'|'ready'|'error'|'auth'>('loading');
   const [version,setVersion]=useState(0);
+  const [running,setRunning]=useState(false);
+  const [runMessage,setRunMessage]=useState('');
+  async function runCollection() {
+    setRunning(true);
+    setRunMessage('');
+    try {
+      const response = await fetch('/api/admin/wallstreet/run', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {'X-Knews-Run-Id': crypto.randomUUID()},
+      });
+      const result = await response.json();
+      if (!response.ok || result.status !== 'processed') {
+        setRunMessage(result.status === 'manual_throttled'
+          ? t('최근에 실행했습니다. 10분 뒤 다시 시도해 주세요.', 'Recently run. Try again in 10 minutes.')
+          : t('수집 요청을 완료하지 못했습니다.', 'The collection request could not be completed.'));
+        return;
+      }
+      setRunMessage(t('수집 실행을 마쳤습니다.', 'Collection run finished.'));
+      setVersion(current => current + 1);
+    } catch {
+      setRunMessage(t('수집 결과를 확인하지 못했습니다.', 'Could not verify the collection result.'));
+    } finally {
+      setRunning(false);
+    }
+  }
   const listPosition=useRef(0);
   const openVideo=(id:string)=>{listPosition.current=window.scrollY;setSelected(id);window.scrollTo(0,0);};
   const closeVideo=()=>{setSelected(null);requestAnimationFrame(()=>{window.scrollTo(0,listPosition.current);document.getElementById(`video-${selected}`)?.focus({preventScroll:true});});};
@@ -31,6 +57,12 @@ export function YoutubeMenu({isAdmin,onLogin}:{isAdmin:boolean;onLogin:()=>void}
   const video=videos.find(v=>v.id===selected);
   const button=buttonClass.secondary;
   return <section aria-label={t('유튜브 요약','YouTube summaries')} className="min-w-0 space-y-4 text-slate-200">
+    {isAdmin && !video && <div className="flex flex-wrap items-center gap-2">
+      <button type="button" className={button} disabled={running} onClick={runCollection}>
+        {running ? t('영상 수집 중…', 'Collecting videos…') : t('지금 영상 수집', 'Collect videos now')}
+      </button>
+      {runMessage && <span role="status" className="text-sm text-slate-300">{runMessage}</span>}
+    </div>}
     {     status==='loading'?<p role="status">{t('저장된 요약을 불러오는 중입니다.','Loading saved summaries…')}</p>:
      status==='error'?<p role="alert">{t('요약을 불러오지 못했습니다. 잠시 후 다시 접속해 주세요.','Could not load saved results. Please refresh in a moment.')}</p>:
      video?<article className="youtube-detail min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:p-6">

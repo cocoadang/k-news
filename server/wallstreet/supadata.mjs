@@ -34,10 +34,22 @@ export function createSupadataProvider({apiKey,organizationId,approved=false,fet
 // Billing-cycle dates are explicit verified settings; expiry holds instead of assuming a reset.
 export function reserveSupadata(state,balance,now,c){
   if(balance?.organizationId!==c.supadataOrganizationId||balance.maximum!==100||!Number.isSafeInteger(balance.remaining)||balance.remaining<0||balance.remaining>100||
-    !Number.isFinite(c.supadataCycleStart)||!Number.isFinite(c.supadataCycleEnd)||now<c.supadataCycleStart||now>=c.supadataCycleEnd||
     !Number.isSafeInteger(c.supadataCycleLimit)||c.supadataCycleLimit<1||c.supadataCycleLimit>98||
     !Number.isSafeInteger(c.supadataDailyLimit)||c.supadataDailyLimit<1||c.supadataDailyLimit>c.supadataCycleLimit)throw Error('supadata_free_budget_unverified');
-  const cycle=String(c.supadataCycleStart),day=new Date(now+9*3600000).toISOString().slice(0,10);
+  const day=new Date(now+9*3600000).toISOString().slice(0,10);
+  if(c.supadataRollingBudget===true){
+    const firstDay=new Date(now+9*3600000-30*86400000).toISOString().slice(0,10);
+    const days=Object.fromEntries(Object.entries(state.supadata?.days||{}).filter(([date])=>date>=firstDay));
+    const used=Object.values(days).reduce((sum,count)=>sum+count,0);
+    const today=days[day]||0;
+    // Reserve against fresh provider credits, leaving room for same-day calls whose charges may not be visible yet.
+    const budget=state.supadata={mode:'rolling',used,days};
+    if(used>=c.supadataCycleLimit||today>=c.supadataDailyLimit||balance.remaining<=today)return false;
+    budget.used++;days[day]=today+1;return true;
+  }
+  if(!Number.isFinite(c.supadataCycleStart)||!Number.isFinite(c.supadataCycleEnd)||now<c.supadataCycleStart||now>=c.supadataCycleEnd)
+    throw Error('supadata_free_budget_unverified');
+  const cycle=String(c.supadataCycleStart);
   state.supadata ||= {cycle,end:c.supadataCycleEnd,used:0,shadowRemaining:balance.remaining,days:{}};
   if(state.supadata.cycle!==cycle){if(state.supadata.end>now)throw Error('supadata_cycle_changed_early');state.supadata={cycle,end:c.supadataCycleEnd,used:0,shadowRemaining:balance.remaining,days:{}};}
   const budget=state.supadata;budget.shadowRemaining=Math.min(budget.shadowRemaining,balance.remaining);
@@ -48,5 +60,5 @@ export function reserveSupadata(state,balance,now,c){
 // Undo one reservation when the provider balance proves the failed request was not charged.
 export function refundSupadata(state,now){
   const b=state.supadata;if(!b)return;const day=new Date(now+9*3600000).toISOString().slice(0,10);
-  if(b.used>0)b.used--;if((b.days?.[day]||0)>0)b.days[day]--;b.shadowRemaining++;
+  if(b.used>0)b.used--;if((b.days?.[day]||0)>0)b.days[day]--;if(b.mode!=='rolling')b.shadowRemaining++;
 }

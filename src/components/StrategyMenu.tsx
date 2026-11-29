@@ -217,21 +217,21 @@ const indicatorHistory = {
 
 type IndicatorHistoryKey = keyof typeof indicatorHistory;
 
-const fearGreedBands: Record<string, {labelKo: string; range: string}> = {
-  'extreme fear': {labelKo: '극단적 공포', range: '< 25'},
-  fear: {labelKo: '공포', range: '25–<45'},
-  neutral: {labelKo: '중립', range: '45–<55'},
-  greed: {labelKo: '탐욕', range: '55–<75'},
-  'extreme greed': {labelKo: '극단적 탐욕', range: '≥ 75'},
+const fearGreedBands: Record<string, {labelKo: string; cutoff: string; range: string}> = {
+  'extreme fear': {labelKo: '극단적공포', cutoff: '<25', range: '0–<25'},
+  fear: {labelKo: '공포', cutoff: '<45', range: '25–<45'},
+  neutral: {labelKo: '중립', cutoff: '<55', range: '45–<55'},
+  greed: {labelKo: '탐욕', cutoff: '<75', range: '55–<75'},
+  'extreme greed': {labelKo: '극단적탐욕', cutoff: '≥75', range: '75–100'},
 };
 
 function FearGreedBand({rating}: {rating: string}) {
   const {lang} = useLang();
   const band = fearGreedBands[rating];
-  return <>
-    <span className="sr-only sm:not-sr-only">{lang === 'en' ? rating : band.labelKo}{' '}</span>
-    <span className="whitespace-nowrap tabular-nums sm:ml-1 sm:text-xs sm:font-normal sm:text-slate-400">{band.range}</span>
-  </>;
+  return <span className="whitespace-nowrap text-[10px] sm:text-sm" title={band.range}>
+    {lang === 'en' ? rating : band.labelKo}{' '}
+    <span className="tabular-nums text-slate-400">{band.cutoff}</span>
+  </span>;
 }
 
 const drawdownHistoryPeriod = {start: '1986-01-02', end: '2026-11-20'};
@@ -247,7 +247,9 @@ function IndicatorHistory({indicator}: {indicator: IndicatorHistoryKey}) {
   return <section id="indicator-history" className={`${card} col-span-full`}>
     <h3 className="text-sm font-semibold text-white">{t('과거 발생 통계', 'Historical threshold entries')} · {indicator === 'vix' ? 'VIX' : indicator === 'fear' ? 'Fear & Greed' : 'QQQ RSI(14)'}</h3>
     <div className="mt-2"><ComparisonTable head={[t('구간', 'Threshold'), t('발생 횟수', 'Entries'), t('발생 빈도', 'Frequency'), t('최근 도달일', 'Last entry'), t('간격 중앙값', 'Median gap')]}
-      shortHead={[t('구간', 'Threshold'), t('횟수', 'Count'), t('빈도', 'Rate'), t('최근일', 'Last date'), t('중앙값', 'Median')]} columnWidths={['w-[21%] sm:w-[24%]', 'w-[13%] sm:w-[19%]', 'w-[20%] sm:w-[19%]', 'w-[25%] sm:w-[19%]']}
+      shortHead={[t('구간', 'Threshold'), t('횟수', 'Count'), t('빈도', 'Rate'), t('최근일', 'Last date'), t('중앙값', 'Median')]} columnWidths={indicator === 'fear'
+        ? ['w-[29%] sm:w-[24%]', 'w-[10%] sm:w-[19%]', 'w-[18%] sm:w-[19%]', 'w-[25%] sm:w-[19%]']
+        : ['w-[21%] sm:w-[24%]', 'w-[13%] sm:w-[19%]', 'w-[20%] sm:w-[19%]', 'w-[25%] sm:w-[19%]']}
       rows={history.rows.map(([threshold, count, date, median]) => ({
         key: threshold,
         title: indicator === 'fear' ? <FearGreedBand rating={threshold}/> : threshold,

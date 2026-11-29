@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSupadataProvider,reserveSupadata} from './supadata.mjs';
+import {createSupadataProvider,reserveSupadata,refundSupadata} from './supadata.mjs';
 import {createGeminiTextSdkClient} from './providers.mjs';
 import {boundedSummarizer} from './summaryClient.mjs';
 const config={supadataOrganizationId:'expected',supadataCycleStart:100,supadataCycleEnd:10000,supadataCycleLimit:2,supadataDailyLimit:2};
@@ -39,4 +39,19 @@ test('caption text uses stateless bounded Interactions with retry disabled',asyn
  await assert.rejects(()=>s.summarize({instruction:'SYNTHETIC_TEST_KEY_0',segments:[],maxCostMicros:6500}),/budget/);assert.equal(calls.length,0);
  await s.summarize({instruction:'SYNTHETIC_TEST_KEY_0',segments:[],maxCostMicros:7000});assert.equal(calls.length,1);
  assert.equal(calls[0].body.store,false);assert.equal(calls[0].body.generation_config.max_output_tokens,2500);assert.equal(calls[0].body.tools,undefined);assert.equal(calls[0].options.maxRetries,0);
+});
+
+test('rolling Supadata budget keeps legacy reservations and accepts renewed credits without a configured date',()=>{
+ const start=Date.parse('2026-11-29T03:00:00Z'),day=86400000;
+ const c={...config,supadataRollingBudget:true};
+ const s={supadata:{cycle:'old',end:start-1,used:1,shadowRemaining:0,days:{'2026-11-29':1}}};
+ assert.equal(reserveSupadata(s,{...balance,remaining:0},start,c),false);
+ assert.equal(reserveSupadata(s,{...balance,remaining:1},start,c),false);
+ assert.equal(reserveSupadata(s,balance,start,c),true);
+ assert.equal(reserveSupadata(s,balance,start+day,c),false);
+ refundSupadata(s,start);
+ assert.equal(reserveSupadata(s,balance,start+day,c),true);
+ assert.equal(reserveSupadata(s,balance,start+32*day,c),true);
+ assert.equal(s.supadata.used,2);
+ assert.throws(()=>reserveSupadata(s,{...balance,organizationId:'wrong'},start+32*day,c));
 });

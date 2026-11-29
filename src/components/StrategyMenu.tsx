@@ -218,19 +218,19 @@ const indicatorHistory = {
 type IndicatorHistoryKey = keyof typeof indicatorHistory;
 
 const fearGreedBands: Record<string, {labelKo: string; range: string}> = {
-  'extreme fear': {labelKo: '극단적 공포', range: '0–<25'},
+  'extreme fear': {labelKo: '극단적 공포', range: '< 25'},
   fear: {labelKo: '공포', range: '25–<45'},
   neutral: {labelKo: '중립', range: '45–<55'},
   greed: {labelKo: '탐욕', range: '55–<75'},
-  'extreme greed': {labelKo: '극단적 탐욕', range: '75–100'},
+  'extreme greed': {labelKo: '극단적 탐욕', range: '≥ 75'},
 };
 
 function FearGreedBand({rating}: {rating: string}) {
   const {lang} = useLang();
   const band = fearGreedBands[rating];
   return <>
-    <span>{lang === 'en' ? rating : band.labelKo}</span>
-    <span className="block whitespace-nowrap text-[10px] font-normal text-slate-400 tabular-nums sm:ml-2 sm:inline sm:text-xs">{band.range}</span>
+    <span className="sr-only sm:not-sr-only">{lang === 'en' ? rating : band.labelKo}{' '}</span>
+    <span className="whitespace-nowrap tabular-nums sm:ml-1 sm:text-xs sm:font-normal sm:text-slate-400">{band.range}</span>
   </>;
 }
 

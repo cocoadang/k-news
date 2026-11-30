@@ -11,7 +11,7 @@ test('deployment switch enables approved nonzero limits and preserves exclusions
  assert.equal(c.model,'gpt-6-luna');assert.equal(c.automaticSummaryRetries,false);
  assert.equal(c.supadataDailyLimit,6);assert.equal(c.supadataCycleLimit,90);assert.equal(c.paidFallback,false);assert.equal(c.counterEvidenceRequired,true);
  assert.ok(c.vidiqApproved&&c.supadataApproved&&c.discoveryApproved&&c.summaryApproved&&c.deliveryApproved);
- assert.deepEqual(c.dailyCheckTimes,['09:00','15:00']);assert.equal(c.recipient,PUBLIC_CHANNEL_ID);assert.equal(c.excludedVideoIds.length,4);
+ assert.deepEqual(c.dailyCheckTimes,['03:00','09:00','15:00','21:00']);assert.equal(c.recipient,PUBLIC_CHANNEL_ID);assert.equal(c.excludedVideoIds.length,4);
 });
 
 

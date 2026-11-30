@@ -6,6 +6,11 @@ import { normalizeForMatch } from '../../src/ceo/text';
 import { KoLedger, KoLedgerState, KoResult, availableNano, outstandingNano, utcMonth } from './koLedger';
 import { numbersMatch } from '../newsTitleKo.mjs';
 
+export type KoStatement = Omit<CeoStatement, 'kind'> & {
+  kind: CeoStatement['kind'] | 'social_post';
+  aiTranslationKo?: string;
+};
+
 export const KO_MODEL = 'gpt-6-luna';
 export const KO_PROMPT_VERSION = 'ko-sum-2';
 export const KO_CONFIG_VERSION = 'c2:openai:json:none:max512:noretry';
@@ -32,19 +37,19 @@ export interface KoClient {
   }>;
 }
 
-const primaryExcerpt = (s: CeoStatement) => s.evidence.find(e => normalizeForMatch(e.excerpt).includes(normalizeForMatch(s.quoteText || '')))?.excerpt ?? null;
+const primaryExcerpt = (s: KoStatement) => s.evidence.find(e => normalizeForMatch(e.excerpt).includes(normalizeForMatch(s.quoteText || '')))?.excerpt ?? null;
 
 /** 캐시 키: 실제 입력(인용+근거) 해시 + 대상 언어 + 프롬프트·설정·모델 버전 */
-function versionedKoJobKey(s: CeoStatement, version: string): string | null {
+function versionedKoJobKey(s: KoStatement, version: string): string | null {
   const ex = primaryExcerpt(s);
   if (s.kind !== 'direct_quote' || !s.quoteText || !ex) return null;
   return crypto.createHash('sha256').update([version, KO_CONFIG_VERSION, KO_MODEL, 'ko', normalizeForMatch(s.quoteText), normalizeForMatch(ex)].join('\u0000'), 'utf8').digest('hex');
 }
 
-const socialPostSource = (s: CeoStatement) => s.evidence.find(e =>
+const socialPostSource = (s: KoStatement) => s.evidence.find(e =>
   /^https:\/\/(?:www\.)?(?:x|twitter)\.com\/[A-Za-z0-9_]+\/status\/\d+\/?$/i.test(e.url || ''))?.url;
 
-export function koJobKey(s: CeoStatement): string | null {
+export function koJobKey(s: KoStatement): string | null {
   if (s.kind !== 'social_post') return versionedKoJobKey(s, KO_PROMPT_VERSION);
   const source = socialPostSource(s);
   if (!source || !s.quoteText?.trim() || s.quoteText.length > 4000) return null;
@@ -60,14 +65,14 @@ export function summaryEvidenceText(text:string):string {
       new RegExp(`[a-z]\\.${Number(marker)+1}\\b`).test(text)?year:all)
     .replace(/([a-z])\.(\d{1,2})\b/g,'$1.');
 }
-export function legacyKoJobKey(s: CeoStatement, version = 'ko-sum-1'): string | null {
+export function legacyKoJobKey(s: KoStatement, version = 'ko-sum-1'): string | null {
   const ex = primaryExcerpt(s);
   if (s.kind !== 'direct_quote' || !s.quoteText || !ex) return null;
   return crypto.createHash('sha256').update([version, 'c1:json:t-low:max512:cand1:noretry', 'gemini-3.8-flash', 'ko', normalizeForMatch(s.quoteText), normalizeForMatch(ex)].join('\u0000'), 'utf8').digest('hex');
 }
 
 /** 최소 입력: 지시 + 출력 JSON 형식 + 인용 원문 + 그 인용이 든 근거 문장(각 600자 이하). 인물·날짜·직책은 넣지 않음(모델이 바꿀 수 없게) */
-export function koContents(s: CeoStatement): string {
+export function koContents(s: KoStatement): string {
   if (s.kind === 'social_post') {
     return [
       'Summarize the entire public post in Korean in one or two complete sentences.',
@@ -146,7 +151,7 @@ export interface KoRunReport { considered: number; cacheHits: number; skippedRev
 const MIN_TIME_MS = 40_000;
 
 /** 검증된 발언 목록 중 대상만 처리. GET에서는 절대 부르지 않음(관리자 refresh 뒤·관리자 1건 엔드포인트에서만) */
-export async function runKoSummaries(statements: CeoStatement[], o: KoRunOptions): Promise<KoRunReport> {
+export async function runKoSummaries(statements: KoStatement[], o: KoRunOptions): Promise<KoRunReport> {
   const r: KoRunReport = { considered: 0, cacheHits: 0, skippedReviewed: 0, counted: 0, calls: 0, settled: 0, uncertain: 0, stoppedReason: null };
   const stop = (why: string) => { r.stoppedReason = r.stoppedReason || why; };
   let state: KoLedgerState;
@@ -234,7 +239,7 @@ export function koInfo(state: KoLedgerState | null, nowMs: number, err?: string)
   const st: KoSummaryInfo['state'] = !state.enabled ? 'off' : state.halted ? 'halted' : !priceAt(nowMs) ? 'config_unverified' : availableNano(state, month) <= 0 ? 'limit_reached' : 'on';
   return { state: st, enabled: state.enabled, month, spentUsd: spent / 1e9, outstandingUsd: out / 1e9, limitUsd: state.limitNano / 1e9, message: state.halted || undefined };
 }
-export function koSummaryFor(s: CeoStatement, state: KoLedgerState | null): StatementKoSummary | undefined {
+export function koSummaryFor(s: KoStatement, state: KoLedgerState | null): StatementKoSummary | undefined {
   if (!state) return undefined;
   const key = koJobKey(s);
   if (!key) return undefined;

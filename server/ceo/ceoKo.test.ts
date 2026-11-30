@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert';
 import { MemoryKoLedger, outstandingNano } from './koLedger';
-import { costFromUsage, KO_MAX_OUTPUT_TOKENS, KoClient, koContents, koJobKey, legacyKoJobKey, koSummaryFor, parseKoOutput, priceAt, runKoSummaries } from './koSummary';
+import { costFromUsage, KO_MAX_OUTPUT_TOKENS, KoClient, KoStatement, koContents, koJobKey, legacyKoJobKey, koSummaryFor, parseKoOutput, priceAt, runKoSummaries } from './koSummary';
 import { runKoLedgerContract } from './testing/koLedgerContract';
 import { CeoRuntime } from './runtime';
 import { MemoryStateBackend, MemoryStateStore } from './stateStore';
@@ -41,10 +41,26 @@ const stmt = (q = 'We keep improving the key metric every quarter', id = 'st_new
   evidence: [{ ...PROD_REV1_STATEMENTS[0].evidence[0], excerpt: q + '.' }],
 });
 const enabled = async (limitNano?: number) => { const l = new MemoryKoLedger(); await l.configure({ enabled: true, limitNano, now: NOW - 1000 }); return l; };
-const run = (s: CeoStatement[], l: MemoryKoLedger, c: KoClient | null, extra: Partial<Parameters<typeof runKoSummaries>[1]> = {}) =>
+const run = (s: KoStatement[], l: MemoryKoLedger, c: KoClient | null, extra: Partial<Parameters<typeof runKoSummaries>[1]> = {}) =>
   runKoSummaries(s, { ledger: l, client: c, now: () => NOW, deadline: NOW + 120_000, ...extra });
 
 async function main() {
+  await test('public post summary uses the ending and reserves its cost once', async () => {
+    const quote = 'Introductory sentences about the project. '.repeat(20) + 'We will pause the rollout until customers can authenticate by text message.';
+    const post: KoStatement = { ...stmt(quote), kind: 'social_post', quoteLanguage: 'en',
+      evidence: [{ ...stmt().evidence[0], url: 'https://x.com/example/status/12345' }] };
+    assert.ok(koContents(post).includes('until customers can authenticate'));
+    assert.ok(koJobKey(post));
+    assert.strictEqual(koJobKey({ ...post, evidence: [] }), null);
+    assert.notStrictEqual(koJobKey({ ...post, quoteText: quote + ' Update.' }), koJobKey(post));
+    const ledger = await enabled();
+    const { c: client, calls } = fakeClient();
+    assert.strictEqual((await run([post], ledger, client)).settled, 1);
+    assert.strictEqual(koSummaryFor(post, await ledger.read())?.status, 'ready');
+    await run([post], ledger, client);
+    assert.strictEqual(calls.gen, 1);
+  });
+
   await test('K14 duplicate evidence removal preserves context and legacy results', async () => {
     const a = stmt(); a.evidence[0].excerpt = a.quoteText!;
     assert.ok(!koContents(a).includes('SENTENCE:'));

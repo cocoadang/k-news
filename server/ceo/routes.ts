@@ -9,6 +9,7 @@ import { curatedTrumpStatements } from './trumpStatements';
  */
 import { packedCache, sendPacked, publicCdnHeader } from '../httpDelivery';
 import { headlineKey } from './koHeadlines';
+import { koJobKey } from './koSummary';
 import express from 'express';
 import Parser from 'rss-parser';
 import { CeoRuntime, ceoAllowedHosts, feedCompanyIds } from './runtime';
@@ -113,9 +114,18 @@ export function createCeoRouter(deps: {
   const assemble = async () => {
     const snap: any = await getActiveRuntime().snapshot();
     if (!snap?.dataset || !Array.isArray(snap.dataset.statements)) return snap;
-    let results: Record<string, any> = {};
+    let results: Awaited<ReturnType<CeoRuntime['koResults']>> = {};
     try { results = await getActiveRuntime().koResults(); } catch { /* 번역 없이 원문 표시 */ }
-    const withKo = (x: any) => { const t = results[headlineKey(x.quoteText)]; return t?.title ? { ...x, aiTranslationKo: t.title } : x; };
+    const withKo = (x: any) => {
+      const translation = results[headlineKey(x.quoteText)];
+      const key = x.kind === 'social_post' ? koJobKey(x) : null;
+      const summary = key ? results[key] : undefined;
+      return {
+        ...x,
+        ...(translation?.title ? { aiTranslationKo: translation.title } : {}),
+        ...(summary?.summary ? { koSummary: { ...summary, status: 'ready' } } : {}),
+      };
+    };
     const [reported, posts, vids] = await Promise.all([
       // Tesla 공식 출처가 403으로 막혀 있어, 이미 수집한 기사 헤드라인의 '머스크 발언 보도'를 따로 표시(직접 인용 아님)
       deps.getReportedEvents ? Promise.resolve(deps.getReportedEvents()).then(e => reportedCeoStatements(e).map(withKo)).catch(() => []) : [],
@@ -177,6 +187,18 @@ export function createCeoRouter(deps: {
       const r = await getActiveRuntime().koOne(b.statementId, { overrideReviewed: b.overrideReviewed === true });
       res.status(r.httpStatus).json(r);
     } catch (e: any) { res.status(500).json({ error: String(e?.message || e).slice(0, 160) }); }
+  });
+  router.post('/api/admin/ceo/ko-summary/backfill', deps.verifyAdmin, async (_req: express.Request, res: express.Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const snap = await assemble();
+      if (!snap?.dataset?.statements) return res.status(503).json({ error: 'dataset_unavailable' });
+      const result = await getActiveRuntime().koBackfill(snap.dataset.statements);
+      invalidate();
+      res.status(result.httpStatus).json(result);
+    } catch {
+      res.status(503).json({ error: 'ceo_summary_backfill_failed' });
+    }
   });
   return router;
 }

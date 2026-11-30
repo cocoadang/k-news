@@ -21,7 +21,7 @@ import { activePages, CURATED_PAGES, CuratedPage, extractPageQuotes, pageArticle
 import { CURATED_SEC_EXHIBITS, CuratedSecExhibit, extractSecQuotes, SEC_HASH, secArticle, secReady } from './secExhibits';
 import { withTranslation } from './translations';
 import { KoLedger } from './koLedger';
-import { KoClient, KoRunReport, koInfo, koSummaryFor, runKoSummaries } from './koSummary';
+import { KoClient, KoRunReport, KoStatement, koInfo, koJobKey, koSummaryFor, runKoSummaries } from './koSummary';
 import { translateHeadlines } from './koHeadlines';
 import { reconcileHistory, visibleStatements } from './history';
 import { ceoUrlHash } from './urlHash';
@@ -326,6 +326,41 @@ export class CeoRuntime {
     return { httpStatus: 200, report };
   }
 
+  /** Summarize long verified statements and public posts using the same durable ledger. */
+  async koBackfill(statements: KoStatement[]) {
+    const ledger = this.opts.koLedger?.();
+    if (!ledger) return { httpStatus: 503, error: '한국어 요약 원장을 사용할 수 없습니다.' };
+    const eligible = new Map<string, KoStatement>();
+    for (const statement of statements) {
+      const length = Math.max(
+        (statement.quoteText || '').replace(/\s+/g, ' ').trim().length,
+        (statement.translationKo?.status === 'reviewed' ? statement.translationKo.text : statement.aiTranslationKo || '').replace(/\s+/g, ' ').trim().length,
+      );
+      if (length <= 155 || statement.isExample || statement.quoteLanguage === 'ko') continue;
+      const key = koJobKey(statement);
+      if (key && !eligible.has(key)) eligible.set(key, statement);
+    }
+    const state = await ledger.read();
+    const pending = [...eligible.values()].filter(s => !koSummaryFor(s, state));
+    pending.sort((a, b) => (b.referenceDate?.value || b.spokenAt?.value || '').localeCompare(
+      a.referenceDate?.value || a.spokenAt?.value || '',
+    ));
+    const report = await runKoSummaries(pending, {
+      ledger, client: this.opts.koClient?.() ?? null, now: () => this.now(),
+      deadline: this.now() + 150_000, overrideReviewed: true,
+    });
+    const finalState = await ledger.read();
+    const coverage = { eligible: eligible.size, ready: 0, pending: 0, failed: 0, remaining: 0 };
+    for (const statement of eligible.values()) {
+      const summary = koSummaryFor(statement, finalState);
+      if (summary?.status === 'ready') coverage.ready++;
+      else if (summary?.status === 'failed') coverage.failed++;
+      else if (summary?.status === 'pending') coverage.pending++;
+      else coverage.remaining++;
+    }
+    return { httpStatus: 200, report, coverage };
+  }
+
   /** 언론 헤드라인 AI 번역 (매일 수집 뒤·관리자 공식 원문 수집 뒤). 결과는 원장 캐시에 저장 */
   async translateHeadlines(texts: string[], deadline: number, posts = false) {
     const ledger = this.opts.koLedger?.();
@@ -333,7 +368,7 @@ export class CeoRuntime {
     return translateHeadlines(texts, { ledger, client: this.opts.koClient?.() ?? null, now: () => this.now(), deadline, posts });
   }
   /** 읽기 전용: 헤드라인 번역 결과 캐시 */
-  async koResults(): Promise<Record<string, { title: string }>> {
+  async koResults(): Promise<Awaited<ReturnType<KoLedger['read']>>['results']> {
     const ledger = this.opts.koLedger?.();
     if (!ledger) return {};
     try { return (await ledger.read()).results; } catch { return {}; }

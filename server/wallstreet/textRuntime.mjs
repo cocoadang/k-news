@@ -6,7 +6,7 @@ import {validateTranscript,splitMessage} from './core.mjs';
 import {reserveVidiq,refundVidiq} from './vidiqBudget.mjs';
 import {reserveSupadata,refundSupadata} from './supadata.mjs';
 import {runCeoVideoStep} from './ceoVideo.mjs';
-import {twiceDailySlot} from './schedule.mjs';
+import {dailyScheduleSlot} from './schedule.mjs';
 import {renderGroundedBrief} from './groundedSummary.mjs';
 import {safeDiscoveryFailure} from './discoveryError.mjs';
 import {summaryRetryEligible} from './automaticRetry.mjs';
@@ -108,7 +108,7 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
           if(s.text.lastManualStartedAt&&now-s.text.lastManualStartedAt<600000)return {status:'manual_throttled'};
           s.text.manualRuns[manualRunId]={status:'inflight',startedAt:now};s.text.lastManualStartedAt=now;await save();
         }
-        if(!manualRunId&&c.dailyCheckTimes){const slot=twiceDailySlot(now,c.dailyCheckTimes);if(!slot||s.text.lastScheduledSlot===slot)return {status:'scheduled_slot_already_processed_or_not_due'};s.text.lastScheduledSlot=slot;await save();}
+        if(!manualRunId&&c.dailyCheckTimes){const slot=dailyScheduleSlot(now,c.dailyCheckTimes);if(!slot||s.text.lastScheduledSlot===slot)return {status:'scheduled_slot_already_processed_or_not_due'};s.text.lastScheduledSlot=slot;await save();}
         for(const r of Object.values(s.videos))if(r.stage==='text_summary_inflight'){r.stage='text_review_required';r.hold='summary_outcome_unknown';}
         for(const r of Object.values(s.videos))if(['vidiq_inflight','supadata_inflight'].includes(r.stage)){r.stage='text_review_required';r.hold='caption_outcome_unknown_no_retry';}
         if(recoveredLock){

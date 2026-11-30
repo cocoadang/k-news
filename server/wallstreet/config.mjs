@@ -16,7 +16,7 @@ export const wallstreetConfig=Object.freeze({enabled,intervalMs:null,activatedAt
     // failure may correct at the next schedule, inside the original video/day/month caps.
   automaticSummaryRetries:false,
   automaticSummaryRetryOnce:true,
-  dailyCheckTimes:Object.freeze(['09:00','15:00']),scheduleTimeZone:'Asia/Seoul',
+  dailyCheckTimes:Object.freeze(['03:00','09:00','15:00','21:00']),scheduleTimeZone:'Asia/Seoul',
   // 사용자 요청(2026-10-30): 크립토 PLUS 수집 제외
   disabledProgrammes:Object.freeze(['crypto']),
   // Supplement these already-sent summaries once per version bump, web only (no Telegram), reusing the stored result.

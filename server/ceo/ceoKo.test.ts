@@ -45,6 +45,22 @@ const run = (s: CeoStatement[], l: MemoryKoLedger, c: KoClient | null, extra: Pa
   runKoSummaries(s, { ledger: l, client: c, now: () => NOW, deadline: NOW + 120_000, ...extra });
 
 async function main() {
+  await test('public post summary uses the ending and reserves its cost once', async () => {
+    const quote = 'Introductory sentences about the project. '.repeat(20) + 'We will pause the rollout until customers can authenticate by text message.';
+    const post: CeoStatement = { ...stmt(quote), kind: 'social_post', quoteLanguage: 'en',
+      evidence: [{ ...stmt().evidence[0], url: 'https://x.com/example/status/12345' }] };
+    assert.ok(koContents(post).includes('until customers can authenticate'));
+    assert.ok(koJobKey(post));
+    assert.strictEqual(koJobKey({ ...post, evidence: [] }), null);
+    assert.notStrictEqual(koJobKey({ ...post, quoteText: quote + ' Update.' }), koJobKey(post));
+    const ledger = await enabled();
+    const { c: client, calls } = fakeClient();
+    assert.strictEqual((await run([post], ledger, client)).settled, 1);
+    assert.strictEqual(koSummaryFor(post, await ledger.read())?.status, 'ready');
+    await run([post], ledger, client);
+    assert.strictEqual(calls.gen, 1);
+  });
+
   await test('K14 duplicate evidence removal preserves context and legacy results', async () => {
     const a = stmt(); a.evidence[0].excerpt = a.quoteText!;
     assert.ok(!koContents(a).includes('SENTENCE:'));

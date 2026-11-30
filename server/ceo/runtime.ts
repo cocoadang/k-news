@@ -11,7 +11,7 @@
 import { koPriority } from './koPriority';
 import { pdfToText } from './pdfText';
 import { randomUUID } from 'node:crypto';
-import { CeoApiResponse, CeoPerson, CeoRole, CeoSourceReport, CeoStatement, CeoTopic } from '../../src/ceo/types';
+import { CeoApiResponse, CeoPerson, CeoRole, CeoSourceReport, CeoTopic } from '../../src/ceo/types';
 import { buildCeoDataset, emptyCeoCache, refreshCeoCache, RefreshReport, SourceArticle, StatementExtractor } from './pipeline';
 import { ceoFeeds, EventLike, FeedItem, loadOfficialArticles, loadDiscoveredArticles, extractDiscoveredQuotes, discoveryAllowedHosts, DISCOVERY_VERSION } from './officialSource';
 import { CEO_PERSONS, CEO_ROLES, CEO_TOPICS, FEED_EXTRACTOR_PERSON_IDS } from './registry';
@@ -21,7 +21,7 @@ import { activePages, CURATED_PAGES, CuratedPage, extractPageQuotes, pageArticle
 import { CURATED_SEC_EXHIBITS, CuratedSecExhibit, extractSecQuotes, SEC_HASH, secArticle, secReady } from './secExhibits';
 import { withTranslation } from './translations';
 import { KoLedger } from './koLedger';
-import { KoClient, KoRunReport, koInfo, koJobKey, koSummaryFor, runKoSummaries } from './koSummary';
+import { KoClient, KoRunReport, KoStatement, koInfo, koJobKey, koSummaryFor, runKoSummaries } from './koSummary';
 import { translateHeadlines } from './koHeadlines';
 import { reconcileHistory, visibleStatements } from './history';
 import { ceoUrlHash } from './urlHash';
@@ -327,14 +327,14 @@ export class CeoRuntime {
   }
 
   /** Summarize long verified statements and public posts using the same durable ledger. */
-  async koBackfill(statements: CeoStatement[]) {
+  async koBackfill(statements: KoStatement[]) {
     const ledger = this.opts.koLedger?.();
     if (!ledger) return { httpStatus: 503, error: '한국어 요약 원장을 사용할 수 없습니다.' };
-    const eligible = new Map<string, CeoStatement>();
+    const eligible = new Map<string, KoStatement>();
     for (const statement of statements) {
       const length = Math.max(
         (statement.quoteText || '').replace(/\s+/g, ' ').trim().length,
-        (statement.translationKo?.text || '').replace(/\s+/g, ' ').trim().length,
+        (statement.translationKo?.status === 'reviewed' ? statement.translationKo.text : statement.aiTranslationKo || '').replace(/\s+/g, ' ').trim().length,
       );
       if (length <= 155 || statement.isExample || statement.quoteLanguage === 'ko') continue;
       const key = koJobKey(statement);

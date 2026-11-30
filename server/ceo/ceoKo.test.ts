@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert';
 import { MemoryKoLedger, outstandingNano } from './koLedger';
-import { costFromUsage, KO_MAX_OUTPUT_TOKENS, KoClient, koContents, koJobKey, legacyKoJobKey, koSummaryFor, parseKoOutput, priceAt, runKoSummaries } from './koSummary';
+import { costFromUsage, KO_MAX_OUTPUT_TOKENS, KoClient, KoStatement, koContents, koJobKey, legacyKoJobKey, koSummaryFor, parseKoOutput, priceAt, runKoSummaries } from './koSummary';
 import { runKoLedgerContract } from './testing/koLedgerContract';
 import { CeoRuntime } from './runtime';
 import { MemoryStateBackend, MemoryStateStore } from './stateStore';
@@ -47,7 +47,7 @@ const run = (s: CeoStatement[], l: MemoryKoLedger, c: KoClient | null, extra: Pa
 async function main() {
   await test('public post summary uses the ending and reserves its cost once', async () => {
     const quote = 'Introductory sentences about the project. '.repeat(20) + 'We will pause the rollout until customers can authenticate by text message.';
-    const post: CeoStatement = { ...stmt(quote), kind: 'social_post', quoteLanguage: 'en',
+    const post: KoStatement = { ...stmt(quote), kind: 'social_post', quoteLanguage: 'en',
       evidence: [{ ...stmt().evidence[0], url: 'https://x.com/example/status/12345' }] };
     assert.ok(koContents(post).includes('until customers can authenticate'));
     assert.ok(koJobKey(post));

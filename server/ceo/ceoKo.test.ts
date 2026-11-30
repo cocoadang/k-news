@@ -41,7 +41,7 @@ const stmt = (q = 'We keep improving the key metric every quarter', id = 'st_new
   evidence: [{ ...PROD_REV1_STATEMENTS[0].evidence[0], excerpt: q + '.' }],
 });
 const enabled = async (limitNano?: number) => { const l = new MemoryKoLedger(); await l.configure({ enabled: true, limitNano, now: NOW - 1000 }); return l; };
-const run = (s: CeoStatement[], l: MemoryKoLedger, c: KoClient | null, extra: Partial<Parameters<typeof runKoSummaries>[1]> = {}) =>
+const run = (s: KoStatement[], l: MemoryKoLedger, c: KoClient | null, extra: Partial<Parameters<typeof runKoSummaries>[1]> = {}) =>
   runKoSummaries(s, { ledger: l, client: c, now: () => NOW, deadline: NOW + 120_000, ...extra });
 
 async function main() {

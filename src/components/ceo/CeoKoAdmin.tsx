@@ -16,7 +16,7 @@ const STATE: Record<KoSummaryInfo['state'], string> = {
  */
 export function CeoKoAdmin({ info, statements, onChanged }: { info?: KoSummaryInfo; statements: CeoStatement[]; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<'settings' | 'one' | null>(null);
+  const [busy, setBusy] = useState<'settings' | 'one' | 'backfill' | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [limit, setLimit] = useState<string>(info?.limitUsd !== null && info?.limitUsd !== undefined ? String(info.limitUsd) : '1');
   const [sel, setSel] = useState<string>('');
@@ -51,6 +51,27 @@ export function CeoKoAdmin({ info, statements, onChanged }: { info?: KoSummaryIn
     } catch (e) {
       setMsg(`응답을 받지 못했습니다. 비용이 발생했을 수 있어 자동 재시도하지 않습니다. 새로고침 후 예약·확정 금액을 확인하세요. (${e instanceof Error ? e.message : String(e)})`);
     } finally { setBusy(null); setConfirmed(false); }
+  };
+  const runBackfill = async () => {
+    if (busy || info?.state !== 'on') return;
+    setBusy('backfill');
+    setMsg(null);
+    try {
+      const res = await fetch('/api/admin/ceo/ko-summary/backfill', {
+        method: 'POST', credentials: 'include', headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) {
+        setMsg(`일괄 요약 실행 결과 확인 실패 (HTTP ${res.status})`);
+        return;
+      }
+      const { coverage, report } = await res.json();
+      setMsg(`완료 ${coverage.ready}/${coverage.eligible}건 · 미처리 ${coverage.remaining}건 · 확인 대기 ${coverage.pending}건 · 검증 실패 ${coverage.failed}건${report.stoppedReason ? ` · ${report.stoppedReason}` : ''}`);
+      onChanged();
+    } catch {
+      setMsg('실행 결과를 확인하지 못했습니다. 요약 상태를 새로고침해 확인하세요.');
+    } finally {
+      setBusy(null);
+    }
   };
   const limitNum = Number(limit);
   const limitOk = limit.trim() !== '' && Number.isFinite(limitNum) && limitNum >= 0 && limitNum <= 1;
@@ -103,6 +124,9 @@ export function CeoKoAdmin({ info, statements, onChanged }: { info?: KoSummaryIn
             {busy === 'one' ? '실행 중…' : '1건 실행'}
           </button>
         </fieldset>
+        <button type="button" className={btn} disabled={!!busy || info?.state !== 'on'} onClick={runBackfill}>
+          {busy === 'backfill' ? '일괄 요약 중…' : '누락 요약 보완'}
+        </button>
         {msg && <p role="status" className="text-amber-100" data-testid="ko-admin-msg">{msg}</p>}
       </div>
     </div>

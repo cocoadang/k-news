@@ -30,6 +30,12 @@ function Source({ s }: { s: any }) {
 
 const reviewedPostSummaries = [
   {
+    personId: 'dario-amodei',
+    sourceUrl: 'https://x.com/DarioAmodei/status/2125656399392690605',
+    ko: '아모데이는 인간의 판단권을 AI에 넘긴다는 해석을 반박하며, AI는 민주적 절차를 통해 통제해야 한다고 강조했습니다. 개별 업무의 자동화는 별개로 보고, 고용 충격과 AI가 스스로 더 강력한 시스템을 개발할 위험을 고려해야 한다고 설명했습니다.',
+    en: 'Amodei rejected handing human decision-making power to AI and called for legitimate democratic oversight. He treated task automation separately, pointing to job disruption and the risks of AI autonomously developing more powerful systems.',
+  },
+  {
     personId: 'sundar-pichai', matches: /(?:500\s*billion|오천억|5[,.]?000억)[\s\S]*25\s*%[\s\S]*103\s*%/i,
     ko: '피차이는 알파벳 3분기 매출이 25%, 구글 클라우드 매출이 103% 성장했다고 밝혔습니다. AI 투자가 검색 이용을 늘리고, AI 인프라와 솔루션 수요가 클라우드 성장을 이끌었다고 설명했습니다.',
     en: 'Pichai said Alphabet revenue grew 25% and Google Cloud revenue rose 103%. He credited AI investment with driving search usage and AI infrastructure and solutions demand with boosting Cloud.',
@@ -65,9 +71,12 @@ function Body({ s }: { s: any }) {
   const english = getLang() === 'en';
   const original = String(s.quoteText || '');
   const display = displayText(s);
-  const curatedPost = s.kind === 'social_post' && reviewedPostSummaries.find(
-    item => item.personId === s.personId && (item.matches.test(original) || item.matches.test(display.text)),
-  );
+  const sourceUrl = statementSource(s)?.url;
+  const curatedPost = s.kind === 'social_post' && reviewedPostSummaries.find(item => {
+    if (item.personId !== s.personId) return false;
+    if (item.sourceUrl) return item.sourceUrl === sourceUrl;
+    return item.matches?.test(original) || item.matches?.test(display.text);
+  });
   const saved = s.koSummary?.status === 'ready' && typeof s.koSummary.summary === 'string' ? s.koSummary.summary.trim() : '';
   const editorial = curatedPost ? (english ? curatedPost.en : curatedPost.ko) : '';
   const summary = editorial || (!english ? s.curatedSummaryKo?.trim() || displaySummary(s)?.summary || saved : '');

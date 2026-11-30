@@ -42,7 +42,7 @@ export default function App() {
 
   // Toast Notification
   // 상단 메뉴: 뉴스 피드 / CEO 발언 (CEO 발언은 읽기 전용 API /api/ceo/dataset, 예시 데이터 대체 없음)
-  const [mainView, setMainView] = useState<'news' | 'ceo' | 'youtube' | 'strategy' | 'system'>('youtube');
+  const [mainView, setMainView] = useState<'news' | 'ceo' | 'youtube' | 'strategy' | 'system'>('ceo');
   const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
   const showToast = (text: string, type: 'success' | 'error' | 'info' = 'success') => {

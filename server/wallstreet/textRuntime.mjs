@@ -101,6 +101,18 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
         s.videos[video.id]={video,programmes,recipient:c.recipient,stage:'text_summary',transcript,source:{...provenance,sha256:hash(text)},firstSeen:old?.firstSeen||now};await save();return {status:'imported'};});},
     async run({manualRunId}={}){if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
       return store.exclusive(async(s,save,{recoveredLock=false}={})=>{const now=clock();s.text ||= {coverage:{}};
+        // Free space before the first checkpoint. Keep held captions from the last
+        // failure or verified import so a recovery is not immediately pruned.
+        for(const r of Object.values(s.videos)) {
+          if(!TRANSCRIPT_DONE_STAGES.includes(r.stage)) continue;
+          const retainedFrom=Math.max(r.firstSeen||0,r.source?.importedAt||0,r.summaryFailedAt||0,r.recoveredAt||0);
+          if(now-retainedFrom<TRANSCRIPT_KEEP_MS) continue;
+          if(!(r.transcript||r.summaryCheckpoint||r.summaryCandidate?.validationJournal)) continue;
+          delete r.transcript;
+          delete r.summaryCheckpoint;
+          if(r.summaryCandidate?.validationJournal) delete r.summaryCandidate.validationJournal;
+          r.transcriptPrunedAt=now;
+        }
         if(manualRunId){
           s.text.manualRuns ||= {};
           if(s.text.manualRuns[manualRunId])return {status:'manual_run_already_recorded'};
@@ -126,11 +138,6 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
           }catch(error){s.text.coverage[channel]={at:now,complete:false,failure:safeDiscoveryFailure(error)};}
           s.text.lastCollectionAt=now;
         }await save();
-        // 저장 용량 관리: 처리가 끝난 영상은 3일 뒤 자막 원문과 검증 작업 기록을 지우고 요약만 남김
-        // (3일 동안은 보완·재확인에 자막을 다시 받지 않고 재사용 — Supadata 무료 한도 절약)
-        for(const r of Object.values(s.videos))if(TRANSCRIPT_DONE_STAGES.includes(r.stage)&&now-(r.firstSeen||0)>=TRANSCRIPT_KEEP_MS&&(r.transcript||r.summaryCandidate?.validationJournal)){
-          delete r.transcript;delete r.summaryCheckpoint;if(r.summaryCandidate?.validationJournal)delete r.summaryCandidate.validationJournal;r.transcriptPrunedAt=now;
-        }
         let supadataLimitReached=false, vidiqLimitReached=false;
         for(const r of Object.values(s.videos)){
           if(c.excludedVideoIds?.includes(r.video.id))continue;
@@ -218,8 +225,8 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
               r.stage='text_summary_inflight';delete r.hold;await save();
               try{r.summaryCheckpoint ||= {};const result=await summarizer.summarize({instruction:TEXT_INSTRUCTION,video:r.video,segments:r.transcript,maxCostMicros:amount,checkpoint:r.summaryCheckpoint,saveCheckpoint:save});
                 account(result?.validationJournal);
-                r.summaryCandidate=result;await save();
                 const message=c.summaryProtocol==='evidence_ids_v1'?renderGroundedBrief(r.video,result):renderBrief(r.video,r.transcript,result);
+                r.summaryCandidate=result;
                 r.parts=splitMessage(message).map(text=>({text,hash:hash(text),status:'pending'}));r.stage='text_delivery';
               }catch(error){account(error?.candidate);if(error?.candidate)r.summaryCandidate=error.candidate;else delete r.summaryCandidate;r.summaryFailure=/^[a-z_]{1,60}$/.test(error?.message||'')?error.message:'unclassified';r.summaryFailedAt=now;r.summaryFixVersion=SUMMARY_FIX_VERSION;r.stage='text_review_required';r.hold='summary_failed_or_uncertain';}
               if(r.summaryAutoRetry)r.summaryAutoRetry.status=r.stage==='text_delivery'?'recovered':'review_required';

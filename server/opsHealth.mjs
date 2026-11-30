@@ -1,5 +1,5 @@
 // 운영 점검용 공개 요약(/api/ops/health). 비밀값·IP·로그 원문 없이 숫자/상태만 내보낸다. 순수 함수(테스트 가능).
-import { gzipSync } from 'node:zlib';
+import { packWallstreetState, STATE_STORAGE_LIMIT } from './wallstreet/firestoreStore.mjs';
 const H = 3600_000;
 const kstDay = t => new Date(t + 9 * H).toISOString().slice(0, 10);
 const num = v => (Number.isFinite(+v) ? +v : null);
@@ -106,9 +106,9 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     // 상태 문서 용량(압축 후 base64 기준, 한도 24×300000자). 넘으면 저장이 wallstreet_state_capacity로 실패한다.
     try {
       const json = Buffer.from(JSON.stringify(youtube));
-      const stored = json.length * 4 / 3 > 24 * 300000 ? Math.ceil(gzipSync(json).length * 4 / 3) : Math.ceil(json.length * 4 / 3);
+      const { storedChars: stored } = packWallstreetState(json);
       const top = Object.entries(youtube.videos || {}).map(([id, r]) => [id, Buffer.byteLength(JSON.stringify(r))]).sort((a, b) => b[1] - a[1]).slice(0, 3);
-      yt.state = { jsonBytes: json.length, storedChars: stored, limitChars: 24 * 300000, usedPct: pct(stored, 24 * 300000), largestVideos: top.map(([id, bytes]) => ({ id, bytes })) };
+      yt.state = { jsonBytes: json.length, storedChars: stored, limitChars: STATE_STORAGE_LIMIT, usedPct: pct(stored, STATE_STORAGE_LIMIT), largestVideos: top.map(([id, bytes]) => ({ id, bytes })) };
       if (yt.state.usedPct >= 80) issues.push(`유튜브 상태 저장 용량 ${yt.state.usedPct}%`);
     } catch { /* 진단용 — 실패해도 무시 */ }
   }

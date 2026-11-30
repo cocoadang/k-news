@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { FirestoreWallstreetStore,COLLECTION } from './firestoreStore.mjs';
 import { createWallstreetRuntime,registerWallstreetRoutes } from './runtime.mjs';
@@ -39,12 +40,14 @@ test('production configured wrapper forwards manual ID and keeps Firestore slot 
 });
 test('Firestore roundtrip preserves UTF-8, chunks, budgets and partial outbox',async()=>{
   const db=new FakeFirestore();
+  const transcript='가😀'.repeat(1000)+randomBytes(300000).toString('hex');
   await new FirestoreWallstreetStore(db).exclusive(async(s,save)=>{
-    s.videos.x={transcript:'가😀'.repeat(100000),parts:[{status:'sent',messageId:'123'},{status:'unknown'}]};s.budgets.day=15;await save();
+    s.videos.x={transcript,parts:[{status:'sent',messageId:'123'},{status:'unknown'}]};s.budgets.day=15;await save();
   });
   assert.ok(db.data.get(COLLECTION+'/head').count>1);
+  assert.equal(db.data.get(COLLECTION+'/head').encoding,'gzip');
   await new FirestoreWallstreetStore(db).exclusive(async(s)=>{
-    assert.equal(s.videos.x.transcript,'가😀'.repeat(100000));assert.equal(s.videos.x.parts[0].messageId,'123');
+    assert.equal(s.videos.x.transcript,transcript);assert.equal(s.videos.x.parts[0].messageId,'123');
     assert.equal(s.videos.x.parts[1].status,'unknown');assert.equal(s.budgets.day,15);
   });
 });

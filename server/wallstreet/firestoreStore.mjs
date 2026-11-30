@@ -6,15 +6,33 @@ export const COLLECTION = 'wallstreet_newsletter_v1';
 const STALE_OWNERSHIP_MS = 2*60*60*1000;
 const STATE_OUTPUT_LIMIT = 64*1024*1024;
 const digest = text => createHash('sha256').update(text).digest('hex');
+const CHUNK_CHARS = 300000;
+const MAX_CHUNKS = 24;
+export const STATE_STORAGE_LIMIT = MAX_CHUNKS * CHUNK_CHARS;
+
+export function packWallstreetState(bytes) {
+  const plainChars = 4 * Math.ceil(bytes.length / 3);
+  if (plainChars <= CHUNK_CHARS) return { bytes, encoding: 'json', storedChars: plainChars };
+  let compressed = gzipSync(bytes);
+  if (4 * Math.ceil(compressed.length / 3) > STATE_STORAGE_LIMIT) {
+    const dense = gzipSync(bytes, { level: 9 });
+    if (dense.length < compressed.length) compressed = dense;
+  }
+  const compressedChars = 4 * Math.ceil(compressed.length / 3);
+  return compressedChars < plainChars
+    ? { bytes: compressed, encoding: 'gzip', storedChars: compressedChars }
+    : { bytes, encoding: 'json', storedChars: plainChars };
+}
+
 function encode(state) {
-  const json=JSON.stringify(state), bytes=Buffer.from(json);
-  if(bytes.length>STATE_OUTPUT_LIMIT)throw Error('wallstreet_state_capacity');
-  let base64=bytes.toString('base64'), encoding='json';
-  // Preserve captions and outbox state when verbose evidence approaches the transaction limit.
-  if(base64.length>24*300000){base64=gzipSync(bytes).toString('base64');encoding='gzip';}
-  const chunks=base64.match(/.{1,300000}/g) || [''];
-  if(chunks.length>24) throw Error('wallstreet_state_capacity'); // < 10 MiB transaction request
-  return {chunks,hash:digest(json),encoding};
+  const json = JSON.stringify(state), bytes = Buffer.from(json);
+  if (bytes.length > STATE_OUTPUT_LIMIT) throw Error('wallstreet_state_capacity');
+  const packed = packWallstreetState(bytes);
+  if (packed.storedChars > STATE_STORAGE_LIMIT) throw Error('wallstreet_state_capacity');
+  const base64 = packed.bytes.toString('base64');
+  const chunks = [];
+  for (let i = 0; i < base64.length; i += CHUNK_CHARS) chunks.push(base64.slice(i, i + CHUNK_CHARS));
+  return { chunks, hash: digest(json), encoding: packed.encoding };
 }
 function decode(head,snaps) {
   if(!head) return emptyState();
@@ -33,7 +51,7 @@ function decode(head,snaps) {
 function headOf(snap) {
   if(!snap.exists) return null;
   const h=snap.data();
-  if(h?.schema!==1 || !Number.isSafeInteger(h.revision) || h.revision<0 || !Number.isSafeInteger(h.count) || h.count<1 || h.count>24 || typeof h.hash!=='string' || (h.encoding!==undefined&&!['json','gzip'].includes(h.encoding))) throw Error('wallstreet_head_corrupt');
+  if(h?.schema!==1 || !Number.isSafeInteger(h.revision) || h.revision<0 || !Number.isSafeInteger(h.count) || h.count<1 || h.count>MAX_CHUNKS || typeof h.hash!=='string' || (h.encoding!==undefined&&!['json','gzip'].includes(h.encoding))) throw Error('wallstreet_head_corrupt');
   return h;
 }
 /** Same injected @google-cloud/firestore instance and ADC as existing CEO store.
@@ -64,7 +82,8 @@ export class FirestoreWallstreetStore {
       }
       const snaps=[];
       if(head) for(let i=0;i<head.count;i++) snaps.push(await tx.get(this.chunk(i)));
-      const s=decode(head,snaps), enc=encode(s);
+      const s=decode(head,snaps);
+      const enc=head?null:encode(s);
       revision=head?.revision ?? 0;
       if(!head) enc.chunks.forEach((base64,index)=>tx.set(this.chunk(index),{revision,index,base64}));
       tx.set(this.head,{schema:1,revision,count:head?.count??enc.chunks.length,hash:head?.hash??enc.hash,encoding:head?head.encoding??'json':enc.encoding,owner,lockedAt:Date.now()});

@@ -453,9 +453,9 @@ export default function App() {
       <nav className="app-navigation fixed inset-x-0 bottom-0 z-40 h-[var(--main-nav-space)] border-t border-slate-800 bg-[#0b1220]" aria-label={t('주 메뉴', 'Main menu')}>
         <div className="mx-auto grid h-[59px] max-w-7xl grid-cols-5 gap-0.5 px-2 py-1 sm:gap-1 sm:px-6 lg:px-8">
           {([
+            ['ceo', t('CEO 발언', 'CEO Quotes'), MessagesSquare],
             ['youtube', t('유튜브 요약', 'YouTube'), PlaySquare],
             ['news', t('뉴스 피드', 'News'), Newspaper],
-            ['ceo', t('CEO 발언', 'CEO Quotes'), MessagesSquare],
             ['strategy', t('나스닥 전략', 'Nasdaq Strategy'), TrendingUp],
             ['system', t('미국 시스템', 'US System'), Landmark],
           ] as const).map(([key, label, Icon]) => (

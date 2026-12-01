@@ -2,7 +2,6 @@ import React, {useEffect,useState,useRef} from 'react';
 import {YoutubeSummaryBody} from './YoutubeSummaryBody';
 import {chipClass,buttonClass} from './ui';
 import {useLang,tr,getLang} from '../i18n';
-import {getPageScroller} from '../pageScroll';
 
 type Video={id:string;title:string;publishedAt:number|null;programmes:string[];status:string;source:string;url:string;summary:string|null};
 const programmesOf=():Record<string,string>=>({wallstreet:tr('월가 뉴스레터','Wall Street Newsletter'),bullbear:tr('홍장원의 불앤베어','Hong Jang-won Bull & Bear')});
@@ -15,19 +14,8 @@ export function YoutubeMenu({isAdmin,onLogin}:{isAdmin:boolean;onLogin:()=>void}
   const [status,setStatus]=useState<'loading'|'ready'|'error'|'auth'>('loading');
   const [version,setVersion]=useState(0);
   const listPosition=useRef(0);
-  const openVideo=(id:string)=>{
-    const scroller=getPageScroller();
-    listPosition.current=scroller.scrollTop;
-    setSelected(id);
-    scroller.scrollTo(0,0);
-  };
-  const closeVideo=()=>{
-    setSelected(null);
-    requestAnimationFrame(()=>{
-      getPageScroller().scrollTo(0,listPosition.current);
-      document.getElementById(`video-${selected}`)?.focus({preventScroll:true});
-    });
-  };
+  const openVideo=(id:string)=>{listPosition.current=window.scrollY;setSelected(id);window.scrollTo(0,0);};
+  const closeVideo=()=>{setSelected(null);requestAnimationFrame(()=>{window.scrollTo(0,listPosition.current);document.getElementById(`video-${selected}`)?.focus({preventScroll:true});});};
   useEffect(()=>{
     setVideos([]);setSelected(null);
     const controller=new AbortController();setStatus('loading');

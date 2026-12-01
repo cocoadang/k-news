@@ -58,18 +58,6 @@ const comparisons: Readonly<Partial<Record<string, readonly Comparison[]>>> = {
     prior: {year: 2026, quarter: 2, disclosedOn: '2026-11-19', revenueMillions: 11555, earnings: -66309},
     latest: {year: 2026, quarter: 3, disclosedOn: '2026-11-19', revenueMillions: 16956, earnings: -23291},
   }],
-  'bill-ackman': [{
-    company: 'Pershing Square Inc.',
-    // Form 10-Q, 0001193125-26-349628 and 0001193125-26-450239.
-    prior: {year: 2026, quarter: 2, disclosedOn: '2026-08-12', revenueMillions: 54.176772, earnings: -0.11},
-    latest: {year: 2026, quarter: 3, disclosedOn: '2026-11-02', revenueMillions: 56.603550, earnings: -0.05},
-  }],
-  'jamie-dimon': [{
-    company: 'JPMorgan Chase & Co.',
-    // JPMorgan Chase 3Q26 Form 10-Q, consolidated financial highlights, and Q2/Q3 releases.
-    prior: {year: 2026, quarter: 2, disclosedOn: '2026-07-14', revenueMillions: 57347, earnings: 7.70},
-    latest: {year: 2026, quarter: 3, disclosedOn: '2026-10-13', revenueMillions: 50172, earnings: 5.57},
-  }],
 };
 
 export function getCompanyEarnings(personId: string): readonly Comparison[] {

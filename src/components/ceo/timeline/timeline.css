@@ -12,7 +12,7 @@
 .tl-head{margin-bottom:20px}
 .tl-person-picker{min-width:0}
 .tl-person:disabled{opacity:.4;cursor:default}
-.tl-people{display:flex;gap:4px;list-style:none;overflow-x:auto;margin:0;padding:4px 4px 9px;scroll-snap-type:x proximity;scroll-padding-inline:4px;scrollbar-width:thin;scrollbar-color:#475569 transparent;user-select:none}
+.tl-people{display:flex;gap:4px;list-style:none;overflow-x:auto;overscroll-behavior-x:contain;margin:0;padding:4px 4px 9px;scroll-snap-type:x proximity;scroll-padding-inline:4px;scrollbar-width:thin;scrollbar-color:#475569 transparent;user-select:none}
 .tl-people.is-dragging{cursor:grabbing;scroll-snap-type:none}
 .tl-people.is-dragging .tl-person{cursor:grabbing}
 .tl-people>li{flex:0 0 86px;scroll-snap-align:start}
@@ -57,13 +57,13 @@
 
 .tl-list{list-style:none;margin:0;padding:0;position:relative}
 .tl-list::before{content:"";position:absolute;left:111px;top:6px;bottom:6px;width:2px;background:var(--tl-line)}
-.tl-list li{display:grid;grid-template-columns:100px minmax(0,1fr);gap:22px;padding:0 0 16px;position:relative}
-.tl-list li::before{content:"";position:absolute;left:106px;top:8px;width:12px;height:12px;border-radius:50%;background:#0b1220;border:2px solid var(--tl-accent)}
-.tl-list li.on::before{background:var(--tl-accent)}
+.tl-list>li{display:grid;grid-template-columns:100px minmax(0,1fr);gap:22px;padding:0 0 16px;position:relative}
+.tl-list>li::before{content:"";position:absolute;left:106px;top:8px;width:12px;height:12px;border-radius:50%;background:#0b1220;border:2px solid var(--tl-accent)}
+.tl-list>li.on::before{background:var(--tl-accent)}
 .tl-date{text-align:right;padding-top:2px}
 .tl-date strong{display:block;font-size:14px;font-weight:600}
 .tl-card{background:var(--tl-card);border:1px solid var(--tl-line);border-radius:12px;padding:14px 16px}
-.tl-list li.on .tl-card{border-color:var(--tl-accent)}
+.tl-list>li.on .tl-card{border-color:var(--tl-accent)}
 .tl-text{font-size:16px;line-height:1.7}
 .tl-en{color:#cfd8e6;font-size:15px}
 .tl-tag{display:inline-block;margin-top:6px;color:var(--tl-muted);font-size:11px}
@@ -94,8 +94,8 @@
  .tl-q{flex:1 1 100%}
  .tl-span,.tl-cols{grid-template-columns:1fr}
  .tl-list::before{left:5px}
- .tl-list li{grid-template-columns:1fr;gap:6px;padding-left:22px}
- .tl-list li::before{left:0}
+ .tl-list>li{grid-template-columns:1fr;gap:6px;padding-left:22px}
+ .tl-list>li::before{left:0}
  .tl-date{text-align:left;display:flex;gap:8px;align-items:baseline}
 }
 
@@ -115,7 +115,7 @@
  .tl-main{min-width:0;}
  .tl-qhead{margin-bottom:12px;}
  .tl-qhead h2{line-height:1.5;}
- .tl-list li{padding-left:16px;padding-bottom:12px;gap:4px;}
+ .tl-list>li{padding-left:16px;padding-bottom:12px;gap:4px;}
  .tl-card{min-width:0;padding:12px;}
  .tl-foot{margin-top:8px;gap:8px;}
  .tl-source{display:inline-flex;align-items:center;min-height:44px;border:1px solid var(--tl-line);border-radius:8px;padding:6px 10px;}
@@ -142,14 +142,14 @@
  .tl-people{padding-bottom:5px}
  .tl-people>li{flex-basis:64px}
  .tl-people .tl-person-avatar{width:42px;height:42px}
- .ceo-tl .tl-history{padding:10px}
+ .ceo-tl .tl-history{padding:0;border:0;background:transparent}
  .ceo-tl .tl-history .tl-list::before,.ceo-tl .tl-history .tl-list>li::before{display:none}
- .ceo-tl .tl-history .tl-list>li{min-width:0;gap:4px;margin-bottom:8px;padding:9px 10px;border:1px solid var(--tl-line);border-radius:10px;background:#0b1220}
+ .ceo-tl .tl-history .tl-list>li{grid-template-columns:minmax(0,1fr);min-width:0;gap:3px;margin-bottom:8px;padding:9px 10px;border:1px solid var(--tl-line);border-radius:10px;background:#0b1220}
  .ceo-tl .tl-history .tl-list>li:last-child{margin-bottom:0}
  .tl-history .tl-date{flex-wrap:wrap;gap:1px 7px;padding-top:0}
  .tl-history .tl-date strong{color:#94a3b8;font-size:12px}
  .tl-history .tl-list>li>.tl-card{padding:0;border:0;background:transparent}
  .tl-history .tl-list>li>.tl-card>.tl-text{font-size:14px;line-height:1.55}
  .tl-history .tl-foot{margin-top:2px}
- .tl-history .tl-source{padding:0;border:0}
+ .tl-history .tl-source{max-width:100%;min-width:0;padding:0;border:0}
 }

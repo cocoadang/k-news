@@ -29,14 +29,14 @@ export const Header: React.FC<HeaderProps> = ({
               <Activity className="h-4 w-4 text-white" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-bold tracking-tight text-white truncate flex items-center gap-1.5">
+              <h1 className="app-brand text-sm sm:text-base font-bold tracking-tight text-white truncate flex items-center gap-1.5">
                 {t('미국주식', 'US Stock')} <span className="text-cyan-400">{t('모니터링', 'Monitor')}</span>
               </h1>
             </div>
           </div>
 
           {/* Right Action Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <LangToggle />
             <a
               href="https://t.me/dsoom_news"

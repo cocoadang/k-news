@@ -1,4 +1,5 @@
-import { hasQuarterlyFilings, QuarterlyFilings } from './QuarterlyFilings';
+import { CeoProfileDialog } from './CeoProfileDialog';
+import { getQuarterlyComparison } from './QuarterlyFilings';
 import { MarketStance, SourcedInvestorEntry, investorProfiles, stanceHistoryEntry } from './InvestorHistory';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { druckenmillerEntries, druckenmillerPersonId } from './DruckenmillerHistory';
@@ -148,7 +149,7 @@ function TimelineList({ entries }: { entries: TimelineEntry[] }) {
 export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
   const { t, lang } = useLang();
   const [selectedId, setSelectedId] = useState('');
-  const [filingPersonId, setFilingPersonId] = useState('');
+  const [profilePersonId, setProfilePersonId] = useState('');
   const { people, timeline } = useMemo(() => {
     const profiles = new Map((dataset.persons || []).map(person => [person.personId, person]));
     const peopleById = new Map<string, { name: string; companies: Set<string> }>();
@@ -201,21 +202,23 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
     const rank = (personId: string) => personId === 'donald-trump' ? 2 : financePeople.has(personId) ? 1 : 0;
     return {
       people: [...peopleById].map(([id, person]) => ({
-        id, name: person.name, company: [...person.companies].join('·'), disabled: !counts.get(id),
-        hasFilings: hasQuarterlyFilings(id),
+        id, name: person.name, company: [...person.companies].join('·'), hasStatements: counts.has(id),
+        hasFilings: Boolean(getQuarterlyComparison(id)),
       })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0)),
       timeline: [...entries.values()].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),
     };
   }, [dataset, lang, t]);
-  const selected = people.find(person => person.id === selectedId && !person.disabled)
-    ?? people.find(person => !person.disabled);
+  const selected = people.find(person => person.id === selectedId)
+    ?? people.find(person => person.hasStatements)
+    ?? people[0];
+  const profilePerson = people.find(person => person.id === profilePersonId);
   const scopeKey = selected?.id ?? '';
   const entries = useMemo(() => timeline.filter(entry => entry.personId === scopeKey), [timeline, scopeKey]);
 
   return <section className="ceo-tl">
-    <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId} onOpenFilings={setFilingPersonId}/>
+    <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId} onOpenProfile={setProfilePersonId}/>
     {selected && <MarketStance personId={scopeKey} personName={selected.name}/>}
-    {filingPersonId && <QuarterlyFilings personId={filingPersonId} onClose={() => setFilingPersonId('')}/>}
+    {profilePerson && <CeoProfileDialog person={profilePerson} onClose={() => setProfilePersonId('')}/>}
     <TimelineList key={scopeKey} entries={entries}/>
   </section>;
 }

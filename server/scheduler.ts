@@ -95,7 +95,7 @@ export async function runAnalysisOnlyCycle(deadlineMs = 150_000): Promise<{ skip
   }
 }
 
-export async function runMonitoringCycle(isManual: boolean = false): Promise<{
+export async function runMonitoringCycle(isManual = false, scheduledNewsSlot?: string): Promise<{
   newArticlesCount: number;
   newEventsCreated: NewsEvent[];
   telegramAlertsSentCount: number;
@@ -113,15 +113,16 @@ export async function runMonitoringCycle(isManual: boolean = false): Promise<{
 
   const seoulDate = getSeoulDateString();
 
-  // Daily Execution Guard: In production and automated cron triggers, strictly enforce exactly ONE execution per calendar day (Asia/Seoul)
-  // Manual trigger from UI (isManual === true) bypasses this guard for testing and on-demand refresh.
+  // Scheduled runs share the Firestore guard. Legacy jobs use the date, and
+  // the six-hour schedule uses one durable key per scheduled slot.
+  const pollKey = scheduledNewsSlot ?? seoulDate;
   if (!isManual) {
-    const claim = await db.claimDailyPollRun(seoulDate, 'Cloud Scheduler /api/jobs/poll');
+    const claim = await db.claimDailyPollRun(pollKey, 'Cloud Scheduler /api/jobs/poll');
     if (!claim.canRun) {
       const reasonMsg = claim.reason === 'already_completed'
-        ? '이미 금일 자동 뉴스 수집이 완료되었습니다'
+        ? '해당 자동 뉴스 수집이 이미 완료되었습니다'
         : claim.reason === 'currently_running'
-        ? '현재 다른 인스턴스에서 금일 자동 수집이 진행 중입니다'
+        ? '다른 인스턴스에서 해당 자동 수집을 진행 중입니다'
         : 'Firestore 트랜잭션 충돌로 중복 실행이 차단되었습니다';
 
       db.addLog(
@@ -142,7 +143,7 @@ export async function runMonitoringCycle(isManual: boolean = false): Promise<{
 
   isPollingInProgress = true;
   const startTime = Date.now();
-  db.addLog('Scheduler', 'info', `Monitoring cycle started (${isManual ? 'Manual Trigger' : `Scheduled Poll for Asia/Seoul ${seoulDate}`}).`);
+  db.addLog('Scheduler', 'info', `Monitoring cycle started (${isManual ? 'Manual Trigger' : `Scheduled Poll for Asia/Seoul ${pollKey}`}).`);
 
   let newArticlesCount = 0;
   let newEventsCreated: NewsEvent[] = [];
@@ -208,11 +209,10 @@ export async function runMonitoringCycle(isManual: boolean = false): Promise<{
       await maintainCompanyKeywords({settings});
     }
 
-    // 6. Daily CEO Official Sources Collection (Connected to existing server schedule path)
-    // Runs inside the daily monitoring cycle without creating new local timers.
-    // Strictly adheres to 하루 1회 Asia/Seoul policy, Firestore lease/fencing/cache, and minInterval.
-    // CEO collection failure MUST be isolated from news monitoring cycle results.
-    const ceoRuntime = getSchedulerCeoRuntime();
+    // Legacy and manual polling also collect CEO sources. On the six-hour
+    // schedule the dedicated CEO slot owns that work.
+    const ceoRuntime = scheduledNewsSlot ? null : getSchedulerCeoRuntime();
+    if (scheduledNewsSlot) ceoStatus = '별도 정기 수집';
     // CEO collection takes ~30s. Start it only while the whole cycle can still answer the
     // scheduler before Cloud Run's 300s request timeout; otherwise it runs on the next cycle.
     const CEO_START_LIMIT_MS = 210 * 1000;
@@ -246,7 +246,7 @@ export async function runMonitoringCycle(isManual: boolean = false): Promise<{
     }
 
     const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-    const nextPoll = new Date(Date.now() + settings.pollIntervalMinutes * 60 * 1000).toISOString();
+    const nextPoll = new Date(Date.now() + (scheduledNewsSlot ? 360 : settings.pollIntervalMinutes) * 60 * 1000).toISOString();
 
     await db.updateSettings({
       lastPollTime: new Date().toISOString(),
@@ -256,7 +256,7 @@ export async function runMonitoringCycle(isManual: boolean = false): Promise<{
     db.addLog('Scheduler', 'success', `Monitoring cycle finished in ${elapsed}s. New articles: ${newArticlesCount}, Events: ${newEventsCreated.length}, Telegram alerts: ${telegramAlertsSentCount}.`);
 
     if (!isManual) {
-      await db.completeDailyPollRun(seoulDate, {
+      await db.completeDailyPollRun(pollKey, {
         articlesCount: newArticlesCount,
         eventsCreatedCount: newEventsCreated.length,
         telegramAlertsCount: telegramAlertsSentCount,
@@ -266,7 +266,7 @@ export async function runMonitoringCycle(isManual: boolean = false): Promise<{
     const errorMsg = err instanceof Error ? err.message : String(err);
     db.addLog('Scheduler', 'error', `Monitoring cycle encountered an error: ${errorMsg}`);
     if (!isManual) {
-      await db.recordDailyPollRunFailed(seoulDate, errorMsg);
+      await db.recordDailyPollRunFailed(pollKey, errorMsg);
     }
     // Propagate error so caller (e.g. Cloud Scheduler endpoint) knows execution failed and does not report false success
     throw err;

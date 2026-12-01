@@ -1,6 +1,7 @@
 import {costHttpTelemetry} from './server/costTelemetry';
 import { resolveOpenAIModel } from './server/openaiClient';
 import 'dotenv/config';
+import { getCollectionSlot } from './server/collectionSchedule';
 import { fetchSystemHealth } from './server/systemHealth';
 import { fetchTripod, fetchTripodPortfolio } from './server/tripod';
 import { fetchMarketIndicators } from './server/marketIndicators';
@@ -329,6 +330,9 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
       return res.status(401).json({ error: 'Unauthorized: Invalid CRON_SECRET' });
     }
 
+    const slot = getCollectionSlot(req.get('X-CloudScheduler-ScheduleTime'));
+    if (slot.kind === 'skip') return res.json({ success: true, status: 'skipped' });
+
     console.log('[POLL] start: Cloud Scheduler trigger authenticated for POST /api/jobs/poll');
     const pollStartedAt = Date.now();
 
@@ -340,27 +344,54 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
         throw new Error('Google Cloud Firestore is unavailable or persistent synchronization failed.');
       }
 
-      console.log('[POLL] executing: Firestore verified ready, starting monitoring cycle...');
-      db.addLog('Scheduler', 'info', 'Cloud Scheduler trigger authenticated & executing for /api/jobs/poll.');
-      const result = await runMonitoringCycle(false);
+      if (slot.kind === 'ceo') {
+        const runtime = getSchedulerCeoRuntime();
+        if (!runtime) throw new Error('CEO collection runtime unavailable');
+        const claim = await db.claimDailyPollRun(slot.key, 'Cloud Scheduler CEO collection');
+        if (!claim.canRun) {
+          if (claim.reason === 'firestore_error') throw new Error('Could not claim CEO collection slot');
+          return res.json({ success: true, status: 'skipped', reason: claim.reason });
+        }
+        try {
+          const result = await runtime.refresh();
+          if (xPostsHook && Date.now() - pollStartedAt < 140_000) {
+            try {
+              const x = await xPostsHook(Math.min(Date.now() + 45_000, pollStartedAt + 170_000));
+              console.log(`[POLL] x_posts: ${JSON.stringify(x)}`);
+            } catch (error) {
+              console.warn('[POLL] x_posts_failed', error);
+            }
+          }
+          if (!result.accepted) throw new Error(result.reason || 'CEO official collection failed');
+          await db.completeDailyPollRun(slot.key, { articlesCount: 0, eventsCreatedCount: 0, telegramAlertsCount: 0 });
+          db.addLog('Scheduler', 'success', `[CEO Scheduled] Official sources collected (${slot.key})`);
+          return res.json({ success: true, status: 'ceo_collected', slot: slot.key });
+        } catch (error) {
+          await db.recordDailyPollRunFailed(slot.key, error instanceof Error ? error.message : String(error));
+          throw error;
+        }
+      }
 
-      if (result.skipped && result.skipReason === 'already_completed') {
-        // 오늘 수집은 이미 끝남 → 같은 호출로 '분석만' 진행 (Cloud Scheduler가 3시간마다 호출)
-        // 먼저 본인 X 게시물 수집·번역(최대 45초, 토큰 없으면 즉시 건너뜀)
-        if (xPostsHook) { try { const xr = await xPostsHook(Date.now() + 45_000); console.log(`[POLL] x_posts: ${JSON.stringify(xr)}`); } catch (e) { console.warn('[POLL] x_posts_failed', e); } }
+      const result = slot.kind === 'analysis' ? null : await runMonitoringCycle(false, slot.kind === 'news' ? slot.key : undefined);
+
+      if (!result || (slot.kind === 'legacy' && result.skipped && result.skipReason === 'already_completed')) {
+        if (slot.kind === 'legacy' && xPostsHook) {
+          try { const xr = await xPostsHook(Date.now() + 45_000); console.log(`[POLL] x_posts: ${JSON.stringify(xr)}`); }
+          catch (error) { console.warn('[POLL] x_posts_failed', error); }
+        }
         const analysis = await runAnalysisOnlyCycle(120_000);
         console.log(`[POLL] analysis_only: ${JSON.stringify({ skipped: analysis.skipped, screened: analysis.summary?.screened, detailed: analysis.summary?.detailed, telegram: analysis.telegramAlertsSentCount })}`);
-        return res.json({ success: true, status: 'analysis_only', date: result.seoulDate, triggeredBy: 'Cloud Scheduler /api/jobs/poll', timestamp: new Date().toISOString(),
+        return res.json({ success: true, status: 'analysis_only', date: result?.seoulDate, triggeredBy: 'Cloud Scheduler /api/jobs/poll', timestamp: new Date().toISOString(),
           screened: analysis.summary?.screened ?? 0, detailed: analysis.summary?.detailed ?? 0, telegramAlertsSentCount: analysis.telegramAlertsSentCount });
       }
       if (result.skipped) {
+        if (result.skipReason === 'firestore_error') throw new Error('Could not claim news collection slot');
         console.log(`[POLL] skipped: daily_guard_active - date=${result.seoulDate}, reason=${result.skipReason}`);
         return res.json({
           success: true,
           status: 'skipped',
           reason: result.skipReason,
           date: result.seoulDate,
-          message: `Asia/Seoul ${result.seoulDate} 기준 금일 자동 뉴스 수집은 이미 실행되었거나 진행 중입니다 (하루 1회 정책 준수).`,
           triggeredBy: 'Cloud Scheduler /api/jobs/poll',
           timestamp: new Date().toISOString(),
           ...result,
@@ -374,7 +405,7 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
         try { headlineReport = await pollHeadlineHook(Math.min(pollStartedAt + 270_000, Date.now() + 70_000)); console.log(`[POLL] headline_ko: ${JSON.stringify(headlineReport)}`); } catch { /* ignore */ }
       }
       // 관리자에게 하루 1회 상태 보고(실패해도 수집 결과에 영향 없음)
-      if (pollStatusHook) { try { await pollStatusHook(result, headlineReport); } catch (e) { console.warn('[POLL] status_report_failed', e); } }
+      if (pollStatusHook && (slot.kind === 'legacy' || (slot.kind === 'news' && slot.report))) { try { await pollStatusHook(result, headlineReport); } catch (e) { console.warn('[POLL] status_report_failed', e); } }
       res.json({
         success: true,
         triggeredBy: 'Cloud Scheduler /api/jobs/poll',
@@ -385,7 +416,7 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
       const errorMsg = err instanceof Error ? err.message : String(err);
       console.error(`[POLL] failed: ${errorMsg}`);
       db.addLog('Scheduler', 'error', `Cloud Scheduler /api/jobs/poll execution failed: ${errorMsg}`);
-      if (pollStatusHook) { try { await pollStatusHook({ error: errorMsg.slice(0, 120) }, null); } catch { /* ignore */ } }
+      if (pollStatusHook && (slot.kind === 'legacy' || (slot.kind === 'news' && slot.report))) { try { await pollStatusHook({ error: errorMsg.slice(0, 120) }, null); } catch { /* ignore */ } }
       res.status(500).json({
         success: false,
         error: `Execution failed: ${errorMsg}`,

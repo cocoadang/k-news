@@ -8,6 +8,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      update_collection_schedule:
+        description: 'Activate six-hour news and CEO collection after deployment'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -93,3 +98,6 @@ jobs:
           docker push "asia-south1-docker.pkg.dev/gen-lang-client-0064554427/knews-images/k-news:${GITHUB_SHA}"
       - name: Verify candidate then promote
         run: python3 ops/deploy.py
+      - name: Activate the six-hour collection schedule
+        if: inputs.update_collection_schedule
+        run: python3 ops/update_collection_schedule.py

@@ -1,3 +1,4 @@
+import { getCollectionSlot } from './collectionSchedule';
 process.env.NODE_ENV = 'test';
 import assert from 'node:assert';
 import crypto from 'node:crypto';
@@ -537,6 +538,25 @@ async function runMonitoringAndDedupTests() {
     // Next day attempt (2026-10-06): should succeed
     const claimNextDay = await db.claimDailyPollRun('2026-10-06', 'Cloud Scheduler /api/jobs/poll');
     assert.strictEqual(claimNextDay.canRun, true, 'Next calendar day claim must succeed');
+
+    // A six-hour news slot and a CEO slot must remain independently claimable
+    // even when a legacy run has already completed that day.
+    const at = (hour: number, minute: number) => new Date(Date.UTC(2026, 9, 5, hour - 9, minute));
+    const planned = (hour: number, minute: number) => getCollectionSlot(at(hour, minute).toISOString(), at(hour, minute).getTime() + 1000);
+    assert.deepStrictEqual([1, 7, 13, 19].map(hour => planned(hour, 5).kind), ['news', 'news', 'news', 'news']);
+    assert.deepStrictEqual([4, 10, 16, 22].map(hour => planned(hour, 5).kind), ['analysis', 'analysis', 'analysis', 'analysis']);
+    assert.deepStrictEqual([4, 10, 16, 22].map(hour => planned(hour, 25).kind), ['ceo', 'ceo', 'ceo', 'ceo']);
+    assert.equal(planned(7, 0).kind, 'legacy');
+    assert.equal(planned(7, 25).kind, 'skip');
+    assert.equal(getCollectionSlot(at(1, 5).toISOString(), at(4, 5).getTime()).kind, 'skip');
+    for (const slot of [planned(1, 5), planned(7, 5), planned(4, 25)]) {
+      assert.ok(slot.kind === 'news' || slot.kind === 'ceo');
+      assert.ok(slot.key.startsWith('2026-10-05-'));
+      assert.equal((await db.claimDailyPollRun(slot.key)).canRun, true);
+      assert.equal((await db.claimDailyPollRun(slot.key)).reason, 'currently_running');
+      await db.completeDailyPollRun(slot.key, { articlesCount: 0, eventsCreatedCount: 0, telegramAlertsCount: 0 });
+      assert.equal((await db.claimDailyPollRun(slot.key)).reason, 'already_completed');
+    }
 
     console.log('✅ TEST 8 Passed: 동일 일자(Asia/Seoul) 2회차 자동 수집 잠금 및 익일 정상 해제 확인\n');
 

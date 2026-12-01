@@ -6,7 +6,6 @@ type FilingPeriod = {period: string; filed: string};
 type QuarterlyComparison = {
   manager: string;
   description: readonly [string, string];
-  note?: readonly [string, string];
   prior: FilingPeriod;
   latest: FilingPeriod;
   rows: {name: string; prior: number; latest: number}[];
@@ -68,7 +67,6 @@ const comparisons: Readonly<Partial<Record<string, QuarterlyComparison>>> = {
     // Sum each CUSIP's common-share rows across reporting managers in the filing.
     prior: {period: '2026-06-30', filed: '2026-09-02'},
     latest: {period: '2026-09-30', filed: '2026-11-16'},
-    note: ['2분기는 9월 2일 정정 공시 기준입니다.', 'The Q2 figures use the September 2 restatement.'],
     rows: [
       {name: 'NVIDIA', prior: 11815467, latest: 11660790},
       {name: 'Microsoft', prior: 3770405, latest: 5839847},
@@ -84,7 +82,6 @@ const comparisons: Readonly<Partial<Record<string, QuarterlyComparison>>> = {
     // In Brookfield's Q3 restatement, manager number 7 identifies Oaktree Capital Management.
     prior: {period: '2026-06-30', filed: '2026-08-14'},
     latest: {period: '2026-09-30', filed: '2026-11-18'},
-    note: ['3분기는 브룩필드 정정 공시에서 오크트리에 귀속된 종목 기준입니다.', 'Q3 shows holdings attributed to Oaktree in Brookfield’s restatement.'],
     rows: [
       {name: 'TORM', prior: 20329874, latest: 6329874},
       {name: 'Bausch + Lomb', prior: 3441042, latest: 4565719},
@@ -113,7 +110,6 @@ const comparisons: Readonly<Partial<Record<string, QuarterlyComparison>>> = {
     // EDGAR 0001350694-26-000003 and 0001350694-26-000004.
     prior: {period: '2026-06-30', filed: '2026-08-14'},
     latest: {period: '2026-09-30', filed: '2026-11-16'},
-    note: ['레이 달리오가 창업한 브리지워터의 기관 공시입니다.', 'Institutional filings of Bridgewater, founded by Ray Dalio.'],
     rows: [
       {name: 'NVIDIA', prior: 3866195, latest: 2688221},
       {name: 'Amazon', prior: 2025481, latest: 970756},
@@ -129,7 +125,6 @@ const comparisons: Readonly<Partial<Record<string, QuarterlyComparison>>> = {
     // Sum all common-share rows per CUSIP; options are reported with separate CUSIPs.
     prior: {period: '2026-06-30', filed: '2026-08-12'},
     latest: {period: '2026-09-30', filed: '2026-11-12'},
-    note: ['JP모건체이스 그룹의 기관 공시 기준입니다.', 'Based on JPMorgan Chase’s group institutional filings.'],
     rows: [
       {name: 'NVIDIA', prior: 449404578, latest: 462163595},
       {name: 'Amazon', prior: 167979147, latest: 179422440},
@@ -146,7 +141,7 @@ export function getQuarterlyComparison(personId: string) {
 
 export function QuarterlyFilings({comparison}: {comparison: QuarterlyComparison}) {
   const {t, locale} = useLang();
-  const {prior, latest, rows, note} = comparison;
+  const {prior, latest, rows} = comparison;
   return <>
   <h3 className="border-t border-slate-800 pt-3">{t('분기 공시 · 13F', 'Quarterly filings · 13F')}</h3>
   <table className="w-full table-fixed border-collapse text-xs sm:text-sm" aria-label={t('분기별 보유 주식 수', 'Quarterly share counts')}>
@@ -179,6 +174,5 @@ export function QuarterlyFilings({comparison}: {comparison: QuarterlyComparison}
       </tr>)}
     </tbody>
   </table>
-  {note && <p className="text-xs text-slate-400">{t(...note)}</p>}
   </>;
 }

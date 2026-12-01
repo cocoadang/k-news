@@ -1,7 +1,6 @@
-import { useState } from 'react';
 import { useLang } from '../../../i18n';
-import { HistoryEntry, HistoryPanel } from './HistoryPanel';
-import { investorArchive, type InvestorEntry } from './investorArchive';
+import { HistoryEntry } from './HistoryPanel';
+import { type InvestorEntry } from './investorArchive';
 
 type Localized = readonly [ko: string, en: string];
 type Entry = InvestorEntry;
@@ -280,31 +279,15 @@ export function stanceHistoryEntry(personId: string) {
   return topic && stance ? { ...stance.evidence, topic, headline: stance.scope, hideHeadline: true } : null;
 }
 
-export function SourcedInvestorEntry({ entry }: { entry: InvestorEntry & { hideHeadline?: boolean } }) {
+export function SourcedInvestorEntry({ entry, personName }: { entry: InvestorEntry & { hideHeadline?: boolean }; personName?: string }) {
   const { t } = useLang();
   return <HistoryEntry
     date={entry.date}
     dateLabel={entry.date.replace(/-/g, '.')}
+    personName={personName}
     source={<a className="tl-source" href={entry.url} target="_blank" rel="noreferrer">{entry.source} ↗</a>}
   >
     {!entry.hideHeadline && <h4 className="tl-milestone">{t(...entry.headline)}</h4>}
     <p className="tl-text">{t(...entry.text)}</p>
   </HistoryEntry>;
-}
-
-export function InvestorHistory({ personId, profile }: { personId: string; profile: typeof investorProfiles[keyof typeof investorProfiles] }) {
-  const { t } = useLang();
-  const [active, setActive] = useState('market');
-  const topics: Topic[] = profile.topics;
-  const topic = topics.find(entry => entry.id === active) || topics[0];
-  const olderEntries = investorArchive[personId]?.filter(entry => entry.topic === topic.id) ?? [];
-  const entries = [...topic.entries, ...olderEntries].sort((a, b) => b.date.localeCompare(a.date));
-  return <HistoryPanel
-    title={t(`${profile.name[0]} 발언 이력`, `${profile.name[1]} statement history`)}
-    topics={topics.map(entry => ({ id: entry.id, label: t(...entry.label) }))}
-    activeId={topic.id}
-    onSelect={setActive}
-  >
-    {entries.map(entry => <SourcedInvestorEntry key={entry.url} entry={entry}/>)}
-  </HistoryPanel>;
 }

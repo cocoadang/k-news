@@ -1,9 +1,3 @@
-import { useState } from 'react';
-import { useLang } from '../../../i18n';
-import { HistoryPanel } from './HistoryPanel';
-import { SourcedInvestorEntry } from './InvestorHistory';
-import { investorArchive } from './investorArchive';
-
 export const druckenmillerPersonId = 'stanley-druckenmiller';
 
 type Localized = readonly [ko: string, en: string];
@@ -61,20 +55,8 @@ const topics: { id: string; label: Localized; entries: Entry[] }[] = [
   },
 ];
 
-export function DruckenmillerHistory() {
-  const { t } = useLang();
-  const [active, setActive] = useState(topics[0].id);
-  const topic = topics.find(entry => entry.id === active) || topics[0];
-  const entries = [
-    ...topic.entries.map(entry => ({ ...entry, source: sources[entry.source].name, url: sources[entry.source].url })),
-    ...investorArchive[druckenmillerPersonId].filter(entry => entry.topic === topic.id),
-  ].sort((a, b) => b.date.localeCompare(a.date));
-  return <HistoryPanel
-    title={t('스탠리 드러켄밀러 발언 이력', 'Stanley Druckenmiller statement history')}
-    topics={[topics[0], topics[2], topics[1]].map(entry => ({ id: entry.id, label: t(...entry.label) }))}
-    activeId={active}
-    onSelect={setActive}
-  >
-    {entries.map(entry => <SourcedInvestorEntry key={entry.url} entry={entry}/>)}
-  </HistoryPanel>;
-}
+export const druckenmillerEntries = topics.flatMap(topic => topic.entries.map(entry => ({
+  ...entry,
+  source: sources[entry.source].name,
+  url: sources[entry.source].url,
+})));

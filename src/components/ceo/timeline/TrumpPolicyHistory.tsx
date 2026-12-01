@@ -1,9 +1,3 @@
-import { useState } from 'react';
-import { useLang } from '../../../i18n';
-import { HistoryPanel } from './HistoryPanel';
-import { SourcedInvestorEntry } from './InvestorHistory';
-import { investorArchive } from './investorArchive';
-
 type Localized = readonly [ko: string, en: string];
 type Milestone = {
   date: string;
@@ -100,24 +94,10 @@ const sourceNames: Record<Milestone['kind'], Localized> = {
   release: ['백악관 발표', 'White House release'],
 };
 
-export function TrumpPolicyHistory() {
-  const { t } = useLang();
-  const [active, setActive] = useState(topics[0].id);
-  const topic = topics.find(entry => entry.id === active) || topics[0];
-  const archive = investorArchive['donald-trump'];
-  const entries = [
-    ...topic.milestones.map(entry => ({
-      date: entry.date, headline: entry.change, text: entry.summary,
-      source: t(...sourceNames[entry.kind]), url: entry.url,
-    })),
-    ...archive.filter(entry => entry.topic === topic.id),
-  ].sort((a, b) => b.date.localeCompare(a.date));
-  return <HistoryPanel
-    title={t('트럼프 발언·정책 변화 이력', 'Trump’s statements and policy timeline')}
-    topics={topics.map(entry => ({ id: entry.id, label: t(...entry.title) }))}
-    activeId={active}
-    onSelect={setActive}
-  >
-    {entries.map(entry => <SourcedInvestorEntry key={entry.url} entry={entry}/>)}
-  </HistoryPanel>;
-}
+export const trumpPolicyEntries = topics.flatMap(topic => topic.milestones.map(entry => ({
+  date: entry.date,
+  headline: entry.change,
+  text: entry.summary,
+  source: sourceNames[entry.kind],
+  url: entry.url,
+})));

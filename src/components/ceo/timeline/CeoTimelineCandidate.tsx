@@ -109,7 +109,7 @@ function Body({ s }: { s: any }) {
 const financePeople = new Set(['bill-ackman', 'ray-dalio', druckenmillerPersonId, ...Object.keys(investorProfiles)]);
 const PAGE_SIZE = 40;
 
-function TimelineList({ entries, names }: { entries: TimelineEntry[]; names?: Map<string, string> }) {
+function TimelineList({ entries }: { entries: TimelineEntry[] }) {
   const { t, lang } = useLang();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const more = useRef<HTMLButtonElement>(null);
@@ -129,10 +129,9 @@ function TimelineList({ entries, names }: { entries: TimelineEntry[]; names?: Ma
   return <>
     <HistoryPanel title={t('발언 이력', 'Statement history')}>
       {entries.slice(0, limit).map(entry => {
-        const personName = names?.get(entry.personId);
-        if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced} personName={personName}/>;
+        if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced}/>;
         const { statement, date, dateBasis } = entry;
-        return <HistoryEntry key={entry.key} date={date} dateLabel={fmt(date)} personName={personName}
+        return <HistoryEntry key={entry.key} date={date} dateLabel={fmt(date)}
           dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
           source={<Source s={statement}/>}>
           <Body s={statement}/>
@@ -148,8 +147,8 @@ function TimelineList({ entries, names }: { entries: TimelineEntry[]; names?: Ma
 
 export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
   const { t, lang } = useLang();
-  const [scopeKey, setScopeKey] = useState('');
-  const { people, names, timeline } = useMemo(() => {
+  const [selectedId, setSelectedId] = useState('');
+  const { people, timeline } = useMemo(() => {
     const profiles = new Map((dataset.persons || []).map(person => [person.personId, person]));
     const peopleById = new Map<string, { name: string; companies: Set<string> }>();
     for (const role of dataset.roles || []) {
@@ -203,18 +202,20 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
       people: [...peopleById].map(([id, person]) => ({
         id, name: person.name, company: [...person.companies].join('·'), disabled: !counts.get(id),
       })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0)),
-      names: new Map([...peopleById].map(([id, person]) => [id, person.name])),
       timeline: [...entries.values()].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),
     };
   }, [dataset, lang, t]);
-  const entries = useMemo(() => scopeKey ? timeline.filter(entry => entry.personId === scopeKey) : timeline, [timeline, scopeKey]);
-  const personName = names.get(scopeKey);
+  const selected = people.find(person => person.id === selectedId && !person.disabled)
+    ?? people.find(person => !person.disabled);
+  const scopeKey = selected?.id ?? '';
+  const entries = useMemo(() => timeline.filter(entry => entry.personId === scopeKey), [timeline, scopeKey]);
+
   return <section className="ceo-tl">
-    <CeoPersonPicker people={people} selected={scopeKey} onSelect={setScopeKey}/>
-    {scopeKey && personName && <>
-      <MarketStance personId={scopeKey} personName={personName}/>
+    <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId}/>
+    {selected && <>
+      <MarketStance personId={scopeKey} personName={selected.name}/>
       <QuarterlyFilings key={scopeKey} personId={scopeKey}/>
     </>}
-    <TimelineList key={scopeKey} entries={entries} names={scopeKey ? undefined : names}/>
+    <TimelineList key={scopeKey} entries={entries}/>
   </section>;
 }

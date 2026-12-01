@@ -279,12 +279,11 @@ export function stanceHistoryEntry(personId: string) {
   return topic && stance ? { ...stance.evidence, topic, headline: stance.scope, hideHeadline: true } : null;
 }
 
-export function SourcedInvestorEntry({ entry, personName }: { entry: InvestorEntry & { hideHeadline?: boolean }; personName?: string }) {
+export function SourcedInvestorEntry({ entry }: { entry: InvestorEntry & { hideHeadline?: boolean } }) {
   const { t } = useLang();
   return <HistoryEntry
     date={entry.date}
     dateLabel={entry.date.replace(/-/g, '.')}
-    personName={personName}
     source={<a className="tl-source" href={entry.url} target="_blank" rel="noreferrer">{entry.source} ↗</a>}
   >
     {!entry.hideHeadline && <h4 className="tl-milestone">{t(...entry.headline)}</h4>}

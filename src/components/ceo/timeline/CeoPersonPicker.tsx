@@ -1,9 +1,8 @@
-import { Building2 } from 'lucide-react';
 import { useRef, useState, type PointerEvent } from 'react';
 import { useLang } from '../../../i18n';
 import portraits from './portraits.json';
 
-type Person = { id: string; name: string; company: string; hasFilings: boolean };
+type Person = { id: string; name: string; company: string };
 const portraitIds = new Set(portraits);
 
 function Portrait({ person }: { person: Person }) {
@@ -31,7 +30,8 @@ export function CeoPersonPicker({ people, selected, onSelect, onOpenProfile }: {
   onOpenProfile: (id: string) => void;
 }) {
   const { t } = useLang();
-  const selectedPerson = people.find(person => person.id === selected);
+  const touchTap = useRef<{id: string; time: number} | null>(null);
+  const touchPointer = useRef(false);
   const drag = useRef<{ pointer: number; x: number; scroll: number; moved: boolean } | null>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -66,18 +66,31 @@ export function CeoPersonPicker({ people, selected, onSelect, onOpenProfile }: {
       {people.map(person => <li key={person.id}>
         <button type="button" className="tl-person" data-person={person.id}
           aria-label={`${person.name} · ${person.company}`} aria-pressed={selected === person.id}
-          title={t('더블클릭하여 프로필 열기', 'Double-click to open the profile')}
+          title={t('두 번 누르거나 Enter로 프로필 열기', 'Double-click, double-tap or press Enter to open the profile')}
+          aria-haspopup="dialog"
+          onPointerDown={event => { touchPointer.current = event.pointerType === 'touch'; }}
           onDoubleClick={() => onOpenProfile(person.id)}
-          onClick={() => onSelect(person.id)}>
+          onKeyDown={event => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            onSelect(person.id);
+            onOpenProfile(person.id);
+          }}
+          onClick={event => {
+            onSelect(person.id);
+            if (!touchPointer.current || event.detail === 0) return;
+            const previous = touchTap.current;
+            if (previous?.id === person.id && event.timeStamp - previous.time <= 400) {
+              touchTap.current = null;
+              onOpenProfile(person.id);
+            } else {
+              touchTap.current = {id: person.id, time: event.timeStamp};
+            }
+          }}>
           <Portrait person={person}/>
           <span className="tl-person-name">{person.name}</span>
         </button>
       </li>)}
     </ul>
-    {selectedPerson && <button type="button" className="tl-profile-action" aria-haspopup="dialog"
-      onClick={() => onOpenProfile(selectedPerson.id)}>
-      <Building2 size={16} aria-hidden="true"/>
-      <span>{selectedPerson.hasFilings ? t('회사·공시', 'Company & filings') : t('회사 소개', 'Company overview')}</span>
-    </button>}
   </section>;
 }

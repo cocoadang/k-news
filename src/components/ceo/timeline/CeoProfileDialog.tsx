@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, type MouseEvent } from 'react';
 import { X } from 'lucide-react';
 import { useLang } from '../../../i18n';
 import { getQuarterlyComparison, QuarterlyFilings } from './QuarterlyFilings';
+import { CompanyEarnings, getCompanyEarnings } from './CompanyEarnings';
 
 const companyDescriptions: Readonly<Partial<Record<string, readonly [string, string]>>> = {
   'elon-musk': [
@@ -34,6 +35,12 @@ const companyDescriptions: Readonly<Partial<Record<string, readonly [string, str
   ],
 };
 
+function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const {left, right, top, bottom} = event.currentTarget.getBoundingClientRect();
+  return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+}
+
 export function CeoProfileDialog({person, onClose}: {
   person: {id: string; name: string; company: string};
   onClose: () => void;
@@ -41,7 +48,9 @@ export function CeoProfileDialog({person, onClose}: {
   const {t} = useLang();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const pressedBackdrop = useRef(false);
   const comparison = getQuarterlyComparison(person.id);
+  const earnings = getCompanyEarnings(person.id);
   const description = comparison?.description ?? companyDescriptions[person.id];
 
   useEffect(() => {
@@ -49,8 +58,13 @@ export function CeoProfileDialog({person, onClose}: {
     if (element && !element.open) element.showModal();
   }, []);
 
-  return <dialog ref={dialog} className={comparison ? 'tl-profile-dialog has-filings' : 'tl-profile-dialog'}
-    aria-labelledby={titleId} onClose={onClose}>
+  return <dialog ref={dialog} className={comparison || earnings.length ? 'tl-profile-dialog tl-profile-wide' : 'tl-profile-dialog'}
+    aria-labelledby={titleId} onClose={onClose}
+    onPointerDown={event => { pressedBackdrop.current = isBackdrop(event); }}
+    onClick={event => {
+      if (pressedBackdrop.current && isBackdrop(event)) event.currentTarget.close();
+      pressedBackdrop.current = false;
+    }}>
     <header>
       <h2 id={titleId}>{comparison?.manager ?? (person.company || person.name)}</h2>
       <form method="dialog">
@@ -63,6 +77,7 @@ export function CeoProfileDialog({person, onClose}: {
       <p className="text-sm text-slate-200">
         {description ? t(...description) : t('등록된 회사 소개가 없습니다.', 'No company overview is available.')}
       </p>
+      {earnings.length > 0 && <CompanyEarnings reports={earnings}/>}
       {comparison && <QuarterlyFilings comparison={comparison}/>}
     </div>
   </dialog>;

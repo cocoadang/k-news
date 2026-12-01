@@ -1,4 +1,4 @@
-import { QuarterlyFilings } from './QuarterlyFilings';
+import { hasQuarterlyFilings, QuarterlyFilings } from './QuarterlyFilings';
 import { MarketStance, SourcedInvestorEntry, investorProfiles, stanceHistoryEntry } from './InvestorHistory';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { druckenmillerEntries, druckenmillerPersonId } from './DruckenmillerHistory';
@@ -148,6 +148,7 @@ function TimelineList({ entries }: { entries: TimelineEntry[] }) {
 export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
   const { t, lang } = useLang();
   const [selectedId, setSelectedId] = useState('');
+  const [filingPersonId, setFilingPersonId] = useState('');
   const { people, timeline } = useMemo(() => {
     const profiles = new Map((dataset.persons || []).map(person => [person.personId, person]));
     const peopleById = new Map<string, { name: string; companies: Set<string> }>();
@@ -201,6 +202,7 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
     return {
       people: [...peopleById].map(([id, person]) => ({
         id, name: person.name, company: [...person.companies].join('·'), disabled: !counts.get(id),
+        hasFilings: hasQuarterlyFilings(id),
       })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0)),
       timeline: [...entries.values()].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),
     };
@@ -211,11 +213,9 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
   const entries = useMemo(() => timeline.filter(entry => entry.personId === scopeKey), [timeline, scopeKey]);
 
   return <section className="ceo-tl">
-    <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId}/>
-    {selected && <>
-      <MarketStance personId={scopeKey} personName={selected.name}/>
-      <QuarterlyFilings key={scopeKey} personId={scopeKey}/>
-    </>}
+    <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId} onOpenFilings={setFilingPersonId}/>
+    {selected && <MarketStance personId={scopeKey} personName={selected.name}/>}
+    {filingPersonId && <QuarterlyFilings personId={filingPersonId} onClose={() => setFilingPersonId('')}/>}
     <TimelineList key={scopeKey} entries={entries}/>
   </section>;
 }

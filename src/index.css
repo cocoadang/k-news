@@ -5,6 +5,18 @@
 body,button,input,select,textarea{font-family:inherit;}
 
 /* Keep controls away from display cutouts when the app fills the screen. */
+.app-shell {
+  --main-nav-bottom-inset: env(safe-area-inset-bottom, 0px);
+  --main-nav-space: calc(60px + var(--main-nav-bottom-inset));
+}
+.app-navigation {
+  padding-bottom: var(--main-nav-bottom-inset);
+}
+@media (max-width: 639px), (pointer: coarse) {
+  .app-shell {
+    --main-nav-bottom-inset: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  }
+}
 .app-shell,.app-navigation {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);

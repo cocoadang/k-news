@@ -5,11 +5,10 @@ export function HistoryPanel({ title, children }: { title: string; children: Rea
   </section>;
 }
 
-export function HistoryEntry({ date, dateLabel, dateBasis, personName, source, children }: {
+export function HistoryEntry({ date, dateLabel, dateBasis, source, children }: {
   date: string | null;
   dateLabel: string;
   dateBasis?: string;
-  personName?: string;
   source?: ReactNode;
   children: ReactNode;
 }) {
@@ -18,7 +17,6 @@ export function HistoryEntry({ date, dateLabel, dateBasis, personName, source, c
       <strong title={dateBasis}>{date ? <time dateTime={date}>{dateLabel}</time> : dateLabel}</strong>
     </div>
     <div className="tl-card">
-      {personName && <p className="tl-speaker">{personName}</p>}
       {children}
       {source && <div className="tl-foot">{source}</div>}
     </div>

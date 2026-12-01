@@ -130,6 +130,10 @@
 .tl-person-picker{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
 .tl-people{min-width:0}
 .ceo-tl .tl-all-people{display:grid;justify-items:center;align-content:center;gap:5px;min-height:56px;padding:6px 8px;margin-top:6px;border:1px solid var(--tl-line);border-radius:10px;background:var(--tl-card);color:#a5f3fc;font-size:11px;line-height:1.2;text-align:center}
+.tl-person-actions{display:grid;gap:4px}
+.ceo-tl .tl-open-filings{min-height:44px;margin-top:0}
+.tl-filing-dialog.tl-directory{width:min(660px,calc(100% - 24px))}
+.tl-filing-dialog header h2{overflow-wrap:anywhere}
 .tl-directory{box-sizing:border-box;width:min(420px,calc(100% - 24px));max-height:calc(100dvh - 32px);margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;background:var(--tl-card);color:#e2e8f0;border:1px solid var(--tl-line);border-radius:14px}
 .tl-directory::backdrop{background:#020617b8}
 .tl-directory header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 10px 4px 14px;background:var(--tl-card);border-bottom:1px solid var(--tl-line)}

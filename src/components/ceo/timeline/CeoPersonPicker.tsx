@@ -1,9 +1,9 @@
-import { UsersRound, X } from 'lucide-react';
+import { Building2, UsersRound, X } from 'lucide-react';
 import { useId, useRef, useState, type PointerEvent } from 'react';
 import { useLang } from '../../../i18n';
 import portraits from './portraits.json';
 
-type Person = { id: string; name: string; company: string; disabled: boolean };
+type Person = { id: string; name: string; company: string; disabled: boolean; hasFilings: boolean };
 const portraitIds = new Set(portraits);
 
 function Portrait({ person }: { person: Person }) {
@@ -24,12 +24,14 @@ function Portrait({ person }: { person: Person }) {
   </span>;
 }
 
-export function CeoPersonPicker({ people, selected, onSelect }: {
+export function CeoPersonPicker({ people, selected, onSelect, onOpenFilings }: {
   people: Person[];
   selected: string;
   onSelect: (id: string) => void;
+  onOpenFilings: (id: string) => void;
 }) {
   const { t } = useLang();
+  const selectedPerson = people.find(person => person.id === selected);
   const list = useRef<HTMLUListElement>(null);
   const directory = useRef<HTMLDialogElement>(null);
   const directoryTitle = useId();
@@ -77,17 +79,26 @@ export function CeoPersonPicker({ people, selected, onSelect }: {
       {people.map(person => <li key={person.id}>
         <button type="button" className="tl-person" data-person={person.id} disabled={person.disabled}
           aria-label={`${person.name} · ${person.company}`} aria-pressed={selected === person.id}
+          title={person.hasFilings ? t('더블클릭하면 회사 소개와 분기 공시가 열립니다.', 'Double-click to open the company overview and quarterly filings.') : undefined}
+          onDoubleClick={person.hasFilings ? () => onOpenFilings(person.id) : undefined}
           onClick={() => onSelect(person.id)}>
           <Portrait person={person}/>
           <span className="tl-person-name">{person.name}</span>
         </button>
       </li>)}
     </ul>
-    <button type="button" className="tl-all-people" aria-haspopup="dialog"
-      onClick={() => directory.current?.showModal()}>
-      <UsersRound size={19} aria-hidden="true"/>
-      <span>{t('전체 인물', 'All people')}</span>
-    </button>
+    <div className="tl-person-actions">
+      <button type="button" className="tl-all-people" aria-haspopup="dialog"
+        onClick={() => directory.current?.showModal()}>
+        <UsersRound size={19} aria-hidden="true"/>
+        <span>{t('전체 인물', 'All people')}</span>
+      </button>
+      {selectedPerson?.hasFilings && <button type="button" className="tl-all-people tl-open-filings"
+        aria-haspopup="dialog" onClick={() => onOpenFilings(selectedPerson.id)}>
+        <Building2 size={16} aria-hidden="true"/>
+        <span>{t('회사·공시', 'Company & filings')}</span>
+      </button>}
+    </div>
     <dialog ref={directory} className="tl-directory" aria-labelledby={directoryTitle}>
       <header>
         <h2 id={directoryTitle}>{t('전체 인물', 'All people')}</h2>

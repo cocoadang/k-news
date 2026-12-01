@@ -1,16 +1,20 @@
 import { QuarterlyFilings } from './QuarterlyFilings';
-import { InvestorHistory, MarketStance, SourcedInvestorEntry, investorProfiles, stanceHistoryEntry } from './InvestorHistory';
-import { useMemo, useState } from 'react';
-import { DruckenmillerHistory, druckenmillerPersonId } from './DruckenmillerHistory';
-import { TrumpPolicyHistory } from './TrumpPolicyHistory';
+import { MarketStance, SourcedInvestorEntry, investorProfiles, stanceHistoryEntry } from './InvestorHistory';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { druckenmillerEntries, druckenmillerPersonId } from './DruckenmillerHistory';
+import { trumpPolicyEntries } from './TrumpPolicyHistory';
 import { HistoryPanel, HistoryEntry } from './HistoryPanel';
-import { groupedCeoTopics, displayText, displaySummary, matchesSourcedEntry } from './companyQuestions.mjs';
+import { effectiveDate, isComparableClaim, displayText, displaySummary, matchesSourcedEntry } from './companyQuestions.mjs';
 import { CeoPersonPicker } from './CeoPersonPicker';
-import { investorArchive } from './investorArchive';
+import { investorArchive, type InvestorEntry } from './investorArchive';
+import type { CeoDataset, CeoStatement } from '../../../ceo/types';
 import './timeline.css';
 import { useLang, tr, getLang } from '../../../i18n';
 
-type Item = { statement: any; date: { value: string | null; basis: string; label: string } };
+type TimelineEntry = { key: string; personId: string; date: string | null } & (
+  | { statement: CeoStatement; dateBasis: ReturnType<typeof effectiveDate> }
+  | { sourced: InvestorEntry & { hideHeadline?: boolean } }
+);
 
 const fmt = (d: string | null) => (d ? d.replace(/-/g, '.') : tr('날짜 미확인', 'Date unconfirmed'));
 const DATE_BASIS_EN: Record<string, string> = { posted: 'Interview published · recording date unknown', spoken: 'Spoken', released: 'Press release', written: 'Posted', reported: 'Reported', video: 'Video posted', unknown: 'Date unconfirmed' };
@@ -102,109 +106,115 @@ function Body({ s }: { s: any }) {
   </>;
 }
 
-const curatedHistories = new Map([
-  ['donald-trump', TrumpPolicyHistory],
-  [druckenmillerPersonId, DruckenmillerHistory],
-]);
-
 const financePeople = new Set(['bill-ackman', 'ray-dalio', druckenmillerPersonId, ...Object.keys(investorProfiles)]);
+const PAGE_SIZE = 40;
 
-export function CeoTimeline({ dataset }: { dataset: any }) {
+function TimelineList({ entries, names }: { entries: TimelineEntry[]; names?: Map<string, string> }) {
   const { t, lang } = useLang();
-  const qLabel = (x: any) => (lang === 'en' && x.labelEn ? x.labelEn : x.label);
-  // 인물 단위로 묶음(머스크: Tesla·SpaceX를 한 화면에). 질문은 회사별로 나뉘어 표시됨
-  const scopes = useMemo(() => {
-    const seen = new Map<string, any>();
-    for (const r of dataset.roles || []) {
-      const person = (dataset.persons || []).find((p: any) => p.personId === r.personId);
-      const cur = seen.get(r.personId) || { key: r.personId, personId: r.personId, companyIds: [] as string[], companies: [] as string[], name: (lang === 'en' ? person?.nameVariants?.[0] : null) || person?.displayName || r.personId, count: 0 };
-      if (!cur.companyIds.includes(r.companyId)) { cur.companyIds.push(r.companyId); cur.companies.push(r.companyName); }
-      seen.set(r.personId, cur);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const more = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!more.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        observer.disconnect();
+        setLimit(previous => previous + PAGE_SIZE);
+      }
+    }, {rootMargin: '300px'});
+    observer.observe(more.current);
+    return () => observer.disconnect();
+  }, [limit, entries.length]);
+
+  if (!entries.length) return <p className="tl-empty">{t('표시할 발언이 없습니다.', 'No statements are available.')}</p>;
+  return <>
+    <HistoryPanel title={t('발언 이력', 'Statement history')}>
+      {entries.slice(0, limit).map(entry => {
+        const personName = names?.get(entry.personId);
+        if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced} personName={personName}/>;
+        const { statement, date, dateBasis } = entry;
+        return <HistoryEntry key={entry.key} date={date} dateLabel={fmt(date)} personName={personName}
+          dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
+          source={<Source s={statement}/>}>
+          <Body s={statement}/>
+        </HistoryEntry>;
+      })}
+    </HistoryPanel>
+    {limit < entries.length && <button ref={more} type="button" className="tl-more tl-pick"
+      onClick={() => setLimit(previous => previous + PAGE_SIZE)}>
+      {t('이전 발언 더 보기', 'Show older statements')}
+    </button>}
+  </>;
+}
+
+export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
+  const { t, lang } = useLang();
+  const [scopeKey, setScopeKey] = useState('');
+  const { people, names, timeline } = useMemo(() => {
+    const profiles = new Map((dataset.persons || []).map(person => [person.personId, person]));
+    const peopleById = new Map<string, { name: string; companies: Set<string> }>();
+    for (const role of dataset.roles || []) {
+      const profile = profiles.get(role.personId);
+      const person = peopleById.get(role.personId) ?? {
+        name: (lang === 'en' ? profile?.nameVariants?.[0] : null) || profile?.displayName || role.personId,
+        companies: new Set<string>(),
+      };
+      person.companies.add(role.companyName);
+      peopleById.set(role.personId, person);
     }
-    for (const s of seen.values()) {
-      s.company = [...new Set(s.companies)].join('·');
-      s.count = (dataset.statements || []).filter((x: any) => x.personId === s.personId && s.companyIds.includes(x.companyId)).length;
-    }
-    seen.set(druckenmillerPersonId, {
-      key: druckenmillerPersonId,
-      personId: druckenmillerPersonId,
-      name: lang === 'en' ? 'Stanley Druckenmiller' : '스탠리 드러켄밀러',
-      company: 'Duquesne Family Office',
-      count: 0,
+    peopleById.set(druckenmillerPersonId, {
+      name: t('스탠리 드러켄밀러', 'Stanley Druckenmiller'), companies: new Set(['Duquesne Family Office']),
     });
     for (const [personId, profile] of Object.entries(investorProfiles)) {
-      seen.set(personId, { key: personId, personId, name: lang === 'en' ? profile.name[1] : profile.name[0],
-        company: profile.company, count: profile.topics.reduce((sum, topic) => sum + topic.entries.length, 0) });
+      peopleById.set(personId, { name: t(profile.name[0], profile.name[1]), companies: new Set([profile.company]) });
     }
-    return [...seen.values()].sort((a, b) => b.count - a.count);
-  }, [dataset, lang]);
 
-  const [scopeKey, setScopeKey] = useState(scopes.find(s => s.count)?.key || scopes[0]?.key || '');
-  const people = [
-    ...scopes.filter(s => s.personId !== 'donald-trump' && !financePeople.has(s.personId)),
-    ...scopes.filter(s => financePeople.has(s.personId)),
-    ...scopes.filter(s => s.personId === 'donald-trump'),
-  ].map(s => ({
-    id: s.personId,
-    name: s.name,
-    company: s.company,
-    disabled: !s.count && !curatedHistories.has(s.personId) && !investorArchive[s.personId]?.length,
-  }));
-  const scope = scopes.find(s => s.key === scopeKey);
-  const CuratedHistory = curatedHistories.get(scope?.personId);
-  const investor = investorProfiles[scope?.personId as keyof typeof investorProfiles];
-  const supplemental = useMemo(() => {
-    const archive = investorArchive[scopeKey] ?? [];
-    const evidence = stanceHistoryEntry(scopeKey);
-    return evidence ? [...archive, evidence] : archive;
-  }, [scopeKey]);
-  const topics = useMemo(() => scope && !CuratedHistory && !investor
-    ? groupedCeoTopics(dataset.statements, scope.personId, scope.companyIds, undefined, supplemental)
-    : [], [dataset, scope, CuratedHistory, investor, supplemental]);
-  const [questionId, setQuestionId] = useState<string>('');
-  const q = topics.find((x: any) => x.id === questionId) || topics[0];
-
-  const items: Item[] = q?.items ?? [];
-  const added = supplemental.filter(entry => entry.topic === q?.id);
-  const entries = [
-    ...items.filter(({ statement }) => !added.some(entry => matchesSourcedEntry(statement, entry)))
-      .map(item => ({ date: item.date.value ?? '', key: item.statement.statementId, item, entry: null })),
-    ...added.map(entry => ({ date: entry.date, key: entry.url + entry.headline[1], item: null, entry })),
-  ].sort((a, b) => b.date.localeCompare(a.date));
-  const dates = [...new Set(entries.map(entry => entry.date).filter(Boolean))];
-  const pickScope = (k: string) => {
-    if (k === scopeKey) return;
-    setScopeKey(k);
-    setQuestionId('');
-  };
-  const pickQuestion = (id: string) => setQuestionId(id);
-
+    const entries = new Map<string, TimelineEntry>();
+    const sourcedByPerson = new Map<string, (InvestorEntry & { hideHeadline?: boolean })[]>();
+    const counts = new Map<string, number>();
+    const add = (entry: TimelineEntry) => {
+      if (entries.has(entry.key)) return;
+      entries.set(entry.key, entry);
+      counts.set(entry.personId, (counts.get(entry.personId) ?? 0) + 1);
+    };
+    for (const personId of peopleById.keys()) {
+      const sourced: (InvestorEntry & { hideHeadline?: boolean })[] = [...(investorArchive[personId] ?? [])];
+      const stance = stanceHistoryEntry(personId);
+      if (stance) sourced.push(stance);
+      const investor = investorProfiles[personId as keyof typeof investorProfiles];
+      if (investor) sourced.push(...investor.topics.flatMap(topic => topic.entries));
+      if (personId === druckenmillerPersonId) sourced.push(...druckenmillerEntries);
+      if (personId === 'donald-trump') {
+        sourced.push(...trumpPolicyEntries.map(entry => ({ ...entry, source: t(...entry.source) })));
+      }
+      sourcedByPerson.set(personId, sourced);
+      for (const entry of sourced) {
+        add({ key: `${personId}:${entry.date}:${entry.url}:${entry.headline[1]}`, personId, date: entry.date, sourced: entry });
+      }
+    }
+    for (const statement of dataset.statements || []) {
+      const { personId } = statement;
+      if (!peopleById.has(personId) || !isComparableClaim(statement)) continue;
+      if (sourcedByPerson.get(personId)?.some(entry => matchesSourcedEntry(statement, entry))) continue;
+      const dateBasis = effectiveDate(statement);
+      add({ key: `${personId}:${statement.statementId}`, personId, date: dateBasis.value, statement, dateBasis });
+    }
+    const rank = (personId: string) => personId === 'donald-trump' ? 2 : financePeople.has(personId) ? 1 : 0;
+    return {
+      people: [...peopleById].map(([id, person]) => ({
+        id, name: person.name, company: [...person.companies].join('·'), disabled: !counts.get(id),
+      })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0)),
+      names: new Map([...peopleById].map(([id, person]) => [id, person.name])),
+      timeline: [...entries.values()].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),
+    };
+  }, [dataset, lang, t]);
+  const entries = useMemo(() => scopeKey ? timeline.filter(entry => entry.personId === scopeKey) : timeline, [timeline, scopeKey]);
+  const personName = names.get(scopeKey);
   return <section className="ceo-tl">
-    {people.length > 0 && <CeoPersonPicker people={people} selected={scopeKey} onSelect={pickScope} />}
-
-    {scope && <MarketStance personId={scope.personId} personName={scope.name}/>}
-    <QuarterlyFilings key={`filings:${scopeKey}`} personId={scopeKey}/>
-    {investor ? <InvestorHistory key={`history:${scopeKey}`} personId={scopeKey} profile={investor}/> : CuratedHistory ? <CuratedHistory /> : !q ? (
-      <p className="tl-empty">{t('이 인물의 주제별 발언을 준비 중입니다.', 'Topic timelines are not available for this person yet.')}</p>
-    ) : <HistoryPanel
-      title={t('발언 변화 이력', 'Statement history')}
-      topics={topics.map((entry: any) => ({
-        id: entry.id,
-        label: qLabel(entry),
-      }))}
-      activeId={q.id}
-      onSelect={pickQuestion}
-      note={dates.length >= 2 ? undefined : t('날짜가 다른 발언이 2건 이상 있어야 변화를 비교할 수 있습니다.', 'At least two statements on different dates are needed to compare change.')}
-    >
-      {entries.map(({ key, item, entry }) => entry ? <SourcedInvestorEntry key={key} entry={entry}/> : item && <HistoryEntry
-        key={key}
-        date={item.date.value}
-        dateLabel={fmt(item.date.value)}
-        dateBasis={lang === 'en' ? DATE_BASIS_EN[item.date.basis] || item.date.label : item.date.label}
-        source={<Source s={item.statement} />}
-      >
-        <Body s={item.statement} />
-      </HistoryEntry>)}
-    </HistoryPanel>}
+    <CeoPersonPicker people={people} selected={scopeKey} onSelect={setScopeKey}/>
+    {scopeKey && personName && <>
+      <MarketStance personId={scopeKey} personName={personName}/>
+      <QuarterlyFilings key={scopeKey} personId={scopeKey}/>
+    </>}
+    <TimelineList key={scopeKey} entries={entries} names={scopeKey ? undefined : names}/>
   </section>;
 }

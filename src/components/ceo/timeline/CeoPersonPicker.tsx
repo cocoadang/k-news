@@ -1,4 +1,4 @@
-import { UsersRound, X } from 'lucide-react';
+import { List, UsersRound, X } from 'lucide-react';
 import { useId, useRef, useState, type PointerEvent } from 'react';
 import { useLang } from '../../../i18n';
 import portraits from './portraits.json';
@@ -64,6 +64,7 @@ export function CeoPersonPicker({ people, selected, onSelect }: {
     onSelect(id);
     const strip = list.current;
     const button = strip?.querySelector<HTMLButtonElement>(`button[data-person="${CSS.escape(id)}"]`);
+    if (strip && !id) strip.scrollLeft = 0;
     if (strip && button) {
       strip.scrollLeft += button.getBoundingClientRect().left - strip.getBoundingClientRect().left - 4;
     }
@@ -74,6 +75,12 @@ export function CeoPersonPicker({ people, selected, onSelect }: {
       onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag}
       onPointerCancel={endDrag} onLostPointerCapture={endDrag}
       onPointerLeave={event => { if (!drag.current?.moved) endDrag(event); }}>
+      <li>
+        <button type="button" className="tl-person" aria-pressed={!selected} onClick={() => onSelect('')}>
+          <span className="tl-person-avatar" aria-hidden="true"><List size={24}/></span>
+          <span className="tl-person-name">{t('전체 발언', 'All statements')}</span>
+        </button>
+      </li>
       {people.map(person => <li key={person.id}>
         <button type="button" className="tl-person" data-person={person.id} disabled={person.disabled}
           aria-label={`${person.name} · ${person.company}`} aria-pressed={selected === person.id}
@@ -98,6 +105,10 @@ export function CeoPersonPicker({ people, selected, onSelect }: {
         </form>
       </header>
       <ul className="tl-directory-list">
+        <li><button type="button" aria-pressed={!selected} onClick={() => pickFromDirectory('')}>
+          <List size={21} aria-hidden="true"/>
+          <strong>{t('전체 발언', 'All statements')}</strong>
+        </button></li>
         {people.map(person => <li key={person.id}>
           <button type="button" disabled={person.disabled} aria-pressed={selected === person.id}
             onClick={() => pickFromDirectory(person.id)}>

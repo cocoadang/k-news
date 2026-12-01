@@ -16,7 +16,7 @@
 .tl-people.is-dragging{cursor:grabbing;scroll-snap-type:none}
 .tl-people.is-dragging .tl-person{cursor:grabbing}
 .tl-people>li{flex:0 0 86px;scroll-snap-align:start}
-.ceo-tl .tl-person{display:flex;align-items:center;flex-direction:column;gap:6px;width:100%;height:100%;padding:5px 2px;border-radius:10px;color:#cbd5e1}
+.ceo-tl .tl-person{display:flex;align-items:center;flex-direction:column;gap:6px;width:100%;height:100%;padding:5px 2px;border-radius:10px;color:#cbd5e1;touch-action:manipulation}
 .tl-person-avatar{position:relative;display:grid;place-items:center;width:56px;height:56px;overflow:hidden;border:2px solid var(--tl-line);border-radius:50%;background:#172a40;color:#e2e8f0;font-size:16px;font-weight:650}
 .tl-person-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .ceo-tl .tl-person[aria-pressed=true]{color:#ecfeff}
@@ -127,11 +127,9 @@
 .ceo-tl .tl-more{display:block;min-height:44px;margin:12px auto 0}
 .tl-history .tl-list>li:last-child{padding-bottom:0}
 
-.tl-person-picker{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
 .tl-people{min-width:0}
-.tl-profile-action{display:grid;justify-items:center;align-content:center;gap:5px;min-height:44px;padding:6px 8px;margin-top:6px;border:1px solid var(--tl-line);border-radius:10px;background:var(--tl-card);color:#a5f3fc;font-size:11px;line-height:1.2;text-align:center}
 .tl-profile-dialog{box-sizing:border-box;width:min(420px,calc(100% - 24px));max-height:calc(100dvh - 32px);margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;background:var(--tl-card);color:#e2e8f0;border:1px solid var(--tl-line);border-radius:14px}
-.tl-profile-dialog.has-filings{width:min(660px,calc(100% - 24px))}
+.tl-profile-dialog.tl-profile-wide{width:min(660px,calc(100% - 24px))}
 .tl-profile-dialog::backdrop{background:#020617b8}
 .tl-profile-dialog header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 10px 4px 14px;background:var(--tl-card);border-bottom:1px solid var(--tl-line)}
 .tl-profile-dialog h2{overflow-wrap:anywhere}
@@ -140,7 +138,7 @@
 .tl-stance-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 7px;font-size:13px}
 .tl-stance-track{margin:0 6px 3px}
 @media(max-width:639px){
- .tl-person-picker.tl-head{gap:4px;margin-bottom:8px}
+ .tl-person-picker.tl-head{margin-bottom:8px}
  .tl-people{padding-bottom:5px}
  .tl-people>li{flex-basis:64px}
  .tl-people .tl-person-avatar{width:42px;height:42px}

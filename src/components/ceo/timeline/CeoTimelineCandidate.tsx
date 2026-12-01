@@ -1,5 +1,4 @@
 import { CeoProfileDialog } from './CeoProfileDialog';
-import { getQuarterlyComparison } from './QuarterlyFilings';
 import { MarketStance, SourcedInvestorEntry, investorProfiles, stanceHistoryEntry } from './InvestorHistory';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { druckenmillerEntries, druckenmillerPersonId } from './DruckenmillerHistory';
@@ -203,7 +202,6 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
     return {
       people: [...peopleById].map(([id, person]) => ({
         id, name: person.name, company: [...person.companies].join('·'), hasStatements: counts.has(id),
-        hasFilings: Boolean(getQuarterlyComparison(id)),
       })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0)),
       timeline: [...entries.values()].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),
     };

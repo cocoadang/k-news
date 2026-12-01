@@ -1,6 +1,5 @@
 import { AdminOperations } from './components/AdminOperations';
 import { startVisiblePolling } from './screenPolling';
-import { getPageScroller } from './pageScroll';
 import { YoutubeMenu } from './components/YoutubeMenu';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Header } from './components/Header';
@@ -467,7 +466,7 @@ export default function App() {
               onClick={() => {
                 if (key === mainView) return;
                 setMainView(key);
-                getPageScroller().scrollTo({top: 0, behavior: 'instant'});
+                window.scrollTo({top: 0, behavior: 'instant'});
               }}
               className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 text-center text-[11px] font-semibold leading-tight break-keep focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:text-xs ${
                 mainView === key ? 'bg-cyan-950 text-cyan-200' : 'text-slate-300 hover:bg-slate-800'}`}
@@ -479,7 +478,7 @@ export default function App() {
         </div>
       </nav>
 
-      <main className="app-content flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-6">
         {mainView === 'youtube' ? (<YoutubeMenu key={viewVersion} isAdmin={false} onLogin={() => setIsLoginModalOpen(true)} />) : mainView === 'ceo' ? (
           <CeoMenu key={viewVersion} isAdmin={false} />
         ) : mainView === 'strategy' ? (

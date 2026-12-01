@@ -12,43 +12,6 @@ body,button,input,select,textarea{font-family:inherit;}
 .app-navigation {
   padding-bottom: var(--main-nav-bottom-inset);
 }
-@media (max-width: 639px), (max-width: 959px) and (pointer: coarse) {
-  html, body {
-    overflow-x: clip;
-    background: #090d16;
-  }
-  .app-shell {
-    --main-nav-bottom-inset: max(env(safe-area-inset-bottom, 0px), 8px);
-    height: 100dvh;
-    min-height: 0;
-    padding-bottom: 0;
-    overflow: clip;
-  }
-  .app-shell > header, .app-navigation {
-    position: relative;
-    flex: none;
-  }
-  .app-navigation {
-    order: 1;
-  }
-  .app-content {
-    min-height: 0;
-    min-width: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-}
-@media (max-width: 359px) {
-  .app-brand {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
-    font-size: 12px;
-    line-height: 1.15;
-    white-space: nowrap;
-  }
-}
 .app-shell,.app-navigation {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);

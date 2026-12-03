@@ -1,20 +1,29 @@
 import {useState} from 'react';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
 import {useLang} from '../i18n';
-import {calendarMonth, koreanMarketDateTime, marketSchedule} from '../marketCalendar';
+import {calendarMonth, koreanMarketDateTime, koreanMarketSchedule as schedule} from '../marketCalendar';
 
-const schedule = marketSchedule.map(event => ({...event, ...koreanMarketDateTime(event.at)}));
 const months = [...new Set(schedule.map(event => event.date.slice(0, 7)))];
+const categoryDots = {
+  macro: 'bg-cyan-300',
+  earnings: 'bg-violet-300',
+  activity: 'bg-amber-300',
+};
 const buttonClass = 'inline-flex size-11 items-center justify-center rounded-lg border border-slate-700 text-slate-100 enabled:hover:bg-slate-800 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-cyan-400';
 
 export function MarketScheduleCalendar() {
   const {t, lang, locale} = useLang();
   const today = koreanMarketDateTime(Date.now()).date;
-  const next = schedule.find(event => Date.parse(event.at) > Date.now());
-  const [date, setDate] = useState(next?.date ?? schedule.at(-1)!.date);
+  const [date, setDate] = useState(() => schedule.find(event => event.date >= today)?.date ?? schedule.at(-1)!.date);
   const [month, setMonth] = useState(date.slice(0, 7));
   const monthIndex = months.indexOf(month);
   const {firstWeekday, days} = calendarMonth(month);
+  const nameIndex = lang === 'en' ? 1 : 0;
+  const categories = [
+    ['macro', t('경제지표', 'Macro')],
+    ['earnings', t('실적', 'Earnings')],
+    ['activity', t('CEO·기업 행사', 'CEO & company events')],
+  ] as const;
   const weekdayLabels = lang === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['일', '월', '화', '수', '목', '금', '토'];
   const monthLabel = new Intl.DateTimeFormat(locale, {timeZone: 'UTC', year: 'numeric', month: 'long'}).format(new Date(`${month}-01T00:00:00Z`));
 
@@ -34,6 +43,11 @@ export function MarketScheduleCalendar() {
         <button type="button" aria-label={t('다음 달', 'Next month')} className={buttonClass} disabled={monthIndex === months.length - 1} onClick={() => moveMonth(1)}><ChevronRight className="size-4" aria-hidden="true"/></button>
       </div>
     </div>
+    <ul className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-300">
+      {categories.map(([category, label]) => <li key={category} className="flex items-center gap-1.5">
+        <span className={`size-1.5 rounded-full ${categoryDots[category]}`} aria-hidden="true"/>{label}
+      </li>)}
+    </ul>
     <div className="mt-2 grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-slate-800 bg-slate-800 text-center">
       {weekdayLabels.map(label => <span key={label} className="bg-slate-900 py-1.5 text-xs text-slate-400">{label}</span>)}
       {Array.from({length: Math.ceil((firstWeekday + days) / 7) * 7}, (_, i) => {
@@ -42,19 +56,31 @@ export function MarketScheduleCalendar() {
         const candidate = `${month}-${String(day).padStart(2, '0')}`;
         const events = schedule.filter(event => event.date === candidate);
         if (!events.length) return <span key={i} aria-current={candidate === today ? 'date' : undefined} className="flex min-h-11 items-center justify-center bg-slate-900/85 text-xs text-slate-400">{day}</span>;
-        const label = events.map(event => event.names[lang === 'en' ? 1 : 0]).join(' · ');
+        const label = events.map(event => event.names[nameIndex]).join(' · ');
+        const dayCategories = categories.filter(([category]) => events.some(event => event.category === category));
         return <button type="button" key={i} aria-label={`${candidate} · ${label}`} aria-pressed={date === candidate} aria-current={candidate === today ? 'date' : undefined}
-          className={`flex min-h-11 flex-col items-center justify-center gap-1 px-1 text-xs font-semibold focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-cyan-400 ${date === candidate ? 'bg-cyan-950 text-cyan-100' : 'bg-slate-900 text-cyan-200 hover:bg-slate-800'}`}
+          className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1 text-xs font-semibold focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-cyan-400 ${date === candidate ? 'bg-cyan-950 text-cyan-100' : 'bg-slate-900 text-cyan-200 hover:bg-slate-800'}`}
           onClick={() => setDate(candidate)}>
-          {day}<span className="size-1 rounded-full bg-cyan-300 sm:hidden" aria-hidden="true"/>
+          {day}
+          <span className="flex gap-0.5" aria-hidden="true">
+            {dayCategories.map(([category]) => <span key={category} className={`size-1 rounded-full ${categoryDots[category]}`}/>)}
+          </span>
           <span className="hidden w-full truncate sm:block" aria-hidden="true">{label}</span>
         </button>;
       })}
     </div>
     <ul aria-live="polite" className="mt-2 divide-y divide-slate-800 text-sm text-slate-200">
-      {schedule.filter(event => event.date === date).map(event => <li key={event.at} className="flex flex-wrap items-center justify-between gap-x-3 py-1.5">
-        <span>{event.names[lang === 'en' ? 1 : 0]}</span>
-        <time dateTime={event.at} className="text-xs tabular-nums text-slate-300">{event.date} {event.time} KST</time>
+      {schedule.filter(event => event.date === date).map(event => <li key={`${event.at}-${event.names[1]}`} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className={`size-1.5 shrink-0 rounded-full ${categoryDots[event.category]}`} aria-hidden="true"/>
+          <span className="sr-only">{categories.find(([category]) => category === event.category)?.[1]}</span>
+          <span>{event.names[nameIndex]}</span>
+        </div>
+        <div className="ml-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <time dateTime={event.at} className="whitespace-nowrap tabular-nums text-slate-300">{event.date} {event.time} KST</time>
+          {event.source && <a className="text-cyan-300 underline-offset-2 hover:underline" href={event.source} target="_blank" rel="noopener noreferrer"
+            aria-label={`${t('공식 일정', 'Official schedule')} · ${event.names[nameIndex]}`}>{t('공식 일정', 'Official schedule')} ↗</a>}
+        </div>
       </li>)}
     </ul>
   </section>;

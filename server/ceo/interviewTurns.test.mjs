@@ -24,3 +24,17 @@ test('inline timestamp speaker markers end at the timestamp, including other gue
  assert.equal(q.length,1);assert.match(q[0].quote,/research/);
  assert.ok(!q.some(x=>/generation|another guest/.test(x.quote)));
 });
+
+test('timestamps on speaker lines delimit the host and the guest', () => {
+  const text = [
+    'Dwarkesh Patel 00:00:00',
+    'These introductory remarks are the host speaking about the topic.',
+    'Leopold Aschenbrenner 00:00:38',
+    'Power matters when building larger clusters to train AI models.',
+    'Dwarkesh Patel 00:00:48',
+    'This follow-up belongs only to the host and must stay separate.',
+  ].join('\n');
+  const quotes = ownInterviewQuotes(text, ['Leopold Aschenbrenner']);
+  assert.deepEqual(quotes.map(q => q.quote), ['Power matters when building larger clusters to train AI models.']);
+  assert.equal(quotes[0].label, 'Leopold Aschenbrenner 00:00:38');
+});

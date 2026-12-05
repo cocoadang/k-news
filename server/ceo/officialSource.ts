@@ -113,6 +113,10 @@ export const DISCOVERY_PROVIDERS: DiscoveryProvider[] = [
   { id:'openai-news', companyId:'openai', personId:'sam-altman', name:'OpenAI 공식 발표', index:'https://openai.com/sitemap.xml', mode:'sitemap', host:'openai.com', articlePath:/^\/index\// },
   { id:'anthropic-news', companyId:'anthropic', personId:'dario-amodei', name:'Anthropic 공식 발표', index:'https://www.anthropic.com/sitemap.xml', mode:'sitemap', host:'www.anthropic.com', articlePath:/^\/news\// },
   { id:'amodei-dwarkesh-interviews', companyId:'anthropic', personId:'dario-amodei', name:'Dwarkesh Podcast 인터뷰 원문', index:'https://www.dwarkesh.com/sitemap.xml', mode:'sitemap', host:'www.dwarkesh.com', articlePath:/^\/p\/dario-amodei(?:-\d+)?$/, interview:true, seedUrls:['https://www.dwarkesh.com/p/dario-amodei-2'] },
+  { id: 'leopold-dwarkesh-interviews', companyId: 'situational-awareness', personId: 'leopold-aschenbrenner',
+    name: 'Dwarkesh Podcast 인터뷰 원문', index: 'https://www.dwarkesh.com/sitemap.xml', mode: 'sitemap',
+    host: 'www.dwarkesh.com', articlePath: /^\/p\/leopold-aschenbrenner(?:-\d+)?$/,
+    interview: true, seedUrls: ['https://www.dwarkesh.com/p/leopold-aschenbrenner'] },
   { id:'amodei-lex-interviews', companyId:'anthropic', personId:'dario-amodei', name:'Lex Fridman 인터뷰 원문', index:'https://lexfridman.com/dario-amodei-transcript/', mode:'archive', host:'lexfridman.com', articlePath:/^\/dario-amodei-transcript\/?$/, interview:true, seedUrls:['https://lexfridman.com/dario-amodei-transcript/'] },
   ...[
     ['jensen-huang','nvda','jensen|huang'], ['satya-nadella','msft','satya|nadella'],
@@ -362,7 +366,11 @@ export async function extractDiscoveredQuotes(a: SourceArticle): Promise<RawStat
   // Transcripts: exact speaker labels, publication date remains distinct from spoken date.
   const whiteHouse = a.discoveryPersonId === 'donald-trump' && new URL(a.url).hostname === 'www.whitehouse.gov';
   const interviewHost = whiteHouse || ['pressroom.versantmedia.com','www.dwarkesh.com','lexfridman.com'].includes(new URL(a.url).hostname);
-  let rows: RawStatement[] = interviewHost ? ownInterviewQuotes(a.body, whiteHouse ? [...person.nameVariants, 'THE PRESIDENT', 'PRESIDENT TRUMP'] : person.nameVariants).map(q => ({
+  const relevantQuotes = a.discoveryPersonId === 'leopold-aschenbrenner'
+    ? {acceptQuote: (quote: string) => /\b(?:AGI|superintelligence|compute|data cent(?:er|re)s?|clusters?|GPUs?|investment|capital|power)\b/i.test(quote)}
+    : undefined;
+  let rows: RawStatement[] = interviewHost ? ownInterviewQuotes(a.body,
+    whiteHouse ? [...person.nameVariants, 'THE PRESIDENT', 'PRESIDENT TRUMP'] : person.nameVariants, relevantQuotes).map(q => ({
     speaker:{name:person.nameVariants[0]},topicId:discoveryTopic(q.quote),
     spokenAt:{value:null,precision:'unknown' as const,basisType:'none' as const,basis:'인터뷰 공개일만 확인; 실제 녹화·발언일은 미상'},
     kind:'direct_quote' as const,sourceType:'interview_transcript' as const,quoteText:q.quote,quoteLanguage:'en',summaryKo:'',excerpts:[q.excerpt],

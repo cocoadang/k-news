@@ -1,11 +1,11 @@
 import {deepStrictEqual, equal, ok} from 'node:assert/strict';
 import {test} from 'node:test';
-import {holdingKey, latestHoldings, portfolios} from './holdings13f';
-import {filingOnlyProfiles, portfolioIdByPerson} from './timeline/filingProfiles';
+import {holdingKey, holdingQuantityChange, latestHoldings, portfolios} from './holdings13f';
+import {leopoldProfile, portfolioIdByPerson} from './timeline/filingProfiles';
 
 test('every 13F dataset is reachable from a distinct person profile', () => {
   deepStrictEqual(Object.values(portfolioIdByPerson).sort(), portfolios.map(p => p.id).sort());
-  ok(filingOnlyProfiles.every(person => portfolioIdByPerson[person.id]));
+  equal(portfolioIdByPerson[leopoldProfile.id], 'situational-awareness');
 });
 
 test('profile lists contain only the latest reported holdings in descending value order', () => {
@@ -24,4 +24,16 @@ test('Duquesne drops exited Alphabet and shows Seagate shares and calls separate
   equal(latest[0][0], '632307104');
   ok(!latest.some(row => holdingKey(row) === '02079K305:share'));
   deepStrictEqual(latest.filter(row => row[0] === 'G7997R103').map(row => row[1]), ['share', 'call']);
+});
+
+test('quarterly changes distinguish new holdings, reductions, increases and unchanged quantities', () => {
+  const portfolio = portfolios.find(p => p.id === 'duquesne')!;
+  const shares = portfolio.holdings.find(row => holdingKey(row) === '632307104:share')!;
+  const calls = portfolio.holdings.find(row => holdingKey(row) === 'G7997R103:call')!;
+  deepStrictEqual(holdingQuantityChange(shares), {amount: -25640, rate: -25640 / 3186306});
+  deepStrictEqual(holdingQuantityChange(calls), {amount: 98000, rate: null});
+  const unchanged = portfolios.flatMap(latestHoldings).find(row => row[4] === row[5])!;
+  deepStrictEqual(holdingQuantityChange(unchanged), {amount: 0, rate: 0});
+  const increased = portfolio.holdings.find(row => holdingKey(row) === '023135106:share')!;
+  deepStrictEqual(holdingQuantityChange(increased), {amount: 231000, rate: 231000 / 541600});
 });

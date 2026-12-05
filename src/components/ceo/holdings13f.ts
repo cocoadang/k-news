@@ -40,3 +40,8 @@ export const holdingName = ([cusip, , issuer]: Holding) => displayNames[cusip] ?
 export function latestHoldings(portfolio: Portfolio) {
   return portfolio.holdings.filter(row => row[5] > 0).sort((a, b) => b[7] - a[7]);
 }
+
+export function holdingQuantityChange([, , , , priorQuantity, latestQuantity]: Holding) {
+  const amount = latestQuantity - priorQuantity;
+  return {amount, rate: priorQuantity > 0 ? amount / priorQuantity : null};
+}

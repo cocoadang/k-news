@@ -12,6 +12,58 @@ type ArchiveEntry = InvestorEntry & { topic: string };
 
 // Dates refer to the letter, publication or interview, according to the linked source.
 export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
+  'leopold-aschenbrenner': [
+    {
+      topic: 'portfolio', date: '2026-11-24',
+      headline: ['AI 산업 전망과 개별 기업 분석을 결합', 'Combines an AI industry view with company research'],
+      text: [
+        '11월 투자자 서한에서 AI 발전이 산업에 미칠 영향을 먼저 가늠한 뒤, 고객·공급사와 업계 관계자를 만나 개별 기업의 경쟁력을 살핀다고 설명했습니다.',
+        'In his November investor letter, he said the fund first assesses how AI could reshape industries, then interviews customers, suppliers and industry participants to evaluate individual companies.',
+      ],
+      source: 'Business Insider · 11월 투자자 서한 인용',
+      url: 'https://www.businessinsider.com/situational-awareness-human-led-process-leopold-aschenbrenner-letter-2026-11',
+    },
+    {
+      topic: 'ai-outlook', date: '2026-11-23',
+      headline: ['2027년 AI 발전 속도가 더 빨라질 것으로 전망', 'Expects faster AI progress in 2027'],
+      text: [
+        '2027년에는 AI 발전 속도가 지금까지보다 2~5배 빨라질 수 있다고 봤습니다. 여러 AI 에이전트가 협업하면 소수 인력으로 더 많은 사무 업무를 처리할 수 있다고 전망했습니다.',
+        'He predicted AI progress in 2027 could be two to five times faster than before and said teams of agents could let small groups of people handle much more office work.',
+      ],
+      source: 'The New Yorker · 인터뷰',
+      url: 'https://www.newyorker.com/magazine/2026/11/30/after-a-record-loss-leopold-aschenbrenner-is-still-betting-everything-on-ai',
+    },
+    {
+      topic: 'portfolio', date: '2024-06-04',
+      headline: ['AGI 연구를 투자 판단에 연결하는 운용사 구상', 'Outlined a fund built around AGI research'],
+      text: [
+        '인터뷰에서 AGI가 등장한 뒤에도 자본의 역할이 중요하다고 봤습니다. AI와 산업 변화를 연구하는 조직을 펀드 안에 두고, 그 연구를 투자 판단에 연결하겠다는 구상을 밝혔습니다.',
+        'He argued that capital would remain important after AGI and described building a fund with an internal research group that would apply its analysis of AI and industry to investment decisions.',
+      ],
+      source: 'Dwarkesh Podcast · 04:07:58',
+      url: 'https://www.dwarkesh.com/p/leopold-aschenbrenner',
+    },
+    {
+      topic: 'ai-outlook', date: '2024-06',
+      headline: ['2027년 무렵 AI 연구 업무를 수행할 모델이 나올 가능성', 'Saw a plausible path to AI research capabilities by 2027'],
+      text: [
+        '연산 자원 확대, 알고리즘 효율 향상, 챗봇에서 에이전트로의 발전을 근거로 2027년 무렵 AI 연구자와 엔지니어의 업무를 수행하는 모델이 나올 가능성이 있다고 봤습니다.',
+        'He argued that more computing power, better algorithms and the move from chatbots to agents made it plausible that models could do the work of AI researchers and engineers by 2027.',
+      ],
+      source: 'Situational Awareness · From GPT-4 to AGI',
+      url: 'https://situational-awareness.ai/from-gpt-4-to-agi/',
+    },
+    {
+      topic: 'ai-outlook', date: '2024-06',
+      headline: ['데이터센터뿐 아니라 전력과 반도체 생산도 중요해질 것으로 전망', 'Expected AI expansion to require more power and chip production'],
+      text: [
+        'AI 관련 매출이 늘면 더 큰 데이터센터와 발전 설비, 반도체 공장에 대한 투자가 이어질 것으로 봤습니다. 특히 대형 학습 데이터센터에 필요한 전력 확보를 주요 과제로 꼽았습니다.',
+        'He expected growing AI revenue to drive investment in larger data centers, power generation and chip factories, with power for large training sites a central constraint.',
+      ],
+      source: 'Situational Awareness · Racing to the Trillion-Dollar Cluster',
+      url: 'https://situational-awareness.ai/racing-to-the-trillion-dollar-cluster/',
+    },
+  ],
   'sam-altman': [
     {
       topic: 'risks', date: '2023-02-24',

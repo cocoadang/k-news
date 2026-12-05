@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { useLang } from '../../../i18n';
 import { getQuarterlyComparison, QuarterlyFilings } from './QuarterlyFilings';
 import { CompanyEarnings, getCompanyEarnings } from './CompanyEarnings';
-import { filingOnlyProfiles, portfolioIdByPerson } from './filingProfiles';
+import { leopoldProfile, portfolioIdByPerson } from './filingProfiles';
 
 const ProfileHoldings = lazy(() => import('./ProfileHoldings'));
 
@@ -56,7 +56,7 @@ export function CeoProfileDialog({person, onClose}: {
   const earnings = getCompanyEarnings(person.id);
   const portfolioId = portfolioIdByPerson[person.id];
   const description = comparison?.description ?? companyDescriptions[person.id]
-    ?? filingOnlyProfiles.find(profile => profile.id === person.id)?.description;
+    ?? (person.id === leopoldProfile.id ? leopoldProfile.description : undefined);
 
   useEffect(() => {
     const element = dialog.current;

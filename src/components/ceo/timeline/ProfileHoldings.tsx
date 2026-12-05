@@ -1,38 +1,68 @@
 import { useState } from 'react';
 import { useLang } from '../../../i18n';
-import { holdingKey, holdingName, holdingSymbol, latestHoldings, portfolios } from '../holdings13f';
+import { holdingKey, holdingName, holdingQuantityChange, holdingSymbol, latestHoldings, portfolios } from '../holdings13f';
 
 const PAGE_SIZE = 30;
 
 export default function ProfileHoldings({portfolioId}: {portfolioId: string}) {
-  const {t} = useLang();
+  const {t, locale} = useLang();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const portfolio = portfolios.find(item => item.id === portfolioId);
   if (!portfolio) return null;
 
   const holdings = latestHoldings(portfolio);
-  const date = portfolio.periods[1];
+  const [priorDate, latestDate] = portfolio.periods;
+  const signedQuantity = new Intl.NumberFormat(locale, {signDisplay: 'exceptZero'});
+  const signedPercent = new Intl.NumberFormat(locale, {
+    style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2,
+  });
   const typeLabels = {
     share: '',
-    call: t('콜옵션', 'Call'),
-    put: t('풋옵션', 'Put'),
-    principal: t('채권', 'Debt'),
+    call: t('콜옵션 · 기초주식', 'Call · underlying shares'),
+    put: t('풋옵션 · 기초주식', 'Put · underlying shares'),
+    principal: t('채권 원금', 'Debt principal'),
   };
 
   return <section className="space-y-2 border-t border-slate-800 pt-3" aria-label={t('13F 보유 종목', '13F holdings')}>
-    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-2">
       <h3>{t('13F 보유 종목', '13F holdings')}</h3>
-      <time dateTime={date} className="text-xs tabular-nums text-slate-400">{date}</time>
+      <span className="whitespace-nowrap text-xs tabular-nums text-slate-400">
+        <time dateTime={priorDate}>{priorDate}</time> → <time dateTime={latestDate}>{latestDate}</time>
+      </span>
     </div>
-    <ul className="grid gap-x-4 sm:grid-cols-2">
-      {holdings.slice(0, limit).map(row => {
-        const detail = [holdingSymbol(row) ?? row[3], typeLabels[row[1]]].filter(Boolean).join(' · ');
-        return <li key={holdingKey(row)} className="min-w-0 border-b border-slate-800 py-2 text-sm">
-          <span className="block wrap-anywhere font-medium text-slate-100">{holdingName(row)}</span>
-          {detail && <span className="block wrap-anywhere text-xs text-slate-400">{detail}</span>}
-        </li>;
-      })}
-    </ul>
+    <table className="w-full table-fixed border-collapse text-xs sm:text-sm"
+      aria-label={t('13F 보유 수량 및 증감', '13F holdings and changes')}>
+      <colgroup><col/><col className="w-[26%]"/><col className="w-[29%]"/></colgroup>
+      <thead>
+        <tr className="border-b border-slate-700 text-slate-300">
+          <th scope="col" className="py-2 pr-2 text-left">{t('종목', 'Security')}</th>
+          <th scope="col" className="py-2 pl-1 text-right">{t('보유 수량', 'Quantity')}</th>
+          <th scope="col" className="py-2 pl-1 text-right">{t('전분기 대비', 'Quarterly change')}</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-slate-800">
+        {holdings.slice(0, limit).map(row => {
+          const detail = [holdingSymbol(row) ?? row[3], typeLabels[row[1]]].filter(Boolean).join(' · ');
+          const {amount, rate} = holdingQuantityChange(row);
+          const changeColor = amount > 0 ? 'text-emerald-300' : amount < 0 ? 'text-rose-300' : 'text-slate-400';
+          return <tr key={holdingKey(row)}>
+            <th scope="row" className="py-2 pr-2 text-left">
+              <span className="block wrap-anywhere font-medium text-slate-100">{holdingName(row)}</span>
+              {detail && <span className="block wrap-anywhere text-xs font-normal text-slate-400">{detail}</span>}
+            </th>
+            <td className="py-2 pl-1 text-right font-semibold whitespace-nowrap tabular-nums text-slate-100">
+              {row[5].toLocaleString(locale)}
+            </td>
+            <td className={`py-2 pl-1 text-right whitespace-nowrap tabular-nums ${changeColor}`}>
+              {signedQuantity.format(amount)}
+              <span className="block text-xs">
+                {rate === null ? t('신규', 'New') : signedPercent.format(rate)}
+              </span>
+            </td>
+          </tr>;
+        })}
+      </tbody>
+    </table>
     {limit < holdings.length && <button type="button" onClick={() => setLimit(value => value + PAGE_SIZE)}
       className="min-h-11 rounded-lg border border-slate-700 px-3 text-sm text-cyan-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-cyan-400">
       {t('종목 더 보기', 'Show more holdings')}

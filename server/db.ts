@@ -1,11 +1,8 @@
-import fs from 'fs';
-import path from 'path';
 import { NewsEvent, RawArticle, MonitorSettings, SystemLog, NewsCategory, CompanyProfile, TelegramSubscriber } from './types';
 import { INITIAL_COMPANIES } from './companyProfiles';
 import { firestoreRepo, getIsFirestoreAvailable, initFirestore } from './firestore';
 
-const DATA_DIR = path.join(process.cwd(), 'data');
-const DB_FILE = path.join(DATA_DIR, 'db.json');
+import { readLocalSnapshot, writeLocalSnapshot } from './localDatabaseSnapshot';
 // 시작·복구 때 Firestore에서 불러올 최근 이벤트 수(뉴스피드 표시·번역·분석 대상). 약 10일치
 const EVENT_WINDOW = 1500;
 
@@ -104,14 +101,7 @@ class Database {
   private dailyPollRuns = new Map<string, { status: 'running' | 'completed' | 'failed'; startedAt: number }>();
 
   constructor() {
-    this.ensureDataDir();
     this.data = this.loadLocalData();
-  }
-
-  private ensureDataDir() {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
   }
 
   /**
@@ -243,9 +233,8 @@ class Database {
 
   private loadLocalData(): DatabaseSchema {
     try {
-      if (fs.existsSync(DB_FILE)) {
-        const raw = fs.readFileSync(DB_FILE, 'utf-8');
-        const parsed = JSON.parse(raw);
+      const parsed = readLocalSnapshot();
+      if (parsed) {
 
         const loadedCompanies: CompanyProfile[] = (parsed.companies && parsed.companies.length > 0
           ? parsed.companies
@@ -345,8 +334,7 @@ class Database {
 
   private saveLocalData(dataToSave: DatabaseSchema = this.data) {
     try {
-      this.ensureDataDir();
-      fs.writeFileSync(DB_FILE, JSON.stringify(dataToSave, null, 2), 'utf-8');
+      writeLocalSnapshot(dataToSave);
     } catch (err) {
       console.error('Error saving local DB:', err);
     }

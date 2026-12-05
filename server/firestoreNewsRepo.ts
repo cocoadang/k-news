@@ -1,0 +1,553 @@
+import crypto from 'node:crypto';
+import { getIsFirestoreAvailable, handleFirestoreError, initFirestore } from './firestoreConnection';
+import { computeUrlHash, computeNormalizedTitle, sanitizeForFirestore, stripTelegramLifecycleFields } from './firestoreValues';
+import { TELEGRAM_LIFECYCLE_KEYS, type NewsEvent, type RawArticle } from './types';
+
+export const firestoreNewsRepo = {
+  // 3. Articles (Permanent URL deduplication index)
+  async isArticleProcessed(link: string, title?: string): Promise<boolean> {
+    if (!getIsFirestoreAvailable()) return false;
+    const db = initFirestore();
+    if (!db) return false;
+    try {
+      const urlHash = computeUrlHash(link);
+      const snap = await db.collection('articles').doc(urlHash).get();
+      if (snap.exists) return true;
+    } catch (e: any) {
+      handleFirestoreError('isArticleProcessed', e);
+    }
+    return false;
+  },
+
+  async saveArticle(article: RawArticle, eventId?: string): Promise<void> {
+    if (!getIsFirestoreAvailable()) return;
+    const db = initFirestore();
+    if (!db) return;
+    try {
+      const urlHash = computeUrlHash(article.link);
+      await db.collection('articles').doc(urlHash).set(
+        sanitizeForFirestore({
+          id: article.id,
+          urlHash,
+          title: article.title,
+          normalizedTitle: computeNormalizedTitle(article.title),
+          link: article.link,
+          source: article.source,
+          publishedAt: article.publishedAt,
+          snippet: article.snippet,
+          matchedCompanyIds: article.matchedCompanyIds || [],
+          eventId: eventId || null,
+          processedAt: new Date().toISOString(),
+        }),
+        { merge: true }
+      );
+    } catch (e: any) {
+      handleFirestoreError('saveArticle', e);
+    }
+  },
+
+  async saveArticlesBatch(articles: RawArticle[]): Promise<void> {
+    if (!getIsFirestoreAvailable() || articles.length === 0) return;
+    const db = initFirestore();
+    if (!db) return;
+    try {
+      const batch = db.batch();
+      for (const article of articles) {
+        const urlHash = computeUrlHash(article.link);
+        const docRef = db.collection('articles').doc(urlHash);
+        batch.set(
+          docRef,
+          sanitizeForFirestore({
+            id: article.id,
+            urlHash,
+            title: article.title,
+            normalizedTitle: computeNormalizedTitle(article.title),
+            link: article.link,
+            source: article.source,
+            publishedAt: article.publishedAt,
+            snippet: article.snippet,
+            matchedCompanyIds: article.matchedCompanyIds || [],
+            processedAt: new Date().toISOString(),
+          }),
+          { merge: true }
+        );
+      }
+      await batch.commit();
+    } catch (e: any) {
+      handleFirestoreError('saveArticlesBatch', e);
+    }
+  },
+  // 4. Events (Investment News Events)
+  /** CEO 보조 자료용: 헤드라인·출처·등급만 가볍게 읽기 (본문·분석 필드 제외) */
+  async getEventHeadlines(limitCount = 4000): Promise<Array<Pick<NewsEvent, 'id' | 'sourceTier' | 'primarySource'>>> {
+    if (!getIsFirestoreAvailable()) return [];
+    const db = initFirestore();
+    if (!db) return [];
+    const snap = await db.collection('events').orderBy('firstSeenAt', 'desc').limit(limitCount).select('id', 'sourceTier', 'primarySource').get();
+    return snap.docs.map(d => d.data() as any);
+  },
+
+  async getEvents(limitCount = 100): Promise<NewsEvent[]> {
+    if (!getIsFirestoreAvailable()) return [];
+    const db = initFirestore();
+    if (!db) return [];
+    try {
+      // 최신 이벤트부터 불러오기: 정렬 없이 limit만 쓰면 문서 ID(evt-<시각>) 오름차순, 즉 가장 오래된 이벤트만
+      // 불러와 새로 수집된 이벤트가 재시작 후 화면에서 사라집니다.
+      let snap;
+      try {
+        snap = await db.collection('events').orderBy('firstSeenAt', 'desc').limit(limitCount * 2).get();
+      } catch (orderErr: any) {
+        console.warn('[Firestore] getEvents ordered query failed, falling back to unordered query:', orderErr?.message || orderErr);
+        snap = await db.collection('events').limit(limitCount * 2).get();
+      }
+      const events = snap.docs.map(d => d.data() as NewsEvent);
+      return events
+        .sort((a, b) => {
+          const timeA = new Date(a.primarySource?.publishedAt || a.firstSeenAt).getTime();
+          const timeB = new Date(b.primarySource?.publishedAt || b.firstSeenAt).getTime();
+          const safeA = isNaN(timeA) || timeA <= 0 ? new Date(a.updatedAt || 0).getTime() || 0 : timeA;
+          const safeB = isNaN(timeB) || timeB <= 0 ? new Date(b.updatedAt || 0).getTime() || 0 : timeB;
+          return safeB - safeA;
+        })
+        .slice(0, limitCount);
+    } catch (e: any) {
+      handleFirestoreError('getEvents', e);
+    }
+    return [];
+  },
+
+  async getEvent(eventId: string): Promise<NewsEvent | null> {
+    if (!getIsFirestoreAvailable()) return null;
+    const db = initFirestore();
+    if (!db) return null;
+    try {
+      const snap = await db.collection('events').doc(eventId).get();
+      if (!snap.exists) return null;
+      return snap.data() as NewsEvent;
+    } catch (e: any) {
+      handleFirestoreError(`getEvent (${eventId})`, e);
+      return null;
+    }
+  },
+
+  async saveEvent(event: NewsEvent): Promise<void> {
+    if (!getIsFirestoreAvailable()) return;
+    const db = initFirestore();
+    if (!db) return;
+    try {
+      const docRef = db.collection('events').doc(event.id);
+      const snap = await docRef.get();
+
+      if (!snap.exists) {
+        // New Event: Initialize with safe Telegram initial state
+        const initialData = {
+          ...event,
+          isSentToTelegram: event.isSentToTelegram ?? false,
+          telegramDispatchStatus: event.telegramDispatchStatus || 'pending',
+          updatedAt: new Date().toISOString(),
+        };
+        await docRef.set(sanitizeForFirestore(initialData));
+      } else {
+        // Existing Event: Strip ALL Telegram lifecycle fields completely from the write payload!
+        // This guarantees that stale in-memory false/pending states from other Cloud Run instances
+        // can NEVER overwrite or revert Firestore's authoritative true/sent records.
+        const nonTelegramPayload = stripTelegramLifecycleFields(event);
+        await docRef.set(
+          sanitizeForFirestore({
+            ...nonTelegramPayload,
+            updatedAt: new Date().toISOString(),
+          }),
+          { merge: true }
+        );
+      }
+    } catch (e: any) {
+      handleFirestoreError('saveEvent', e);
+    }
+  },
+
+  /**
+   * Atomically patches pending event status, reason, and updatedAt in Firestore using a transaction.
+   * If the cloud document was already updated by another Cloud Run instance
+   * (status is completed, failed, skipped, sent to telegram, or retryCount/updatedAt changed),
+   * the write is aborted, and the authoritative cloud event is returned to sync local cache.
+   * Never overwrites the entire event.
+   */
+  async normalizePendingEvent(
+    eventId: string,
+    patch: {
+      analysisStatus: 'pending' | 'completed' | 'failed' | 'skipped';
+      skipReason?: string;
+      analysisError?: string;
+      analysisRetryCount?: number;
+      expectedRetryCount?: number;
+      expectedUpdatedAt?: string;
+    },
+    options?: {
+      expectedRetryCount?: number;
+      expectedUpdatedAt?: string;
+    }
+  ): Promise<{
+    success: boolean;
+    conflict?: boolean;
+    cloudEvent?: NewsEvent;
+    reason?: string;
+  }> {
+    if (!getIsFirestoreAvailable()) {
+      return { success: false, reason: 'firestore_unavailable' };
+    }
+    const db = initFirestore();
+    if (!db) return { success: false, reason: 'firestore_unavailable' };
+
+    try {
+      const docRef = db.collection('events').doc(eventId);
+      return await db.runTransaction(async (transaction) => {
+        const snap = await transaction.get(docRef);
+        if (!snap.exists) {
+          return { success: false, reason: 'not_found' };
+        }
+
+        const cloudEvent = snap.data() as NewsEvent;
+
+        // 1. Conflict Check: already completed or dispatched to Telegram
+        const isCompleted = cloudEvent.analysisStatus === 'completed';
+        const isSent = cloudEvent.isSentToTelegram || cloudEvent.telegramDispatchStatus === 'sent';
+        if (isCompleted || isSent) {
+          return {
+            success: false,
+            conflict: true,
+            cloudEvent,
+            reason: `cloud_already_completed_or_sent (Status: ${cloudEvent.analysisStatus}, TelegramSent: ${cloudEvent.isSentToTelegram})`,
+          };
+        }
+
+        // 2. Conflict Check: already resolved to failed or skipped by another instance
+        if (cloudEvent.analysisStatus === 'failed' || cloudEvent.analysisStatus === 'skipped') {
+          return {
+            success: false,
+            conflict: true,
+            cloudEvent,
+            reason: `cloud_already_resolved (Status: ${cloudEvent.analysisStatus})`,
+          };
+        }
+
+        // 3. Conflict Check: retryCount or updatedAt changed in cloud since local read
+        const expectedRetry = options?.expectedRetryCount ?? patch.expectedRetryCount;
+        if (expectedRetry !== undefined && (cloudEvent.analysisRetryCount || 0) !== expectedRetry) {
+          return {
+            success: false,
+            conflict: true,
+            cloudEvent,
+            reason: `retry_count_changed (Expected: ${expectedRetry}, Cloud: ${cloudEvent.analysisRetryCount})`,
+          };
+        }
+
+        const expectedUpd = options?.expectedUpdatedAt ?? patch.expectedUpdatedAt;
+        if (expectedUpd !== undefined && cloudEvent.updatedAt && cloudEvent.updatedAt !== expectedUpd) {
+          return {
+            success: false,
+            conflict: true,
+            cloudEvent,
+            reason: `updated_at_changed (Expected: ${expectedUpd}, Cloud: ${cloudEvent.updatedAt})`,
+          };
+        }
+
+        // 4. Atomic conditional patch: only status, skipReason, analysisError, analysisRetryCount, updatedAt
+        const updateData: Record<string, any> = {
+          analysisStatus: patch.analysisStatus,
+          updatedAt: new Date().toISOString(),
+        };
+
+        if (patch.skipReason !== undefined) {
+          updateData.skipReason = patch.skipReason;
+        }
+        if (patch.analysisError !== undefined) {
+          updateData.analysisError = patch.analysisError;
+        }
+        if (patch.analysisRetryCount !== undefined) {
+          updateData.analysisRetryCount = patch.analysisRetryCount;
+        }
+
+        transaction.set(docRef, sanitizeForFirestore(updateData), { merge: true });
+
+        const updatedEvent: NewsEvent = {
+          ...cloudEvent,
+          ...updateData,
+        };
+
+        return {
+          success: true,
+          cloudEvent: updatedEvent,
+        };
+      });
+    } catch (e: any) {
+      handleFirestoreError(`normalizePendingEvent (${eventId})`, e);
+      return { success: false, reason: e?.message || String(e) };
+    }
+  },
+
+  // Pending work must survive scrolling out of the latest-100 dashboard window.
+  async getOutstandingAnalysisEvents(): Promise<NewsEvent[]> {
+    const fs = initFirestore();
+    if (!fs || !getIsFirestoreAvailable()) throw new Error('firestore_unavailable');
+    const all: NewsEvent[] = [];
+    let cursor: any;
+    for (;;) {
+      let query = fs.collection('events').where('analysisStatus', 'in', ['pending','failed']).limit(200);
+      if (cursor) query = query.startAfter(cursor);
+      const page = await query.get();
+      for (const doc of page.docs) all.push({ ...doc.data(), id: doc.id } as NewsEvent);
+      if (page.size < 200) return all;
+      cursor = page.docs[page.docs.length - 1];
+    }
+  },
+
+  // Optimistic, field-limited update: preserve completed analysis and concurrent source/Telegram changes.
+  /** 표시용 한국어 제목만 저장(updatedAt·분석 상태는 건드리지 않아 분석 조건부 저장과 충돌하지 않음) */
+  async setTitleKo(id: string, titleKo: string): Promise<boolean> {
+    if (!getIsFirestoreAvailable()) return false;
+    const fs = initFirestore();
+    if (!fs) return false;
+    try { await fs.collection('events').doc(id).set({ titleKo }, { merge: true }); return true; }
+    catch (error) { handleFirestoreError('setTitleKo', error); return false; }
+  },
+
+  async commitScreeningAnalysis(expected: NewsEvent, patch: Partial<NewsEvent>): Promise<NewsEvent | null> {
+    if (!getIsFirestoreAvailable()) return null;
+    const fs = initFirestore();
+    if (!fs) return null;
+    const allowed = ['analysisStatus','screening','analysisDeferredReason','analysisError','analysisFailureCode','analysisAutoRetry',
+      'analysisRetryCount','lastAnalysisAttemptAt','title','category','contentType','importance',
+      'isImportant','impact','impactRationale','relatedCompanies','companyImpacts','factualPoints',
+      'summaryBulletPoints','investmentImplications','whyItMatters','keyCheckpointsToWatch',
+      'investmentImpactExplanation','relatedBusinesses','analyzedByGemini','geminiModelUsed','skipReason'];
+    try {
+      return await fs.runTransaction(async tx => {
+        const ref = fs.collection('events').doc(expected.id);
+        const snap = await tx.get(ref);
+        if (!snap.exists) return null;
+        const current = snap.data() as NewsEvent;
+        if (current.analysisStatus === 'completed' || (!current.analysisStatus && current.importance > 0) ||
+            current.isSentToTelegram || current.telegramDispatchStatus === 'sent' ||
+            current.updatedAt !== expected.updatedAt || current.analysisStatus !== expected.analysisStatus ||
+            current.analysisAutoRetry?.token !== expected.analysisAutoRetry?.token ||
+            current.analysisAutoRetry?.status !== expected.analysisAutoRetry?.status ||
+            (current.analysisRetryCount || 0) !== (expected.analysisRetryCount || 0)) return current;
+        const fields: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+        for (const key of allowed) if (patch[key] !== undefined) fields[key] = patch[key];
+        tx.set(ref, sanitizeForFirestore(fields), { merge: true });
+        return { ...current, ...fields } as NewsEvent;
+      });
+    } catch (error) {
+      handleFirestoreError('commitScreeningAnalysis', error);
+      return null; // Never fall back to an unconditional cloud write.
+    }
+  },
+
+  async deleteEvent(eventId: string): Promise<void> {
+    if (!getIsFirestoreAvailable()) return;
+    const db = initFirestore();
+    if (!db) return;
+    try {
+      await db.collection('events').doc(eventId).delete();
+    } catch (e: any) {
+      handleFirestoreError(`deleteEvent (${eventId})`, e);
+    }
+  },
+
+  // Atomic reservation for Telegram dispatch to prevent dual-instance double alerts
+  // and prevent duplicate alerts for the same event fingerprint even across different event IDs
+  async claimEventForTelegramDispatch(eventId: string, fingerprint?: string): Promise<boolean> {
+    if (!getIsFirestoreAvailable()) return true;
+    const db = initFirestore();
+    if (!db) return true; // Fallback to local DB lock if Firestore is offline
+
+    try {
+      const eventRef = db.collection('events').doc(eventId);
+      const fpHash = fingerprint
+        ? crypto.createHash('sha256').update(fingerprint).digest('hex').slice(0, 32)
+        : null;
+      const fpRef = fpHash ? db.collection('telegram_fingerprints').doc(fpHash) : null;
+
+      const claimed = await db.runTransaction(async (transaction) => {
+        // 1. Check fingerprint document first (if provided)
+        if (fpRef) {
+          const fpSnap = await transaction.get(fpRef);
+          if (fpSnap.exists) {
+            const fpData = fpSnap.data() as {
+              status?: 'sending' | 'sent' | 'failed';
+              eventId?: string;
+              claimedAt?: string;
+            };
+            if (fpData.status === 'sent') {
+              console.log(`[Firestore Claim] Blocked: fingerprint "${fingerprint}" already dispatched in Firestore (Event: ${fpData.eventId}).`);
+              return false; // Already sent for this exact fingerprint!
+            }
+            if (fpData.status === 'sending') {
+              const leaseTime = fpData.claimedAt ? new Date(fpData.claimedAt).getTime() : 0;
+              if (Date.now() - leaseTime < 5 * 60 * 1000) {
+                console.log(`[Firestore Claim] Blocked: fingerprint "${fingerprint}" actively being sent by another instance.`);
+                return false; // Another instance is actively sending
+              }
+            }
+          }
+        }
+
+        // 2. Check event document
+        const snap = await transaction.get(eventRef);
+        if (snap.exists) {
+          const data = snap.data() as Partial<NewsEvent>;
+          if (data.isSentToTelegram || data.telegramDispatchStatus === 'sent') {
+            return false; // Already sent
+          }
+
+          if (data.telegramDispatchStatus === 'sending') {
+            const leaseTime = data.dispatchClaimedAt ? new Date(data.dispatchClaimedAt).getTime() : 0;
+            if (Date.now() - leaseTime < 5 * 60 * 1000) {
+              return false; // Another instance is actively sending
+            }
+          }
+        }
+
+        const now = new Date().toISOString();
+
+        // 3. Atomically reserve fingerprint in Firestore
+        if (fpRef) {
+          transaction.set(
+            fpRef,
+            sanitizeForFirestore({
+              fingerprint,
+              status: 'sending',
+              eventId,
+              claimedAt: now,
+              updatedAt: now,
+            }),
+            { merge: true }
+          );
+        }
+
+        // 4. Atomically reserve event in Firestore
+        transaction.set(
+          eventRef,
+          sanitizeForFirestore({
+            id: eventId,
+            telegramDispatchStatus: 'sending',
+            dispatchClaimedAt: now,
+            isSentToTelegram: false,
+            eventFingerprint: fingerprint || null,
+            updatedAt: now,
+          }),
+          { merge: true }
+        );
+
+        return true;
+      });
+
+      return claimed;
+    } catch (e: any) {
+      handleFirestoreError('claimEventForTelegramDispatch', e);
+      return false; // Fail-safe: do not duplicate send on transaction conflict
+    }
+  },
+
+  async markEventTelegramSent(eventId: string, messageId?: string, fingerprint?: string): Promise<void> {
+    if (!getIsFirestoreAvailable()) return;
+    const db = initFirestore();
+    if (!db) return;
+    try {
+      const now = new Date().toISOString();
+      const batch = db.batch();
+
+      const eventRef = db.collection('events').doc(eventId);
+      batch.set(
+        eventRef,
+        sanitizeForFirestore({
+          isSentToTelegram: true,
+          telegramDispatchStatus: 'sent',
+          telegramMessageId: messageId || null,
+          telegramSentAt: now,
+          sentAt: now,
+          eventFingerprint: fingerprint || null,
+          updatedAt: now,
+        }),
+        { merge: true }
+      );
+
+      if (fingerprint) {
+        const fpHash = crypto.createHash('sha256').update(fingerprint).digest('hex').slice(0, 32);
+        const fpRef = db.collection('telegram_fingerprints').doc(fpHash);
+        batch.set(
+          fpRef,
+          sanitizeForFirestore({
+            fingerprint,
+            status: 'sent',
+            eventId,
+            messageId: messageId || null,
+            sentAt: now,
+            updatedAt: now,
+          }),
+          { merge: true }
+        );
+      }
+
+      await batch.commit();
+    } catch (e: any) {
+      handleFirestoreError('markEventTelegramSent', e);
+    }
+  },
+
+  async markEventTelegramFailed(eventId: string, errorMessage?: string, fingerprint?: string): Promise<void> {
+    if (!getIsFirestoreAvailable()) return;
+    const db = initFirestore();
+    if (!db) return;
+    try {
+      const eventRef = db.collection('events').doc(eventId);
+      const fpHash = fingerprint
+        ? crypto.createHash('sha256').update(fingerprint).digest('hex').slice(0, 32)
+        : null;
+      const fpRef = fpHash ? db.collection('telegram_fingerprints').doc(fpHash) : null;
+
+      await db.runTransaction(async (transaction) => {
+        const snap = await transaction.get(eventRef);
+        if (snap.exists) {
+          const data = snap.data() as Partial<NewsEvent>;
+          // CRITICAL: Never revert an already sent event to failed!
+          if (data.isSentToTelegram || data.telegramDispatchStatus === 'sent') {
+            return;
+          }
+        }
+
+        transaction.set(
+          eventRef,
+          sanitizeForFirestore({
+            isSentToTelegram: false,
+            telegramDispatchStatus: 'failed',
+            lastTelegramError: errorMessage || 'Dispatch failed',
+            updatedAt: new Date().toISOString(),
+          }),
+          { merge: true }
+        );
+
+        if (fpRef) {
+          const fpSnap = await transaction.get(fpRef);
+          if (fpSnap.exists) {
+            const fpData = fpSnap.data() as { status?: string };
+            if (fpData.status === 'sending') {
+              transaction.set(
+                fpRef,
+                sanitizeForFirestore({
+                  status: 'failed',
+                  lastError: errorMessage || 'Dispatch failed',
+                  updatedAt: new Date().toISOString(),
+                }),
+                { merge: true }
+              );
+            }
+          }
+        }
+      });
+    } catch (e: any) {
+      handleFirestoreError('markEventTelegramFailed', e);
+    }
+  },
+};

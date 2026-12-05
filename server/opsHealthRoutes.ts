@@ -1,0 +1,41 @@
+import { Router } from 'express';
+import { db } from './db';
+import { firestoreRepo, getIsFirestoreAvailable, initFirestore } from './firestore';
+import type { CeoRuntime } from './ceo/runtime';
+
+export function createOpsHealthRouter(getRuntime: () => CeoRuntime) {
+  const router = Router();
+  // 운영 점검용 공개 요약: 숫자/상태만(비밀값·IP·로그 원문 없음). Firestore 읽기를 줄이려고 10분 캐시.
+  let opsHealthCache: { at: number; body: any } | null = null;
+  router.get('/api/ops/health', async (_req, res) => {
+    try {
+      if (!opsHealthCache || Date.now() - opsHealthCache.at > 10 * 60_000) {
+        const { buildOpsHealth } = await import('./opsHealth.mjs');
+        const { wallstreetConfig } = await import('./wallstreet/config.mjs');
+        let logs: any[] = [];
+        try { logs = await firestoreRepo.getLogs(200); } catch { logs = []; }
+        if (!logs.length) logs = db.getLogs(200);
+        let youtube: any = null;
+        try {
+          const fs = getIsFirestoreAvailable() ? initFirestore() : null;
+          if (fs) { const { FirestoreWallstreetStore } = await import('./wallstreet/firestoreStore.mjs'); youtube = await new FirestoreWallstreetStore(fs as any).read(); }
+        } catch { youtube = null; }
+        let ko: any = null;
+        try { ko = (await getRuntime().snapshot() as any).koSummary || null; } catch { ko = null; }
+        const lastPollTime = db.getSettings().lastPollTime || null;
+        // 콜드 스타트 중(설정 미적재)에는 캐시하지 않아 10분간 잘못된 '미실행' 경고가 고정되지 않게 합니다.
+        const {mayResumeAnalysis}=await import('./analysisAutoRetry');
+        const events=db.getEvents();
+        const analysisRecovery={enabled:db.getSettings().autoAnalyzeWithGemini!==false,limit:1,
+          pending:events.filter(e=>(e.analysisStatus==='failed'&&mayResumeAnalysis(e))||e.analysisAutoRetry?.status==='ready').length,
+          reviewRequired:events.filter(e=>(e.analysisStatus==='failed'&&!mayResumeAnalysis(e))||['inflight','review_required'].includes(e.analysisAutoRetry?.status||'')).length,
+          recovered:events.filter(e=>e.analysisAutoRetry?.status==='recovered').length};
+        opsHealthCache = { at: lastPollTime ? Date.now() : 0, body: buildOpsHealth({ lastPollTime, logs, youtube, ko, config: wallstreetConfig, analysisRecovery }) };
+      }
+      res.set('Cache-Control', 'no-store').json(opsHealthCache.body);
+    } catch {
+      res.status(500).json({ ok: false, error: 'ops_health_failed' });
+    }
+  });
+  return router;
+}

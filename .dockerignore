@@ -2,5 +2,7 @@
 !package.json
 !package-lock.json
 !dist/
-!dist/**
+!dist/client/
+!dist/client/**
+!dist/server.cjs
 !Dockerfile

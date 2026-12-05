@@ -10,3 +10,5 @@ transcript-review/
 *credentials*.json
 *service-account*.json
 __pycache__/
+/data/db.json
+/data/.db-*.tmp

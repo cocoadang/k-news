@@ -40,7 +40,7 @@ jobs:
       - run: node --import tsx --test server/keywordMaintenance.test.ts
       - run: node --import tsx --test server/companyRenewal.audit.test.ts
       - run: node --import tsx --test server/approvedKeywordTest.test.ts
-      - run: node --test src/components/ceo/timeline/*.test.mjs src/components/youtubeSummary.test.mjs src/components/driverModel.test.mjs src/components/driverComparison.test.mjs src/components/driverRiskRange.test.mjs server/statusReport.test.mjs server/opsHealth.test.mjs server/newsTitleKo.test.mjs server/wallstreet/*.test.mjs
+      - run: node --test src/components/ceo/timeline/*.test.mjs src/components/youtubeSummary.test.mjs src/components/driverModel.test.mjs src/components/driverComparison.test.mjs src/components/driverRiskRange.test.mjs server/statusReport.test.mjs server/opsHealth.test.mjs server/newsTitleKo.test.mjs server/ceo/interviewTurns.test.mjs server/wallstreet/*.test.mjs
       - run: node --import tsx --test server/sessionCompatibility.test.ts server/ceo/reportedHeadlines.test.ts server/ceo/koHeadlines.test.ts server/httpDelivery.test.ts
       - name: CEO server tests
         shell: bash
@@ -53,13 +53,9 @@ jobs:
             fi
           done
           exit $fail
-      - name: Monitoring / dedup integration tests
+      - name: Monitoring, analysis and CEO integration tests
         timeout-minutes: 8
-        shell: bash
-        run: |
-          if ! node --import tsx --import ./ops/css-stub.mjs server/monitoringAndDedup.test.ts > /tmp/m.txt 2>&1; then
-            echo "::error title=monitoringAndDedup::$(grep -E 'not ok|rror|xpected|actual|✖|FAIL' /tmp/m.txt | head -15 | tr '\n' ' ' | cut -c1-1500)"; tail -40 /tmp/m.txt; exit 1
-          fi
+        run: npm test
       - run: python3 -m unittest discover -s ops -p "test_*.py"
       - run: node --import tsx server/telegramSubscriber.test.ts
       - run: npm run build

@@ -8,6 +8,7 @@ import { effectiveDate, isComparableClaim, displayText, displaySummary, matchesS
 import { CeoPersonPicker } from './CeoPersonPicker';
 import { investorArchive, type InvestorEntry } from './investorArchive';
 import type { CeoDataset, CeoStatement } from '../../../ceo/types';
+import { filingOnlyProfiles } from './filingProfiles';
 import './timeline.css';
 import { useLang, tr, getLang } from '../../../i18n';
 
@@ -106,7 +107,7 @@ function Body({ s }: { s: any }) {
   </>;
 }
 
-const financePeople = new Set(['bill-ackman', 'ray-dalio', druckenmillerPersonId, ...Object.keys(investorProfiles)]);
+const financePeople = new Set(['bill-ackman', 'ray-dalio', druckenmillerPersonId, ...Object.keys(investorProfiles), ...filingOnlyProfiles.map(person => person.id)]);
 const PAGE_SIZE = 40;
 
 function TimelineList({ entries }: { entries: TimelineEntry[] }) {
@@ -166,6 +167,12 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
     });
     for (const [personId, profile] of Object.entries(investorProfiles)) {
       peopleById.set(personId, { name: t(profile.name[0], profile.name[1]), companies: new Set([profile.company]) });
+    }
+
+    for (const person of filingOnlyProfiles) {
+      if (!peopleById.has(person.id)) {
+        peopleById.set(person.id, {name: t(person.name[0], person.name[1]), companies: new Set([person.company])});
+      }
     }
 
     const entries = new Map<string, TimelineEntry>();

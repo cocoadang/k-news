@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CeoApiResponse } from '../../ceo/types';
 import { fetchCeoDataset, requestCeoRefresh } from '../../ceo/dataSource';
 import type { CeoViewState } from './CeoStatementsView';
@@ -8,12 +8,10 @@ import { RefreshButton, CollectButton } from '../ui';
 import { useLang } from '../../i18n';
 
 let lastPublicDataset: { api: CeoApiResponse; fetchedAt: number } | undefined;
-const PortfolioHoldings = lazy(() => import('./PortfolioHoldings'));
 
 /** CEO 메뉴 컨테이너: 읽기 전용 API 조회 → 화면 상태. 관리자에게만 원문 새로고침 버튼 */
 export function CeoMenu({ isAdmin,adminToolsOnly=false }: { isAdmin: boolean;adminToolsOnly?:boolean }) {
   const { t } = useLang();
-  const [showHoldings, setShowHoldings] = useState(false);
   const [api, setApi] = useState<CeoApiResponse | null>(() => !isAdmin && lastPublicDataset
     && Date.now() - lastPublicDataset.fetchedAt < 120_000 ? lastPublicDataset.api : null);
   const [error, setError] = useState<string | null>(null);
@@ -70,25 +68,6 @@ export function CeoMenu({ isAdmin,adminToolsOnly=false }: { isAdmin: boolean;adm
 
   return (
     <div>
-      {!isAdmin && <div role="group" aria-label={t('CEO 메뉴 보기', 'CEO menu views')}
-        className="mb-3 flex flex-wrap gap-2 text-sm font-semibold">
-        <button type="button" aria-pressed={!showHoldings} onClick={() => setShowHoldings(false)}
-          className="min-h-11 rounded-lg border border-slate-700 px-3 text-slate-200 hover:bg-slate-800 aria-pressed:border-cyan-600 aria-pressed:bg-cyan-950 aria-pressed:text-cyan-200 focus-visible:outline-2 focus-visible:outline-cyan-400">
-          {t('발언 이력', 'Statements')}
-        </button>
-        <button type="button" aria-pressed={showHoldings} onClick={() => setShowHoldings(true)}
-          className="min-h-11 rounded-lg border border-slate-700 px-3 text-slate-200 hover:bg-slate-800 aria-pressed:border-cyan-600 aria-pressed:bg-cyan-950 aria-pressed:text-cyan-200 focus-visible:outline-2 focus-visible:outline-cyan-400">
-          {t('운용사 13F', 'Manager 13F')}
-        </button>
-      </div>}
-      {showHoldings && <SectionBoundary label={t('운용사 13F', 'Manager 13F')}>
-        <Suspense fallback={<p role="status" className="py-2 text-sm text-slate-400">
-          {t('보유 현황을 불러오는 중…', 'Loading holdings…')}
-        </p>}>
-          <PortfolioHoldings/>
-        </Suspense>
-      </SectionBoundary>}
-      <div hidden={showHoldings}>
       {state.status === 'ready' ? (
         <SectionBoundary label={t('CEO 발언 타임라인', 'CEO timeline')}>
           <CeoTimeline dataset={state.dataset} />
@@ -107,7 +86,6 @@ export function CeoMenu({ isAdmin,adminToolsOnly=false }: { isAdmin: boolean;adm
           </button>
         </div>
       )}
-      </div>
     </div>
   );
 }

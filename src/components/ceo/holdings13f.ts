@@ -37,36 +37,6 @@ export const holdingKey = ([cusip, kind]: Holding) => `${cusip}:${kind}`;
 export const holdingSymbol = ([cusip]: Holding) => tickers[cusip];
 export const holdingName = ([cusip, , issuer]: Holding) => displayNames[cusip] ?? issuer;
 
-export function matchesHolding(holding: Holding, query: string) {
-  const normalized = query.trim().toLowerCase();
-  return [
-    holding[0], holding[2], holdingName(holding), holdingSymbol(holding),
-  ].some(value => value?.toLowerCase().includes(normalized));
-}
-
-export function portfolioTotal(portfolio: Portfolio) {
-  return portfolio.holdings.reduce((sum, row) => sum + (row[1] === 'share' ? row[7] : 0), 0);
-}
-
-export function weightInShares(row: Holding, total: number) {
-  return row[1] === 'share' && total > 0 ? row[7] / total : null;
-}
-
-export function holdingChange(prior: number, latest: number) {
-  if (prior === 0) return {status: 'new', rate: null} as const;
-  if (latest === 0) return {status: 'removed', rate: -1} as const;
-  if (prior === latest) return {status: 'unchanged', rate: 0} as const;
-  return {status: latest > prior ? 'increased' : 'reduced', rate: (latest - prior) / prior} as const;
-}
-
-export const allSecurities = [...new Map(portfolios.flatMap(p =>
-  p.holdings.map(row => [holdingKey(row), row] as const),
-)).values()].sort((a, b) => holdingName(a).localeCompare(holdingName(b)));
-
-export function compareHolding(security: Holding) {
-  const key = holdingKey(security);
-  return portfolios.flatMap(portfolio => {
-    const row = portfolio.holdings.find(holding => holdingKey(holding) === key);
-    return row ? [{portfolio, row}] : [];
-  });
+export function latestHoldings(portfolio: Portfolio) {
+  return portfolio.holdings.filter(row => row[5] > 0).sort((a, b) => b[7] - a[7]);
 }

@@ -1,8 +1,11 @@
-import { useEffect, useId, useRef, type MouseEvent } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, type MouseEvent } from 'react';
 import { X } from 'lucide-react';
 import { useLang } from '../../../i18n';
 import { getQuarterlyComparison, QuarterlyFilings } from './QuarterlyFilings';
 import { CompanyEarnings, getCompanyEarnings } from './CompanyEarnings';
+import { filingOnlyProfiles, portfolioIdByPerson } from './filingProfiles';
+
+const ProfileHoldings = lazy(() => import('./ProfileHoldings'));
 
 const companyDescriptions: Readonly<Partial<Record<string, readonly [string, string]>>> = {
   'elon-musk': [
@@ -51,14 +54,16 @@ export function CeoProfileDialog({person, onClose}: {
   const pressedBackdrop = useRef(false);
   const comparison = getQuarterlyComparison(person.id);
   const earnings = getCompanyEarnings(person.id);
-  const description = comparison?.description ?? companyDescriptions[person.id];
+  const portfolioId = portfolioIdByPerson[person.id];
+  const description = comparison?.description ?? companyDescriptions[person.id]
+    ?? filingOnlyProfiles.find(profile => profile.id === person.id)?.description;
 
   useEffect(() => {
     const element = dialog.current;
     if (element && !element.open) element.showModal();
   }, []);
 
-  return <dialog ref={dialog} className={comparison || earnings.length ? 'tl-profile-dialog tl-profile-wide' : 'tl-profile-dialog'}
+  return <dialog ref={dialog} className={portfolioId || comparison || earnings.length ? 'tl-profile-dialog tl-profile-wide' : 'tl-profile-dialog'}
     aria-labelledby={titleId} onClose={onClose}
     onPointerDown={event => { pressedBackdrop.current = isBackdrop(event); }}
     onClick={event => {
@@ -78,7 +83,11 @@ export function CeoProfileDialog({person, onClose}: {
         {description ? t(...description) : t('등록된 회사 소개가 없습니다.', 'No company overview is available.')}
       </p>
       {earnings.length > 0 && <CompanyEarnings reports={earnings}/>}
-      {comparison && <QuarterlyFilings comparison={comparison}/>}
+      {portfolioId ? <Suspense fallback={<p role="status" className="text-sm text-slate-400">
+        {t('보유 종목을 불러오는 중…', 'Loading holdings…')}
+      </p>}>
+        <ProfileHoldings portfolioId={portfolioId}/>
+      </Suspense> : comparison && <QuarterlyFilings comparison={comparison}/>}
     </div>
   </dialog>;
 }

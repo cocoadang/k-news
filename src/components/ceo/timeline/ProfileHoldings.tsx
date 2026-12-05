@@ -32,7 +32,7 @@ export default function ProfileHoldings({portfolioId}: {portfolioId: string}) {
     </div>
     <table className="w-full table-fixed border-collapse text-xs sm:text-sm"
       aria-label={t('13F 보유 수량 및 증감', '13F holdings and changes')}>
-      <colgroup><col/><col className="w-[26%]"/><col className="w-[29%]"/></colgroup>
+      <colgroup><col/><col className="w-[31%] sm:w-[26%]"/><col className="w-[32%] sm:w-[29%]"/></colgroup>
       <thead>
         <tr className="border-b border-slate-700 text-slate-300">
           <th scope="col" className="py-2 pr-2 text-left">{t('종목', 'Security')}</th>

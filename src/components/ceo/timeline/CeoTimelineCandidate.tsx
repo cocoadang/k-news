@@ -9,7 +9,6 @@ import { CeoPersonPicker } from './CeoPersonPicker';
 import { investorArchive, type InvestorEntry } from './investorArchive';
 import type { CeoDataset, CeoStatement } from '../../../ceo/types';
 import { leopoldProfile } from './filingProfiles';
-import './timeline.css';
 import { useLang, tr, getLang } from '../../../i18n';
 
 type TimelineEntry = { key: string; personId: string; date: string | null } & (

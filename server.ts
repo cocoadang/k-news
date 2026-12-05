@@ -2,11 +2,10 @@ import {costHttpTelemetry} from './server/costTelemetry';
 import { resolveOpenAIModel } from './server/openaiClient';
 import 'dotenv/config';
 import { getCollectionSlot } from './server/collectionSchedule';
-import { fetchSystemHealth } from './server/systemHealth';
-import { fetchTripod, fetchTripodPortfolio } from './server/tripod';
-import { fetchMarketIndicators } from './server/marketIndicators';
-import { fetchQqqRsi } from './server/qqqRsi';
 import express from 'express';
+import { createMarketRouter } from './server/marketRoutes';
+import { createOpsHealthRouter } from './server/opsHealthRoutes';
+import { registerYoutubeRoutes } from './server/youtubeRoutes';
 import path from 'path';
 import crypto from 'crypto';
 import cookieParser from 'cookie-parser';
@@ -20,8 +19,6 @@ import {runApprovedKeywordTest} from './server/approvedKeywordTest.mjs';
 import { projectEventAnalysisStatus } from './server/newsNoiseFilter';
 import { createCeoRouter, createCeoRuntime, translatePendingHeadlines, translatePendingXPosts } from './server/ceo/routes';
 import { collectXPosts, firestoreXStore, xPostStatements, xTokenStore, validXToken, X_DEFAULT_CAP_USD } from './server/ceo/xPosts';
-import { registerWallstreetRoutes } from './server/wallstreet/runtime.mjs';
-import { createConfiguredWallstreetRuntime } from './server/wallstreet/providers.mjs';
 import { CeoRuntime } from './server/ceo/runtime';
 import { SystemStatus } from './server/types';
 import { getIsFirestoreAvailable, initFirestore, firestoreRepo,getSeoulWeekString } from './server/firestore';
@@ -626,27 +623,9 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
     }
   });
 
-  // CEO 발언: 동일 CeoRuntime 인스턴스를 라우터와 스케줄러가 공유 (조회는 저장된 상태 읽기만, 관리자 갱신만 CEO 전용 컬렉션에 저장)
-  const wallstreetRuntime = createConfiguredWallstreetRuntime({
-    getFirestore: () => getIsFirestoreAvailable() ? initFirestore() : null,
-  });
-  // 유튜브 요약 목록(공개): 저장 상태 전체를 읽는 데 ~1초 → 서버 60초 보관 + CDN 60초(이후 5분 묵은 본 제공하며 갱신)
-  const youtubeCache = packedCache(() => wallstreetRuntime.publicLibrary(), process.env.NODE_ENV === 'production' ? 60_000 : 0);
-  registerWallstreetRoutes(app, { verifyAdmin: verifyAdminAuth,
-    verifyJob: (req: express.Request, res: express.Response, next: express.NextFunction) => {
-      if (!process.env.CRON_SECRET?.trim()) return res.status(503).json({status:'job_auth_unconfigured'});
-      if (!verifyCronAuth(req).authorized) return res.status(401).json({status:'unauthorized'});
-      next();
-    }, runtime: wallstreetRuntime,
-    publicSummaries: async (req: express.Request, res: express.Response) => {
-      const t0 = Date.now();
-      const r = await youtubeCache.get();
-      res.setHeader('Cache-Control', publicCdnHeader(60, 300));
-      res.setHeader('Server-Timing', `yt;desc="${r.hit ? 'hit' : 'miss'}";dur=${Date.now() - t0}`);
-      sendPacked(req, res, r.packed);
-    },
-    onRunFinished: () => youtubeCache.invalidate(),
-  });
+  registerYoutubeRoutes(app, verifyAdminAuth);
+
+  // CEO 조회와 수집은 같은 런타임을 공유합니다.
   const ceoRuntime = options?.ceoRuntime || createCeoRuntime(
     () => db.getEvents(),
     () => (getIsFirestoreAvailable() ? initFirestore() : null)
@@ -716,93 +695,9 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
     await sendTelegramMessage(token, chatId, text);
   };
 
-  const systemHealthCache = packedCache(fetchSystemHealth, 60 * 60_000);
-  app.get('/api/market/system-health', async (req, res) => {
-    try {
-      const {packed} = await systemHealthCache.get();
-      res.setHeader('Cache-Control', publicCdnHeader(300, 60));
-      sendPacked(req, res, packed);
-    } catch {
-      res.status(503).set('Cache-Control', 'no-store').json({error: 'System health data unavailable'});
-    }
-  });
+  app.use(createMarketRouter());
 
-  const tripodPortfolioCache = packedCache(fetchTripodPortfolio, 10 * 60_000);
-  app.get('/api/market/tripod-portfolio', async (req, res) => {
-    try {
-      const {packed} = await tripodPortfolioCache.get();
-      res.setHeader('Cache-Control', publicCdnHeader(300, 60));
-      sendPacked(req, res, packed);
-    } catch {
-      res.status(503).set('Cache-Control', 'no-store').json({error: 'Tripod tracking unavailable'});
-    }
-  });
-
-  const tripodCache = packedCache(fetchTripod, 10 * 60_000);
-  app.get('/api/market/tripod', async (req, res) => {
-    try {
-      const {packed} = await tripodCache.get();
-      res.setHeader('Cache-Control', publicCdnHeader(300, 60));
-      sendPacked(req, res, packed);
-    } catch {
-      res.status(503).set('Cache-Control', 'no-store').json({error: 'Tripod signal unavailable'});
-    }
-  });
-
-  const marketIndicatorsCache = packedCache(fetchMarketIndicators, 180_000);
-  app.get('/api/market/indicators', async (req, res) => {
-    try {
-      const {packed} = await marketIndicatorsCache.get();
-      res.setHeader('Cache-Control', publicCdnHeader(60, 0));
-      sendPacked(req, res, packed);
-    } catch {
-      res.status(503).set('Cache-Control', 'no-store').json({error: 'Market indicators unavailable'});
-    }
-  });
-
-  const qqqRsiCache = packedCache(() => fetchQqqRsi(), 10 * 60_000);
-  app.get('/api/market/qqq-rsi', async (req, res) => {
-    try {
-      const { packed } = await qqqRsiCache.get();
-      res.setHeader('Cache-Control', publicCdnHeader(300, 60));
-      sendPacked(req, res, packed);
-    } catch {
-      res.status(503).set('Cache-Control', 'no-store').json({ error: 'QQQ RSI unavailable' });
-    }
-  });
-
-  // 운영 점검용 공개 요약: 숫자/상태만(비밀값·IP·로그 원문 없음). Firestore 읽기를 줄이려고 10분 캐시.
-  let opsHealthCache: { at: number; body: any } | null = null;
-  app.get('/api/ops/health', async (_req, res) => {
-    try {
-      if (!opsHealthCache || Date.now() - opsHealthCache.at > 10 * 60_000) {
-        const { buildOpsHealth } = await import('./server/opsHealth.mjs');
-        const { wallstreetConfig } = await import('./server/wallstreet/config.mjs');
-        let logs: any[] = [];
-        try { logs = await firestoreRepo.getLogs(200); } catch { logs = []; }
-        if (!logs.length) logs = db.getLogs(200);
-        let youtube: any = null;
-        try {
-          const fs = getIsFirestoreAvailable() ? initFirestore() : null;
-          if (fs) { const { FirestoreWallstreetStore } = await import('./server/wallstreet/firestoreStore.mjs'); youtube = await new FirestoreWallstreetStore(fs as any).read(); }
-        } catch { youtube = null; }
-        let ko: any = null;
-        try { ko = (await (getSchedulerCeoRuntime() || ceoRuntime).snapshot() as any).koSummary || null; } catch { ko = null; }
-        const lastPollTime = db.getSettings().lastPollTime || null;
-        // 콜드 스타트 중(설정 미적재)에는 캐시하지 않아 10분간 잘못된 '미실행' 경고가 고정되지 않게 합니다.
-        const {mayResumeAnalysis}=await import('./server/analysisAutoRetry');
-        const events=db.getEvents();
-        const analysisRecovery={enabled:db.getSettings().autoAnalyzeWithGemini!==false,limit:1,
-          pending:events.filter(e=>(e.analysisStatus==='failed'&&mayResumeAnalysis(e))||e.analysisAutoRetry?.status==='ready').length,
-          reviewRequired:events.filter(e=>(e.analysisStatus==='failed'&&!mayResumeAnalysis(e))||['inflight','review_required'].includes(e.analysisAutoRetry?.status||'')).length,
-          recovered:events.filter(e=>e.analysisAutoRetry?.status==='recovered').length};
-        opsHealthCache = { at: lastPollTime ? Date.now() : 0, body: buildOpsHealth({ lastPollTime, logs, youtube, ko, config: wallstreetConfig, analysisRecovery }) };
-      }
-      res.set('Cache-Control', 'no-store').json(opsHealthCache.body);
-    } catch {
-      res.status(500).json({ ok: false, error: 'ops_health_failed' });
-    }
-  });
+  app.use(createOpsHealthRouter(() => getSchedulerCeoRuntime() || ceoRuntime));
 
   app.use(createCeoRouter({
     runtime: ceoRuntime,
@@ -1021,7 +916,7 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    serveBuiltApp(app, path.join(process.cwd(), 'dist'));
+    serveBuiltApp(app, path.join(process.cwd(), 'dist', 'client'));
   }
 
   // Start background monitoring scheduler (fallback interval)

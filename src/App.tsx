@@ -1,7 +1,5 @@
-import { AdminOperations } from './components/AdminOperations';
 import { startVisiblePolling } from './screenPolling';
-import { YoutubeMenu } from './components/YoutubeMenu';
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Header } from './components/Header';
 import { CompanyTabs } from './components/CompanyTabs';
 import { FilterBar } from './components/FilterBar';
@@ -9,14 +7,17 @@ import { EventCard } from './components/EventCard';
 import { groupNewsFeed } from './newsFeed';
 import { EventDetailModal } from './components/EventDetailModal';
 import { TelegramPreviewModal } from './components/TelegramPreviewModal';
-import { AdminSettings as SettingsModal } from './components/AdminSettings';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { CeoMenu } from './components/ceo/CeoMenu';
-import { StrategyMenu } from './components/StrategyMenu';
-import { SystemHealthMenu } from './components/SystemHealthMenu';
 import { useLang } from './i18n';
 import { NewsEvent, SystemStatus, MonitorSettings, CompanyProfile, AuthStatus } from './types';
 import { Sparkles, Newspaper, AlertCircle, CheckCircle2, PlaySquare, MessagesSquare, TrendingUp, Landmark } from 'lucide-react';
+
+const AdminOperations = lazy(() => import('./components/AdminOperations').then(module => ({ default: module.AdminOperations })));
+const YoutubeMenu = lazy(() => import('./components/YoutubeMenu').then(module => ({ default: module.YoutubeMenu })));
+const SettingsModal = lazy(() => import('./components/AdminSettings').then(module => ({ default: module.AdminSettings })));
+const StrategyMenu = lazy(() => import('./components/StrategyMenu').then(module => ({ default: module.StrategyMenu })));
+const SystemHealthMenu = lazy(() => import('./components/SystemHealthMenu').then(module => ({ default: module.SystemHealthMenu })));
 
 export default function App() {
   const { t } = useLang();
@@ -481,6 +482,8 @@ export default function App() {
       </nav>
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-6">
+        <ScreenBoundary key={mainView} message={t('화면을 불러오지 못했습니다. 새로고침해 주세요.', 'Could not load this screen. Please refresh.')}>
+        <Suspense fallback={<p role="status" className="text-sm text-slate-400">{t('화면을 불러오는 중…', 'Loading…')}</p>}>
         {mainView === 'youtube' ? (<YoutubeMenu key={viewVersion} isAdmin={false} onLogin={() => setIsLoginModalOpen(true)} />) : mainView === 'ceo' ? (
           <CeoMenu key={viewVersion} isAdmin={false} />
         ) : mainView === 'strategy' ? (
@@ -516,7 +519,8 @@ export default function App() {
           </div>
         )}
         </>)}
-
+        </Suspense>
+        </ScreenBoundary>
       </main>
 
       {/* Modals */}
@@ -539,6 +543,8 @@ export default function App() {
       )}
 
       {isSettingsOpen && authStatus?.isAuthenticated && (
+        <ScreenBoundary message={t('설정을 불러오지 못했습니다. 새로고침해 주세요.', 'Could not load settings. Please refresh.')}>
+        <Suspense fallback={null}>
         <SettingsModal
           settings={settings}
           companies={companies}
@@ -549,6 +555,8 @@ export default function App() {
           onCompaniesUpdated={(newCompanies) => setCompanies(newCompanies)}
           operations={<AdminOperations onPoll={handleManualPoll} polling={isPolling} onRefresh={()=>{setViewVersion(v=>v+1);fetchEvents(true);fetchStatus();fetchCompanies();}} onLogout={handleLogout} events={events} onSendNews={handleSendTelegram} onReanalyze={handleReanalyze}/>}
         />
+        </Suspense>
+        </ScreenBoundary>
       )}
 
       {/* Admin Login Modal */}
@@ -560,4 +568,14 @@ export default function App() {
 
     </div>
   );
+}
+
+class ScreenBoundary extends React.Component<{message: string; children: React.ReactNode}, {failed: boolean}> {
+  state = {failed: false};
+  static getDerivedStateFromError() { return {failed: true}; }
+  render() {
+    return this.state.failed
+      ? <p role="alert" className="px-3 py-2 text-sm text-amber-200">{this.props.message}</p>
+      : this.props.children;
+  }
 }

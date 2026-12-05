@@ -1,4 +1,4 @@
-import {aiUsageMetric,aiAttemptMetric} from './costAiTelemetry.mjs';
+import { requestOpenAIResponse, readOpenAIResponse } from './openaiResponsesTransport.mjs';
 /** Text-only OpenAI Responses adapter. Legacy result fields keep existing validators and ledgers intact. */
 export const OPENAI_MODEL = 'gpt-6-luna';
 export const resolveOpenAIModel = () => process.env.OPENAI_MODEL?.trim() || OPENAI_MODEL;
@@ -62,18 +62,15 @@ export class OpenAITextClient {
         body.instructions = [body.instructions, 'Return valid JSON only.'].filter(Boolean).join('\n');
         body.text = { format: { type: 'json_object' } };
       }
-      aiAttemptMetric('news_adapter');
       let r: Response;
       try {
-        r = await this.fetcher('https://api.openai.com/v1/responses', {
-          method: 'POST', redirect: 'error',
-          headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify(body), signal: AbortSignal.timeout(config.httpOptions?.timeout || this.timeout),
+        r = await requestOpenAIResponse({
+          scope: 'news_adapter', apiKey: this.apiKey, fetcher: this.fetcher,
+          body, timeoutMs: config.httpOptions?.timeout || this.timeout,
         });
       } catch (e: any) { throw Error(/timeout|abort/i.test(e?.name || '') ? 'AI_TIMEOUT' : 'AI_NETWORK_ERROR'); }
       if (!r.ok) throw Object.assign(Error(`AI_HTTP_${r.status}`), { status: r.status });
-      const result: any = await r.json();
-      aiUsageMetric('news_adapter',result.usage,result.status,body.model);
+      const result = await readOpenAIResponse(r, 'news_adapter', body.model);
       const parts = (result.output || []).filter((x: any) => x.type === 'message').flatMap((x: any) => x.content || []);
       if (result.status !== 'completed' || parts.some((x: any) => x.type === 'refusal')) throw Error('AI_RESPONSE_INCOMPLETE');
       const text = parts.filter((x: any) => x.type === 'output_text').map((x: any) => x.text).join('');

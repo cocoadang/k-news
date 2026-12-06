@@ -23,7 +23,8 @@ test('recent Crypto PLUS is public with YouTube UI provenance; legacy entries st
   const v=(id,programmes,publishedAt=1,method='supadata_native')=>({video:{id,title:'t',publishedAt},programmes,source:{method},stage:'sent',parts:[{text:'요약'}]});
   const r=publicSummaryLibrary({videos:{a:v('aaaaaaaaaaa',['crypto']),b:v('bbbbbbbbbbb',['bullbear']),c:v('ccccccccccc',['crypto','bullbear']),
     d:v('ddddddddddd',['crypto'],CRYPTO_PLUS_FROM,'youtube_ui'),e:v('eeeeeeeeeee',['crypto'],CRYPTO_PLUS_FROM)}},reviewedCryptoSummaries());
-  assert.deepEqual(r.videos.map(x=>x.id).sort(),['NmolelZIe5E','QI-ZbWGvZh4','bbbbbbbbbbb','ccccccccccc','ddddddddddd']);
+  assert.deepEqual(r.videos.map(x=>x.id).sort(),['4vvQqbY4tsA','GMdLLbhFQds','NmolelZIe5E','QI-ZbWGvZh4','T2kt6QXmsZ8','bbbbbbbbbbb','ccccccccccc','ddddddddddd','hdNG9YXXuiQ']);
   assert.deepEqual(r.videos.find(x=>x.id==='ccccccccccc').programmes,['bullbear']);
   assert.match(r.videos.find(x=>x.id==='QI-ZbWGvZh4').summary,/QI-ZbWGvZh4&t=144s/);
+  assert.equal(r.videos.find(x=>x.id==='hdNG9YXXuiQ').publishedDateOnly,true);
 });

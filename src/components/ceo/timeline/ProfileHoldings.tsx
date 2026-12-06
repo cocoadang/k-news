@@ -1,16 +1,19 @@
 import { useState } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { useLang } from '../../../i18n';
-import { holdingKey, holdingName, holdingQuantityChange, holdingSymbol, latestHoldings, portfolios } from '../holdings13f';
+import { holdingKey, holdingName, holdingQuantityChange, holdingSymbol, latestHoldings, portfolios, sortHoldings, type HoldingSort } from '../holdings13f';
 
 const PAGE_SIZE = 30;
 
 export default function ProfileHoldings({portfolioId}: {portfolioId: string}) {
   const {t, locale} = useLang();
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const [sort, setSort] = useState<HoldingSort | null>(null);
   const portfolio = portfolios.find(item => item.id === portfolioId);
   if (!portfolio) return null;
 
   const holdings = latestHoldings(portfolio);
+  const orderedHoldings = sort ? sortHoldings(holdings, sort) : holdings;
   const [priorDate, latestDate] = portfolio.periods;
   const signedQuantity = new Intl.NumberFormat(locale, {signDisplay: 'exceptZero'});
   const signedPercent = new Intl.NumberFormat(locale, {
@@ -22,6 +25,17 @@ export default function ProfileHoldings({portfolioId}: {portfolioId: string}) {
     put: t('풋옵션 · 기초주식', 'Put · underlying shares'),
     principal: t('채권 원금', 'Debt principal'),
   };
+  const sortColumns = [
+    {column: 'quantity', label: t('보유 수량', 'Quantity')},
+    {column: 'change', label: t('증감', 'Change')},
+  ] as const;
+
+  function toggleSort(column: HoldingSort['column']) {
+    setSort(current => ({
+      column,
+      direction: current?.column === column && current.direction === 'descending' ? 'ascending' : 'descending',
+    }));
+  }
 
   return <section className="space-y-2 border-t border-slate-800 pt-3" aria-label={t('13F 보유 종목', '13F holdings')}>
     <div className="flex flex-wrap items-baseline justify-between gap-x-2">
@@ -36,12 +50,21 @@ export default function ProfileHoldings({portfolioId}: {portfolioId: string}) {
       <thead>
         <tr className="border-b border-slate-700 text-slate-300">
           <th scope="col" className="py-2 pr-2 text-left">{t('종목', 'Security')}</th>
-          <th scope="col" className="py-2 pl-1 text-right">{t('보유 수량', 'Quantity')}</th>
-          <th scope="col" className="py-2 pl-1 text-right">{t('전분기 대비', 'Quarterly change')}</th>
+          {sortColumns.map(({column, label}) => {
+            const direction = sort?.column === column ? sort.direction : undefined;
+            const Indicator = direction === 'ascending' ? ArrowUp : direction === 'descending' ? ArrowDown : ArrowUpDown;
+            return <th key={column} scope="col" aria-sort={direction} className="pl-1 text-right">
+              <button type="button" onClick={() => toggleSort(column)}
+                className={`inline-flex min-h-11 w-full items-center justify-end gap-1 whitespace-nowrap rounded-sm hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-cyan-400 ${direction ? 'text-cyan-200' : ''}`}>
+                <Indicator className={`size-3 shrink-0 ${direction ? '' : 'text-slate-400'}`} aria-hidden="true"/>
+                {label}
+              </button>
+            </th>;
+          })}
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-800">
-        {holdings.slice(0, limit).map(row => {
+        {orderedHoldings.slice(0, limit).map(row => {
           const detail = [holdingSymbol(row) ?? row[3], typeLabels[row[1]]].filter(Boolean).join(' · ');
           const {amount, rate} = holdingQuantityChange(row);
           const changeColor = amount > 0 ? 'text-emerald-300' : amount < 0 ? 'text-rose-300' : 'text-slate-400';

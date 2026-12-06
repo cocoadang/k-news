@@ -1,6 +1,6 @@
 import {deepStrictEqual, equal, ok} from 'node:assert/strict';
 import {test} from 'node:test';
-import {holdingKey, holdingQuantityChange, latestHoldings, portfolios} from './holdings13f';
+import {holdingKey, holdingQuantityChange, latestHoldings, portfolios, sortHoldings} from './holdings13f';
 import {leopoldProfile, portfolioIdByPerson} from './timeline/filingProfiles';
 
 test('every 13F dataset is reachable from a distinct person profile', () => {
@@ -36,4 +36,22 @@ test('quarterly changes distinguish new holdings, reductions, increases and unch
   deepStrictEqual(holdingQuantityChange(unchanged), {amount: 0, rate: 0});
   const increased = portfolio.holdings.find(row => holdingKey(row) === '023135106:share')!;
   deepStrictEqual(holdingQuantityChange(increased), {amount: 231000, rate: 231000 / 541600});
+});
+
+test('profile sorting uses numeric quantities and signed quantity changes without reordering the input', () => {
+  const portfolio = portfolios.find(p => p.id === 'duquesne')!;
+  const rows = latestHoldings(portfolio);
+  const originalKeys = rows.map(holdingKey);
+  for (const column of ['quantity', 'change'] as const) {
+    const value = column === 'quantity'
+      ? (row: typeof rows[number]) => row[5]
+      : (row: typeof rows[number]) => row[5] - row[4];
+    for (const direction of ['ascending', 'descending'] as const) {
+      const ordered = sortHoldings(rows, {column, direction});
+      const sign = direction === 'ascending' ? 1 : -1;
+      deepStrictEqual(ordered.map(value), rows.map(value).sort((a, b) => sign * (a - b)));
+      deepStrictEqual(ordered.map(holdingKey).sort(), [...originalKeys].sort());
+    }
+  }
+  deepStrictEqual(rows.map(holdingKey), originalKeys);
 });

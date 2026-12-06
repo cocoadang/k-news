@@ -5,6 +5,10 @@ export type Holding = readonly [
   cusip: string, kind: HoldingKind, issuer: string, shareClass: string,
   priorQuantity: number, latestQuantity: number, priorValue: number, latestValue: number,
 ];
+export type HoldingSort = {
+  column: 'quantity' | 'change';
+  direction: 'ascending' | 'descending';
+};
 type Source = {filed: string; url: string};
 export type Portfolio = {
   id: string;
@@ -44,4 +48,12 @@ export function latestHoldings(portfolio: Portfolio) {
 export function holdingQuantityChange([, , , , priorQuantity, latestQuantity]: Holding) {
   const amount = latestQuantity - priorQuantity;
   return {amount, rate: priorQuantity > 0 ? amount / priorQuantity : null};
+}
+
+export function sortHoldings(holdings: readonly Holding[], {column, direction}: HoldingSort) {
+  const value = column === 'quantity'
+    ? (row: Holding) => row[5]
+    : (row: Holding) => holdingQuantityChange(row).amount;
+  const sign = direction === 'ascending' ? 1 : -1;
+  return [...holdings].sort((a, b) => sign * (value(a) - value(b)));
 }

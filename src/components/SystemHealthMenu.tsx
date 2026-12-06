@@ -12,10 +12,10 @@ const scaled = (value: number | null, divisor: number) => value === null ? null 
 const sourceLink = 'text-cyan-300 underline underline-offset-2';
 const panel = 'rounded-xl border border-slate-700 bg-slate-900 p-4';
 const usMetricInfo = {
-  growth: { label: '실질 GDP 성장률', value: 3.4, date: '2026-07-01', unit: '%', digits: 2, scale: 1,
-    rule: '0%보다 높으면 실질 GDP가 전분기보다 늘었고, 낮으면 줄었습니다.', url: 'https://fred.stlouisfed.org/series/A191RL1Q225SBEA' },
-  profits: { label: '기업 이익 (세전)', value: 4280, date: '2026-04-01', unit: '조 달러', digits: 2, scale: 1000,
-    rule: '직전 분기와 비교한 명목 세전 이익의 증감입니다. 물가 변화가 포함됩니다.', url: 'https://fred.stlouisfed.org/series/CP' },
+  growth: { label: '실질 GDP 성장률 (연율)', value: 4.3, date: '2026-07-01', unit: '%', digits: 2, scale: 1,
+    rule: '계절조정한 실질 GDP의 전분기 대비 변화율을 연율로 환산한 값입니다. 전년 동기 대비 성장률과 다릅니다.', url: 'https://fred.stlouisfed.org/series/A191RL1Q225SBEA' },
+  profits: { label: '기업 이익 (세후)', value: 4419.035, date: '2026-07-01', unit: '조 달러', digits: 2, scale: 1000,
+    rule: '명목 세후 기업 이익의 수준입니다. 계절조정 연율이며 재고평가·자본소모 조정은 제외합니다.', url: 'https://fred.stlouisfed.org/series/CP' },
   debt: { label: '중앙정부 부채 / GDP', value: 115.8, date: '2024', unit: '%', digits: 1, scale: 1,
     rule: '비율이 오르면 GDP 대비 중앙정부 부채가 늘었다는 뜻입니다. 재정 위험은 이자 부담과 만기 구조도 함께 봐야 합니다.', url: 'https://data.worldbank.org/indicator/GC.DOD.TOTL.GD.ZS?locations=US' },
   nfci: { label: '미국 금융여건 (NFCI)', value: -0.478, date: '2026-11-13', unit: '', digits: 3, scale: 1,

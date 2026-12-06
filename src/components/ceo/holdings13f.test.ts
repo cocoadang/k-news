@@ -1,6 +1,6 @@
 import {deepStrictEqual, equal, ok} from 'node:assert/strict';
 import {test} from 'node:test';
-import {holdingKey, holdingQuantityChange, latestHoldings, portfolios, sortHoldings} from './holdings13f';
+import {holdingKey, holdingQuantityChange, holdingSymbol, latestHoldings, portfolios, sortHoldings} from './holdings13f';
 import {leopoldProfile, portfolioIdByPerson} from './timeline/filingProfiles';
 
 test('every 13F dataset is reachable from a distinct person profile', () => {
@@ -36,6 +36,24 @@ test('quarterly changes distinguish new holdings, reductions, increases and unch
   deepStrictEqual(holdingQuantityChange(unchanged), {amount: 0, rate: 0});
   const increased = portfolio.holdings.find(row => holdingKey(row) === '023135106:share')!;
   deepStrictEqual(holdingQuantityChange(increased), {amount: 231000, rate: 231000 / 541600});
+});
+
+test('tickers identify the exact 13F security and do not substitute the filing class', () => {
+  const pershing = portfolios.find(p => p.id === 'pershing-square')!;
+  const expected = {
+    '45866F104': 'ICE',
+    '64110L106': 'NFLX',
+    '71531T105': 'PSUS',
+    '71531U102': 'PS',
+    '90353T100': 'UBER',
+    'H01301128': 'ALC',
+  };
+  for (const [cusip, symbol] of Object.entries(expected)) {
+    const row = pershing.holdings.find(holding => holding[0] === cusip)!;
+    equal(holdingSymbol(row), symbol);
+  }
+  equal(holdingSymbol(['UNKNOWN00', 'share', 'Unmapped', 'COM', 0, 1, 0, 1]), undefined);
+  equal(holdingSymbol(['64110L106', 'principal', 'Netflix', 'NOTE', 0, 1, 0, 1]), undefined);
 });
 
 test('profile sorting uses numeric quantities and signed quantity changes without reordering the input', () => {

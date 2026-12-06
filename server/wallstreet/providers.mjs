@@ -1,10 +1,11 @@
 import {summaryLibrary,publicSummaryLibrary} from './library.mjs';
+import {reviewedCryptoSummaries} from './reviewedCryptoSummaries.mjs';
 import {sendStoredChannelTest} from './channelTest.mjs';
 import {isApprovedDeliveryRecipient} from './publicChannel.mjs';
 import {createVidiqMcpClient} from './mcpClient.mjs';
 import {youtubeDiscovery,vidiqCaptions,telegramTransport} from './adapters.mjs';
 import {rssDiscovery} from './rssDiscovery.mjs';
-import {uploadsDiscovery} from './uploadsDiscovery.mjs';
+import {uploadsDiscovery,verifyDiscoveredVideo} from './uploadsDiscovery.mjs';
 import {boundedSummarizer} from './summaryClient.mjs';
 import {groundedSummarizer} from './groundedSummary.mjs';
 import {createLunaClient} from './lunaClient.mjs';
@@ -122,15 +123,16 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
         }});
       }catch{delete dependencies.ceoDiscovery;delete dependencies.ceoExtractor;}
     }
-    return createTextRuntime({...dependencies,store:new FirestoreWallstreetStore(db),config});
+    return createTextRuntime({verifyDiscoveredVideo:(video,now)=>verifyDiscoveredVideo(video,{apiKey:env.YOUTUBE_API_KEY,fetcher,now}),
+      ...dependencies,store:new FirestoreWallstreetStore(db),config});
   }
   return {
     status:()=>({status:config.enabled===true?'configured_pending_first_run':'disabled',intervalMs:config.dailyCheckTimes?null:600000,dailyCheckTimes:config.dailyCheckTimes||null,timeZone:config.scheduleTimeZone||'Asia/Seoul',mode:config.mode,
       acquisition:config.mode==='caption_text'?'routed_native_captions_and_ui_import':config.mode,
       summaryModel:config.model,summaryCredentialReady:config.model==='gpt-6-luna'?Boolean(env.OPENAI_API_KEY?.trim()):Boolean(env.GEMINI_API_KEY?.trim()),
-      captionProviders:{wallstreet:config.vidiqApproved===true?'vidiq':'disabled',bullbear:config.supadataApproved===true?'supadata_native':'disabled',crypto:config.supadataApproved===true?'supadata_native':'disabled'},automaticCaptionsReady:false}),
+      captionProviders:{wallstreet:config.vidiqApproved===true?'vidiq':'disabled',bullbear:config.supadataApproved===true?'supadata_native':'disabled',crypto:'youtube_ui_import'},automaticCaptionsReady:false}),
     async library(){const db=getFirestore();if(!db)throw Error("store_unavailable");return summaryLibrary(await new FirestoreWallstreetStore(db).read());},
-    async publicLibrary(){const db=getFirestore();if(!db)throw Error('store_unavailable');return publicSummaryLibrary(await new FirestoreWallstreetStore(db).read());},
+    async publicLibrary(){const db=getFirestore();if(!db)throw Error('store_unavailable');return publicSummaryLibrary(await new FirestoreWallstreetStore(db).read(),reviewedCryptoSummaries());},
     async sendChannelTest(videoId){
       if(!config.enabled||!config.deliveryApproved||!env.TELEGRAM_BOT_TOKEN)return {status:'disabled'};
       const db=getFirestore();if(!db)throw Error('store_unavailable');

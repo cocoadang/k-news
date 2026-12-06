@@ -1,4 +1,37 @@
 import {PROGRAMMES} from './programmes.mjs';
+const VIDEO_PARTS='snippet,contentDetails,liveStreamingDetails,status';
+
+function completedVideo(x,channelId,now,cutoff){
+ if(x.snippet?.channelId!==channelId)return null;
+ const publishedAt=Date.parse(x.snippet.publishedAt);
+ const duration=x.contentDetails?.duration?.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+ if(!duration||!Number.isFinite(publishedAt)||publishedAt<cutoff||publishedAt>now)return null;
+ const durationSeconds=Number(duration[1]||0)*3600+Number(duration[2]||0)*60+Number(duration[3]||0);
+ const live=x.liveStreamingDetails;
+ if(x.status?.privacyStatus!=='public'||x.snippet.liveBroadcastContent!=='none'||(live?.actualStartTime&&!live.actualEndTime)||Date.parse(live?.scheduledStartTime)>now||durationSeconds<=180)return null;
+ const title=x.snippet.title||'',description=x.snippet.description||'';
+ if(/쇼츠|shorts|재방송|다시\s*보기|하이라이트|클립|rebroadcast|replay/iu.test(title))return null;
+ return {id:x.id,channelId,title,description,publishedAt,durationSeconds,isShort:false,isRebroadcast:false,visibility:'public',status:'completed',discoveryMethod:'youtube_uploads_api'};
+}
+
+async function youtubeMetadata(fetcher,apiKey,resource,params){
+ const url=new URL('https://www.googleapis.com/youtube/v3/'+resource);
+ for(const [k,v]of Object.entries(params))url.searchParams.set(k,String(v));
+ let response;
+ try{response=await fetcher(url,{headers:{'X-Goog-Api-Key':apiKey},signal:AbortSignal.timeout(20000)});}
+ catch{throw Error('uploads_network_no_retry');}
+ if(!response.ok)throw Error(`uploads_http_${Number(response.status)||0}`);
+ const data=await response.json();
+ if(!Array.isArray(data.items)||data.items.length>50)throw Error('uploads_response_shape');
+ return data;
+}
+
+export async function verifyDiscoveredVideo(video,{apiKey,fetcher=fetch,now=Date.now()}={}){
+ if(!apiKey||!video||!/^[\w-]{11}$/.test(video.id)||!PROGRAMMES.some(p=>p.channelId===video.channelId))return null;
+ const data=await youtubeMetadata(fetcher,apiKey,'videos',{part:VIDEO_PARTS,id:video.id});
+ const item=data.items.find(x=>x.id===video.id);
+ return item?completedVideo(item,video.channelId,now,now-7*86400000):null;
+}
 // Official metadata only. No captions, content generation, retry or fallback.
 export function uploadsDiscovery({apiKey,approved=false,activatedAt,clock=Date.now,fetcher=fetch,maxAgeMs=172800000}={}){
  const channels=[...new Set(PROGRAMMES.map(p=>p.channelId))];
@@ -7,10 +40,7 @@ export function uploadsDiscovery({apiKey,approved=false,activatedAt,clock=Date.n
   const now=clock(),cutoff=Math.max(activatedAt,now-maxAgeMs);let requests=0;
   async function get(resource,params){
    if(++requests>7)throw Error('uploads_request_cap');
-   const url=new URL('https://www.googleapis.com/youtube/v3/'+resource);for(const [k,v]of Object.entries(params))url.searchParams.set(k,String(v));
-   let r;try{r=await fetcher(url,{headers:{'X-Goog-Api-Key':apiKey},signal:AbortSignal.timeout(20000)});}catch{throw Error('uploads_network_no_retry');}
-   if(!r.ok)throw Error(`uploads_http_${Number(r.status)||0}`);
-   const data=await r.json();if(!Array.isArray(data.items)||data.items.length>50)throw Error('uploads_response_shape');return data;
+   return youtubeMetadata(fetcher,apiKey,resource,params);
   }
   const ch=await get('channels',{part:'contentDetails',id:channelId});
   const channel=ch.items.find(x=>x.id===channelId),playlist=channel?.contentDetails?.relatedPlaylists?.uploads;
@@ -29,17 +59,11 @@ export function uploadsDiscovery({apiKey,approved=false,activatedAt,clock=Date.n
   }
   const videos=[],all=[...ids],returned=new Set();
   for(let start=0;start<all.length;start+=50){
-   const data=await get('videos',{part:'snippet,contentDetails,liveStreamingDetails,status',id:all.slice(start,start+50).join(',')});
+   const data=await get('videos',{part:VIDEO_PARTS,id:all.slice(start,start+50).join(',')});
    for(const x of data.items){
-    if(!ids.has(x.id)||returned.has(x.id)||x.snippet?.channelId!==channelId)continue;
-    const publishedAt=Date.parse(x.snippet.publishedAt),d=x.contentDetails?.duration?.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
-    if(!d||!Number.isFinite(publishedAt)||publishedAt<cutoff||publishedAt>now)continue;
-    const durationSeconds=Number(d[1]||0)*3600+Number(d[2]||0)*60+Number(d[3]||0);
-    const live=x.liveStreamingDetails;
-    if(x.status?.privacyStatus!=='public'||x.snippet.liveBroadcastContent!=='none'||(live?.actualStartTime&&!live.actualEndTime)||Date.parse(live?.scheduledStartTime)>now||durationSeconds<=180)continue;
-    const title=x.snippet.title||'',description=x.snippet.description||'';
-    if(/쇼츠|shorts|재방송|다시\s*보기|하이라이트|클립|rebroadcast|replay/iu.test(title))continue;
-    returned.add(x.id);videos.push({id:x.id,channelId,title,description,publishedAt,durationSeconds,isShort:false,isRebroadcast:false,visibility:'public',status:'completed',discoveryMethod:'youtube_uploads_api'});
+    if(!ids.has(x.id)||returned.has(x.id))continue;
+    const video=completedVideo(x,channelId,now,cutoff);
+    if(video){returned.add(x.id);videos.push(video);}
    }
   }
   videos.coverageComplete=complete;videos.coverage={method:'youtube_uploads_api',maxPages:3,maxRequests:7,requests,cutoff,complete};return videos;

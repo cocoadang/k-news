@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto';
 import {telegramOutbox} from './telegramDigest.mjs';
 import {isApprovedDeliveryRecipient} from './publicChannel.mjs';
-import {PROGRAMMES,matchProgrammes} from './programmes.mjs';
+import {CRYPTO_PLUS_FROM,PROGRAMMES,matchProgrammes} from './programmes.mjs';
+import {reviewedCryptoIds} from './reviewedCryptoSummaries.mjs';
 import {validateTranscript,splitMessage} from './core.mjs';
 import {reserveVidiq,refundVidiq} from './vidiqBudget.mjs';
 import {reserveSupadata,refundSupadata} from './supadata.mjs';
@@ -90,15 +91,36 @@ export function acceptNativeCaption(segments,video){
  }else validateTranscript(segments,video);
 }
 // Explicit provider routing only; no scraping or fallback to paid/video providers.
-export function createTextRuntime({store,discovery,summarizer,telegram,captions,supadata,ceoDiscovery,ceoExtractor,config:c,clock=Date.now}){
+export function createTextRuntime({store,discovery,summarizer,telegram,captions,supadata,ceoDiscovery,ceoExtractor,verifyDiscoveredVideo,config:c,clock=Date.now}){
   function check(){if(c.projectId!==TEXT_PROJECT||c.paidFallback!==false||!Number.isFinite(c.activatedAt))throw Error('text_configuration');}
   return {status:()=>({status:c.enabled?'configured':'disabled',acquisition:'routed_native_captions_and_ui_import',intervalMs:c.dailyCheckTimes?null:600000,dailyCheckTimes:c.dailyCheckTimes||null,deliveryTime:c.deliveryTime||null}),
-    async importTranscript({video,text,provenance}){check();const now=clock(),programmes=matchProgrammes(video,{activatedAt:c.activatedAt,now,maxAgeMs:c.maxAgeMs});
-      if(c.excludedVideoIds?.includes(video.id))return {status:'previously_delivered_excluded'};
-      if(!programmes.length||provenance?.method!=='youtube_ui'||provenance.videoId!==video.id)throw Error('import_provenance');
-      const transcript=parseUiTranscript(text.replace(/\r\n/g,'\n'),video);
-      return store.exclusive(async(s,save)=>{const old=s.videos[video.id];if(old&&old.stage!=='text_waiting')return {status:'already_recorded'};
-        s.videos[video.id]={video,programmes,recipient:c.recipient,stage:'text_summary',transcript,source:{...provenance,sha256:hash(text)},firstSeen:old?.firstSeen||now};await save();return {status:'imported'};});},
+    async importTranscript({video,videoId=video?.id,text,provenance}){
+      check();
+      const now=clock();
+      if(!/^[\w-]{11}$/.test(videoId||'')||typeof text!=='string'||
+        provenance?.method!=='youtube_ui'||provenance.videoId!==videoId||video&&video.id!==videoId)throw Error('import_provenance');
+      if(c.excludedVideoIds?.includes(videoId)||reviewedCryptoIds.includes(videoId))return {status:'previously_delivered_excluded'};
+      return store.exclusive(async(s,save)=>{
+        const old=s.videos[videoId];
+        let verifiedVideo=video??old?.video;
+        if(!video&&!old?.programmes?.includes('crypto'))throw Error('import_provenance');
+        if(!video&&verifiedVideo.status==='awaiting_native_captions'){
+          verifiedVideo=await verifyDiscoveredVideo?.(verifiedVideo,now);
+        }
+        const programmes=matchProgrammes(verifiedVideo,{activatedAt:c.activatedAt,now,cryptoEpisodeOnly:true,
+          maxAgeMs:old?.programmes?.includes('crypto')?7*86400000:c.maxAgeMs});
+        if(!programmes.length||programmes.some(p=>c.disabledProgrammes?.includes(p)))throw Error('import_provenance');
+        const isCrypto=programmes.includes('crypto');
+        const eligibleExpired=isCrypto&&old?.stage==='text_caption_expired'&&!old.transcript&&old.hold==='caption_not_obtained_within_48h';
+        if(old&&old.stage!=='text_waiting'&&!eligibleExpired)return {status:'already_recorded'};
+        const transcript=parseUiTranscript(text.replace(/\r\n/g,'\n'),verifiedVideo);
+        if(isCrypto&&(transcript.length<20||transcript[0].start>90||transcript.at(-1).start<verifiedVideo.durationSeconds-90))throw Error('incomplete_transcript');
+        s.videos[videoId]={video:verifiedVideo,programmes,recipient:c.recipient,stage:'text_summary',transcript,
+          source:{...provenance,importedAt:now,sha256:hash(text)},firstSeen:old?.firstSeen||now};
+        await save();
+        return {status:'imported'};
+      });
+    },
     async run({manualRunId}={}){if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
       return store.exclusive(async(s,save,{recoveredLock=false}={})=>{const now=clock();s.text ||= {coverage:{}};
         // Free space before the first checkpoint. Keep held captions from the last
@@ -133,20 +155,28 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
         }
         if(discovery&&(!s.text.lastCollectionAt||now-s.text.lastCollectionAt>=600000)){
           for(const channel of [...new Set(PROGRAMMES.map(p=>p.channelId))])try{const batch=await discovery.list(channel);
-            for(const video of batch){if(c.excludedVideoIds?.includes(video.id))continue;const programmes=matchProgrammes(video,{activatedAt:c.activatedAt,now,maxAgeMs:c.maxAgeMs,allowProviderVerification:true});if(programmes.length&&!programmes.some(p=>c.disabledProgrammes?.includes(p))&&!s.videos[video.id])s.videos[video.id]={video,programmes,stage:'text_waiting',recipient:c.recipient,firstSeen:now,hold:'authorized_automatic_caption_source_unavailable'};}
+            for(const video of batch){
+              if(c.excludedVideoIds?.includes(video.id)||reviewedCryptoIds.includes(video.id))continue;
+              const programmes=matchProgrammes(video,{activatedAt:c.activatedAt,now,maxAgeMs:c.maxAgeMs,allowProviderVerification:true,cryptoEpisodeOnly:true});
+              if(!programmes.length||programmes.some(p=>c.disabledProgrammes?.includes(p))||s.videos[video.id])continue;
+              s.videos[video.id]={video,programmes,stage:'text_waiting',recipient:c.recipient,firstSeen:now,
+                hold:programmes.includes('crypto')?'youtube_ui_transcript_pending':'authorized_automatic_caption_source_unavailable'};
+            }
             s.text.coverage[channel]={at:now,complete:batch.coverageComplete===true,...(batch.coverage?{details:batch.coverage}:{})};
           }catch(error){s.text.coverage[channel]={at:now,complete:false,failure:safeDiscoveryFailure(error)};}
           s.text.lastCollectionAt=now;
         }await save();
         let supadataLimitReached=false, vidiqLimitReached=false;
         for(const r of Object.values(s.videos)){
-          if(c.excludedVideoIds?.includes(r.video.id))continue;
+          if(!r.video?.id||c.excludedVideoIds?.includes(r.video.id)||reviewedCryptoIds.includes(r.video.id))continue;
           if(r.recipient!==c.recipient)continue;
-          // 사용자가 끈 프로그램(예: 크립토 PLUS)은 대기 중인 기록도 더 처리하지 않음. 이미 보낸 기록은 그대로.
+          // 사용자가 끈 프로그램은 대기 중인 기록도 더 처리하지 않음.
           if(r.programmes?.some(p=>c.disabledProgrammes?.includes(p))&&!['sent','historical_complete'].includes(r.stage)){if(r.hold!=='programme_disabled_by_user'){r.stage='text_review_required';r.hold='programme_disabled_by_user';}continue;}
           const programme=r.programmes?.length===1?r.programmes[0]:null;
           const isWallstreet=programme==='wallstreet';
-          const usesSupadata=programme==='bullbear'||programme==='crypto';
+          const isCrypto=r.programmes?.includes('crypto');
+          if(isCrypto&&r.video.publishedAt<CRYPTO_PLUS_FROM)continue;
+          const usesSupadata=programme==='bullbear';
           // Keep quota-held episodes queued across the provider's reset without
           // widening discovery or reopening uncertain caption calls.
           if(isWallstreet&&r.hold===VIDIQ_QUOTA_HOLD)r.wallstreetCaptionQuotaDeferred=true;
@@ -212,6 +242,7 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
           }
           // One later-run correction, never an immediate retry or a version-bump
           // reset. Unknown paid outcomes and already-used allowances stay held.
+          if(isCrypto&&r.source?.method!=='youtube_ui')continue;
           const automaticRetry=summaryRetryEligible(r,c,now);
           if(r.stage==='text_summary'||automaticRetry){
             if(c.summaryApproved!==true||!summarizer||c.combinedTokenCapVerified!==true){r.hold='text_summary_approval_or_verified_cap_required';continue;}
@@ -241,6 +272,13 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
             await attempt();
           }
           if(r.stage!=='text_delivery')continue;
+          if(isCrypto){
+            for(const part of r.parts){part.status='sent';part.webOnly=true;}
+            r.stage='sent';
+            delete r.hold;
+            await save();
+            continue;
+          }
           if(c.deliveryApproved!==true||!telegram||(c.deliveryMode!=='immediate'&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(c.deliveryTime||''))){r.hold='delivery_approval_time_required';continue;}
           if(!isApprovedDeliveryRecipient(c.recipient)||(c.deliveryMode!=='immediate'&&!due(now,c.deliveryTime)))continue;
           delete r.hold;

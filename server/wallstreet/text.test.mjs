@@ -84,12 +84,13 @@ test('vidIQ is restricted to Wallstreet and existing UI captions do not refetch'
  const y=setup({vidiqApproved:true,summaryApproved:false});y.deps.captions=x.deps.captions;await y.run().importTranscript(source(video()));await y.run().run();assert.equal(calls,1);
 });
 
-test('Supadata routes only other two programmes and persists once under concurrent ticks',async()=>{
+test('Supadata routes Bull & Bear and leaves Crypto PLUS for YouTube captions',async()=>{
  const x=setup({summaryApproved:false,supadataApproved:true,supadataOrganizationId:'expected',supadataCycleStart:now-1000,supadataCycleEnd:now+86400000,supadataCycleLimit:90,supadataDailyLimit:4});let calls=[];
  x.deps.supadata={balance:async()=>({organizationId:'expected',maximum:100,remaining:98}),get:async id=>{calls.push(id);return {status:'ok',segments:[{start:0,text:'a'}]};}};
  await x.store.exclusive(async(s,save)=>{for(const [id,p] of [['Idn_d5ArZvA','wallstreet'],['annR-E8m5WQ','bullbear'],['IggP39LRnT8','crypto']])s.videos[id]={video:video(id),programmes:[p],recipient:'123',stage:'text_waiting',firstSeen:now};await save();});
- await Promise.all([x.run().run(),x.run().run()]);assert.deepEqual(calls,['annR-E8m5WQ','IggP39LRnT8']);assert.equal(x.store.state.supadata.used,2);assert.equal(x.store.state.videos.Idn_d5ArZvA.stage,'text_waiting');
- await x.run().run();assert.equal(calls.length,2);
+ await Promise.all([x.run().run(),x.run().run()]);assert.deepEqual(calls,['annR-E8m5WQ']);assert.equal(x.store.state.supadata.used,1);assert.equal(x.store.state.videos.Idn_d5ArZvA.stage,'text_waiting');
+ assert.equal(x.store.state.videos.IggP39LRnT8.stage,'text_waiting');
+ await x.run().run();assert.equal(calls.length,1);
 });
 test('Supadata uncertain call keeps reservation and cannot repeat after restart',async()=>{
  const x=setup({summaryApproved:false,supadataApproved:true,supadataOrganizationId:'expected',supadataCycleStart:now-1000,supadataCycleEnd:now+86400000,supadataCycleLimit:90,supadataDailyLimit:4});let calls=0;
@@ -147,6 +148,34 @@ test('user-disabled programme is not collected and pending records stop',async()
  await x.run().run();assert.equal(x.store.state.videos.cryptoVid01,undefined);
  await x.store.exclusive(async(s,save)=>{s.videos.old00000001={video:{...crypto,id:'old00000001'},programmes:['crypto'],recipient:'123',stage:'text_summary',transcript:[{start:0,text:'x'}],firstSeen:now};await save();});
  await x.run().run();assert.equal(x.store.state.videos.old00000001.hold,'programme_disabled_by_user');assert.equal(x.sent.length,0);
+});
+
+test('Crypto PLUS discovers individual episodes and summarizes imported complete scripts for the web',async()=>{
+ const current=Date.parse('2026-12-07T15:00:00+09:00');
+ const x=setup({deliveryMode:'immediate',recipient:PUBLIC_CHANNEL_ID,supadataApproved:true,vidiqApproved:true});
+ x.deps.clock=()=>current;
+ const episode={...video('cryptoVid01'),channelId:PROGRAMMES[2].channelId,title:'시장 전망 [크립토 PLUS]',
+   publishedAt:current-3600000,durationSeconds:1740};
+ x.deps.discovery={list:async channel=>channel===episode.channelId?[episode,
+   {...episode,id:'cryptoLive1',durationSeconds:3700},
+   {...episode,id:'cryptoOld01',publishedAt:Date.parse('2026-12-03T12:00:00+09:00')}]:[]};
+ x.deps.supadata={balance:()=>assert.fail('Supadata balance must not be read'),get:()=>assert.fail('Supadata must not run')};
+ x.deps.captions={balance:()=>assert.fail('vidIQ balance must not be read'),get:()=>assert.fail('vidIQ must not run')};
+ const runtime=x.run();
+ await runtime.run();
+ assert.deepEqual(Object.keys(x.store.state.videos),[episode.id]);
+ assert.equal(x.store.state.videos[episode.id].hold,'youtube_ui_transcript_pending');
+ const input={videoId:episode.id,provenance:{method:'youtube_ui',videoId:episode.id}};
+ await assert.rejects(runtime.importTranscript({...input,text:source(episode).text}),/incomplete_transcript/);
+ const segments=Array.from({length:29},(_,minute)=>`[${minute}:00] 수요 증가`);
+ const text=[`YouTube transcript\nVideo ID: ${episode.id}`,...segments].join('\n');
+ assert.equal((await runtime.importTranscript({...input,text})).status,'imported');
+ await runtime.run();
+ const record=x.store.state.videos[episode.id];
+ assert.equal(record.stage,'sent');
+ assert.ok(record.parts.every(part=>part.status==='sent'&&part.webOnly));
+ assert.equal(x.sent.length,0);
+ assert.equal((await runtime.importTranscript({...input,text})).status,'already_recorded');
 });
 
 test('validator version changes never reset an already consumed allowance',async()=>{

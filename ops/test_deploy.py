@@ -35,7 +35,15 @@ class DeploymentTests(unittest.TestCase):
    if url.endswith('/api/admin/wallstreet/status'):raise HTTPError(url,401,'',{},None)
    if mode=='smoke' and url.startswith('https://candidate'):raise HTTPError(url,500,'',{},None)
    if mode=='rollback' and url.startswith('https://live'):raise HTTPError(url,500,'',{},None)
-   d={'dataset':{'statements':[]}} if url.endswith('/dataset') else {'videos':[{}, {}, {}, {}]} if url.endswith('/summaries') else [{}]
+   if url.endswith('/dataset'):
+    d={'dataset':{'statements':[]}}
+   elif url.endswith('/summaries'):
+    videos=[{'programmes':['bullbear'],'status':'ready','summary':'요약'} for _ in range(3)]
+    if mode!='missing_crypto':
+     videos.extend({'programmes':['crypto'],'status':'ready','summary':'요약'} for _ in range(2))
+    d={'videos':videos}
+   else:
+    d=[{}]
    return Response(json.dumps(d).encode())
   env={'GITHUB_SHA':sha,'GITHUB_REPOSITORY':'cocoadang/k-news','GITHUB_REF':'refs/heads/main','GITHUB_EVENT_NAME':'workflow_dispatch'}
   if mode=='fork':env['GITHUB_REPOSITORY']='other/fork'
@@ -48,6 +56,7 @@ class DeploymentTests(unittest.TestCase):
  def test_config_mismatch_never_promotes(self):self.assertFalse(self.simulate('config')[1])
  def test_unready_never_promotes(self):self.assertFalse(self.simulate('ready')[1])
  def test_failed_smoke_never_promotes(self):self.assertFalse(self.simulate('smoke')[1])
+ def test_missing_crypto_summaries_never_promotes(self):self.assertFalse(self.simulate('missing_crypto')[1])
  def test_live_failure_rolls_back(self):self.assertFalse(self.simulate('rollback')[1])
  def test_fork_has_no_cloud_calls(self):self.assertEqual(self.simulate('fork')[0],[])
  def test_push_event_has_no_cloud_calls(self):self.assertEqual(self.simulate('push')[0],[])

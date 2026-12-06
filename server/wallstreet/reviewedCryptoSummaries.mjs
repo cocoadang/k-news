@@ -1,5 +1,7 @@
 // Editorial entries reviewed against the complete Korean YouTube transcripts.
 // Only paraphrased notes and links are published. The transcripts stay out of the repository.
+import { november2026 } from './reviewedCryptoNovember2026.mjs';
+
 const episodes = [
   {
     id: 'QI-ZbWGvZh4',
@@ -75,6 +77,7 @@ const episodes = [
       [1416, '해외 거래소 추천인 광고 규제', '출연진은 국내 투자자를 대상으로 한 해외 거래소 추천인 모집과 고배율 상품 홍보가 규제 논의의 대상이라고 설명했다. 광고 대가 공개와 등록 기준 같은 세부 내용은 법안과 시행 기준을 지켜봐야 한다고 짚었다.'],
     ],
   },
+  ...november2026,
 ];
 
 export const reviewedCryptoIds = Object.freeze(episodes.map(episode => episode.id));

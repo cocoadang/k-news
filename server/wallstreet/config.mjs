@@ -17,8 +17,6 @@ export const wallstreetConfig=Object.freeze({enabled,intervalMs:null,activatedAt
   automaticSummaryRetries:false,
   automaticSummaryRetryOnce:true,
   dailyCheckTimes:Object.freeze(['03:00','09:00','15:00','21:00']),scheduleTimeZone:'Asia/Seoul',
-  // 사용자 요청(2026-10-30): 크립토 PLUS 수집 제외
-  disabledProgrammes:Object.freeze(['crypto']),
   // Supplement these already-sent summaries once per version bump, web only (no Telegram), reusing the stored result.
   resummarize:Object.freeze({version:2,ids:Object.freeze([])}),
   // 사용자 요청(2026-11-10): 긴 영상 주제 수 확대 → 자막이 아직 남아 있는 최근 영상만 웹 전용 전체 재요약(텔레그램 없음, 주제가 늘 때만 교체)

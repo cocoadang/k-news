@@ -1,20 +1,22 @@
-import {PROGRAMMES} from './programmes.mjs';
-// Programmes the user removed from the site; their past summaries are hidden from the public screen.
-export const HIDDEN_PROGRAMMES=Object.freeze(['crypto']);
+import {CRYPTO_PLUS_FROM,PROGRAMMES} from './programmes.mjs';
 // Public publication is independent of worker state, receipts and cost accounting.
-export function publicSummaryLibrary(state) {
-  return {videos:Object.values(state.videos||{}).flatMap(r=>{
+export function publicSummaryLibrary(state,reviewed=[]){
+  const videos=Object.values(state.videos||{}).flatMap(r=>{
     const id=r.video?.id,p=r.publication;
     if(!/^[A-Za-z0-9_-]{11}$/.test(id||''))return [];
     const manual=p?.reviewStatus==='approved' && ['transcript_review','supervised_trial'].includes(p.source) && typeof p.summary==='string' && p.summary.trim();
     const automatic=['sent','text_delivery'].includes(r.stage) && Array.isArray(r.parts) && r.parts.length>0 && r.parts.every(x=>typeof x.text==='string' && x.text.trim());
     if(!manual&&!automatic)return [];
-    const programmes=(r.programmes||[]).filter(x=>PROGRAMMES.some(p=>p.id===x)&&!HIDDEN_PROGRAMMES.includes(x));
-    if((r.programmes||[]).some(x=>HIDDEN_PROGRAMMES.includes(x))&&!programmes.length)return [];
+    const programmes=(r.programmes||[]).filter(x=>PROGRAMMES.some(p=>p.id===x)&&
+      (x!=='crypto'||(r.video.publishedAt>=CRYPTO_PLUS_FROM&&r.source?.method==='youtube_ui')));
+    if((r.programmes||[]).includes('crypto')&&!programmes.length)return [];
     return [{id,title:typeof r.video.title==='string'?r.video.title:'영상 제목 미확인',publishedAt:Number.isFinite(r.video.publishedAt)?r.video.publishedAt:null,
       programmes,status:'ready',source:manual?p.source:'automatic',url:`https://www.youtube.com/watch?v=${id}`,
       summary:manual?p.summary:r.parts.map(x=>x.text).join('\n')}];
-  }).sort((a,b)=>(b.publishedAt||0)-(a.publishedAt||0))};
+  });
+  const ids=new Set(videos.map(video=>video.id));
+  videos.push(...reviewed.filter(video=>!ids.has(video.id)));
+  return {videos:videos.sort((a,b)=>(b.publishedAt||0)-(a.publishedAt||0))};
 }
 // Explicit view model: never serialize transcripts, candidates, logs or recipients.
 export function summaryLibrary(state) {

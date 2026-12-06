@@ -5,7 +5,7 @@ import {chipClass} from './ui';
 import {useLang,tr,getLang} from '../i18n';
 
 type Video={id:string;title:string;publishedAt:number|null;programmes:string[];status:string;source:string;url:string;summary:string|null};
-const programmesOf=():Record<string,string>=>({wallstreet:tr('월가 뉴스레터','Wall Street Newsletter'),bullbear:tr('홍장원의 불앤베어','Hong Jang-won Bull & Bear')});
+const programmesOf=():Record<string,string>=>({wallstreet:tr('월가 뉴스레터','Wall Street Newsletter'),bullbear:tr('홍장원의 불앤베어','Hong Jang-won Bull & Bear'),crypto:tr('크립토 PLUS','Crypto PLUS')});
 const statusesOf=():Record<string,string>=>({ready:tr('요약 완료','Summary ready'),review_required:tr('검증 보류','Held for review'),unavailable:tr('처리 실패 / 이용 불가','Failed / unavailable'),processing:tr('처리 중','Processing'),not_generated:tr('요약 미생성','No summary yet')});
 const date=(value:number|null)=>value===null?tr('날짜 정보 없음','Date unknown'):new Intl.DateTimeFormat(getLang()==='ko'?'ko-KR':'en-US',{timeZone:'Asia/Seoul',dateStyle:'long',timeStyle:'short'}).format(value)+(getLang()==='ko'?'':' KST');
 

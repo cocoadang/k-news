@@ -37,6 +37,6 @@ test('menu retains existing views, reads library and allows explicit admin chann
  const ui=readFileSync(new URL('../../src/components/YoutubeMenu.tsx',import.meta.url),'utf8');
  assert.equal((ui.match(/fetch\(/g)||[]).length,1);assert.match(ui,/fetch\('\/api\/youtube\/summaries'/);assert.ok(!ui.includes('channel-test'));
  assert.ok(!/dangerouslySetInnerHTML|line-clamp|truncate|\/run|\/poll/.test(ui));
- assert.ok(!ui.includes('WallstreetRunButton'));assert.ok(!/crypto/.test(ui));
+ assert.ok(!ui.includes('WallstreetRunButton'));assert.match(ui,/crypto:tr\('크립토 PLUS'/);
  const ops=readFileSync(new URL('../../src/components/AdminOperations.tsx',import.meta.url),'utf8');assert.match(ops,/channel-test/);assert.match(app,/isSettingsOpen && authStatus\?\.isAuthenticated/);
 });

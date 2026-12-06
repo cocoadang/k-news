@@ -22,9 +22,41 @@ test('unrecognized publication provenance cannot bypass held state',()=>{
 test('recent Crypto PLUS is public with YouTube UI provenance; legacy entries stay hidden',()=>{
   const v=(id,programmes,publishedAt=1,method='supadata_native')=>({video:{id,title:'t',publishedAt},programmes,source:{method},stage:'sent',parts:[{text:'요약'}]});
   const r=publicSummaryLibrary({videos:{a:v('aaaaaaaaaaa',['crypto']),b:v('bbbbbbbbbbb',['bullbear']),c:v('ccccccccccc',['crypto','bullbear']),
-    d:v('ddddddddddd',['crypto'],CRYPTO_PLUS_FROM,'youtube_ui'),e:v('eeeeeeeeeee',['crypto'],CRYPTO_PLUS_FROM)}},reviewedCryptoSummaries());
+    d:v('ddddddddddd',['crypto'],CRYPTO_PLUS_FROM,'youtube_ui'),e:v('eeeeeeeeeee',['crypto'],CRYPTO_PLUS_FROM)}},
+    reviewedCryptoSummaries().filter(video=>video.publishedAt>=Date.parse('2026-12-01T00:00:00+09:00')));
   assert.deepEqual(r.videos.map(x=>x.id).sort(),['4vvQqbY4tsA','GMdLLbhFQds','NmolelZIe5E','QI-ZbWGvZh4','T2kt6QXmsZ8','bbbbbbbbbbb','ccccccccccc','ddddddddddd','hdNG9YXXuiQ']);
   assert.deepEqual(r.videos.find(x=>x.id==='ccccccccccc').programmes,['bullbear']);
   assert.match(r.videos.find(x=>x.id==='QI-ZbWGvZh4').summary,/QI-ZbWGvZh4&t=144s/);
   assert.equal(r.videos.find(x=>x.id==='hdNG9YXXuiQ').publishedDateOnly,true);
+});
+
+test('all 42 reviewed November episodes publish with distinct IDs and ordered video links',()=>{
+  const start=Date.parse('2026-11-01T00:00:00+09:00');
+  const end=Date.parse('2026-12-01T00:00:00+09:00');
+  const {videos}=publicSummaryLibrary({},reviewedCryptoSummaries());
+  const november=videos.filter(({publishedAt})=>publishedAt>=start&&publishedAt<end);
+  assert.equal(november.length,42);
+  assert.equal(new Set(videos.map(({id})=>id)).size,videos.length);
+  const dailyCounts=new Map();
+  for(const video of november){
+    assert.match(video.id,/^[A-Za-z0-9_-]{11}$/);
+    assert.deepEqual(video.programmes,['crypto']);
+    assert.equal(video.source,'transcript_review');
+    assert.equal(video.publishedDateOnly,true);
+    dailyCounts.set(video.publishedAt,(dailyCounts.get(video.publishedAt)||0)+1);
+    const links=video.summary.split('\n').filter(line=>line.startsWith('https://'));
+    assert(links.length>=3);
+    let previous=-1;
+    for(const link of links){
+      const url=new URL(link);
+      assert.equal(url.origin+url.pathname,'https://www.youtube.com/watch');
+      assert.equal(url.searchParams.get('v'),video.id);
+      assert.match(url.searchParams.get('t'),/^\d+s$/);
+      const seconds=parseInt(url.searchParams.get('t'),10);
+      assert(seconds>previous);
+      previous=seconds;
+    }
+  }
+  assert.equal(dailyCounts.size,21);
+  assert([...dailyCounts.values()].every(count=>count===2));
 });

@@ -65,7 +65,7 @@ export default function ProfileHoldings({portfolioId}: {portfolioId: string}) {
       </thead>
       <tbody className="divide-y divide-slate-800">
         {orderedHoldings.slice(0, limit).map(row => {
-          const detail = [holdingSymbol(row) ?? row[3], typeLabels[row[1]]].filter(Boolean).join(' · ');
+          const detail = [holdingSymbol(row), typeLabels[row[1]]].filter(Boolean).join(' · ');
           const {amount, rate} = holdingQuantityChange(row);
           const changeColor = amount > 0 ? 'text-emerald-300' : amount < 0 ? 'text-rose-300' : 'text-slate-400';
           return <tr key={holdingKey(row)}>

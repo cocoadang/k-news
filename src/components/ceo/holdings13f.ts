@@ -1,4 +1,5 @@
 import data from './holdings13f.json';
+import tickerData from './holdings13fTickers.json';
 
 export type HoldingKind = 'share' | 'call' | 'put' | 'principal';
 export type Holding = readonly [
@@ -23,12 +24,8 @@ export type Portfolio = {
 // aggregated by CUSIP and security type. Q2 Pershing Square includes its amendment.
 export const portfolios = data as unknown as readonly Portfolio[];
 
-const tickers: Partial<Record<string, string>> = {
-  '02079K107': 'GOOG', '02079K305': 'GOOGL', '023135106': 'AMZN', '037833100': 'AAPL',
-  '084670702': 'BRK.B', '594918104': 'MSFT', '632307104': 'NTRA', '67066G104': 'NVDA',
-  '88160R101': 'TSLA', '874039100': 'TSM', 'G7997R103': 'STX', '91332U101': 'U',
-  '958102105': 'WDC', '778920306': 'SHAZ',
-};
+// Exact CUSIP matches from OpenFIGI's U.S. composite data and issuer filings.
+const tickers: Partial<Record<string, string>> = tickerData;
 
 const displayNames: Partial<Record<string, string>> = {
   '02079K107': 'Alphabet', '02079K305': 'Alphabet', '023135106': 'Amazon', '037833100': 'Apple',
@@ -38,7 +35,7 @@ const displayNames: Partial<Record<string, string>> = {
 };
 
 export const holdingKey = ([cusip, kind]: Holding) => `${cusip}:${kind}`;
-export const holdingSymbol = ([cusip]: Holding) => tickers[cusip];
+export const holdingSymbol = ([cusip, kind]: Holding) => kind === 'principal' ? undefined : tickers[cusip];
 export const holdingName = ([cusip, , issuer]: Holding) => displayNames[cusip] ?? issuer;
 
 export function latestHoldings(portfolio: Portfolio) {

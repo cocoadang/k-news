@@ -159,7 +159,6 @@ export const investorProfiles = {
 } satisfies Record<string, { name: Localized; company: string; topics: Topic[] }>;
 
 const leopoldInterview = 'https://www.newyorker.com/magazine/2026/11/30/after-a-record-loss-leopold-aschenbrenner-is-still-betting-everything-on-ai';
-const leopoldAlignment = 'https://situational-awareness.ai/superalignment/';
 const leopoldId = 'leopold-aschenbrenner';
 const leopoldAssessment: Stance = {
   level: 2,
@@ -260,13 +259,12 @@ const stanceLabels: Localized[] = [
 export function MarketStance({ personId, personName }: { personId: string; personName: string }) {
   const { t } = useLang();
   const stance = stanceEvidence[personId];
-  const isLeopold = personId === leopoldId;
   const label = !stance ? null : personId === 'stanley-druckenmiller'
     ? t('중립·관망', 'Neutral / wait and see')
     : t(...stanceLabels[stance.level + 2]);
   return <section aria-label={t('시장 스탠스', 'Market stance')} className="tl-card tl-stance">
     {stance ? <>
-      <p className="tl-stance-line"><strong>{label}</strong>{isLeopold && <span className="tl-muted">{t(...stance.scope)}</span>}</p>
+      <p className="tl-stance-line"><strong>{label}</strong></p>
       <div className="tl-stance-track" role="meter" aria-label={`${personName} · ${t(...stance.scope)}`}
         aria-valuemin={-2} aria-valuemax={2} aria-valuenow={stance.level} aria-valuetext={label}>
         <div className="relative h-1 rounded-full bg-gradient-to-r from-rose-500 via-slate-400 to-emerald-500">
@@ -274,24 +272,6 @@ export function MarketStance({ personId, personName }: { personId: string; perso
             style={{left: `${(stance.level + 2) * 25}%`}}/>
         </div>
       </div>
-      {isLeopold && <div className="mt-1 grid gap-2 text-sm sm:grid-cols-2">
-        <div className="rounded-lg border border-emerald-400/20 px-3 py-2">
-          <strong className="text-emerald-300">{t('긍정 · 연구·생산성', 'Upside · Research and productivity')}</strong>
-          <p className="mt-1">{t(...leopoldAssessment.evidence.text)}</p>
-          <a className="tl-source" href={leopoldInterview} target="_blank" rel="noreferrer">The New Yorker · 2026.11.23 ↗</a>
-        </div>
-        <div className="rounded-lg border border-rose-400/20 px-3 py-2">
-          <strong className="text-rose-300">{t('부정 · 일자리·AI 통제 위험', 'Downside · Jobs and AI control')}</strong>
-          <p className="mt-1">{t('생산성이 높아지는 만큼 사무직 업무가 대체될 수 있다고 봤습니다. 별도 글에서는 인간보다 뛰어난 AI를 안정적으로 통제하는 문제도 아직 풀리지 않았다고 지적했습니다.',
-            'He expects AI could displace office work even as productivity rises. In a separate essay, he warned that reliably controlling AI systems more capable than humans remains unsolved.')}</p>
-          <div className="flex flex-wrap gap-x-3">
-            <a className="tl-source" href={leopoldInterview} target="_blank" rel="noreferrer">The New Yorker · 2026.11.23 ↗</a>
-            <a className="tl-source" href={leopoldAlignment} target="_blank" rel="noreferrer">Situational Awareness · 2024.06 ↗</a>
-          </div>
-        </div>
-        <p className="tl-muted text-xs sm:col-span-2">{t('AI 기술·산업에 대한 전망입니다. 미국 증시 전체나 개별 종목의 수익률 평가는 아닙니다.',
-          'This rates the AI technology and industry outlook, not the broad US market or returns on individual stocks.')}</p>
-      </div>}
     </> : <p className="tl-muted">{t('평가 근거 부족', 'Insufficient evidence')}</p>}
   </section>;
 }

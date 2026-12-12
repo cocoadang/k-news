@@ -1,8 +1,10 @@
 // Editorial entries reviewed against the complete Korean YouTube transcripts.
 // Only paraphrased notes and links are published. The transcripts stay out of the repository.
+import { december2026 } from './reviewedCryptoDecember2026.mjs';
 import { november2026 } from './reviewedCryptoNovember2026.mjs';
 
 const episodes = [
+  ...december2026,
   {
     id: 'QI-ZbWGvZh4',
     title: '양자컴퓨터 공포에 비트코인 급락, 결국 하드포크까지 가나?',

@@ -23,11 +23,39 @@ test('recent Crypto PLUS is public with YouTube UI provenance; legacy entries st
   const v=(id,programmes,publishedAt=1,method='supadata_native')=>({video:{id,title:'t',publishedAt},programmes,source:{method},stage:'sent',parts:[{text:'요약'}]});
   const r=publicSummaryLibrary({videos:{a:v('aaaaaaaaaaa',['crypto']),b:v('bbbbbbbbbbb',['bullbear']),c:v('ccccccccccc',['crypto','bullbear']),
     d:v('ddddddddddd',['crypto'],CRYPTO_PLUS_FROM,'youtube_ui'),e:v('eeeeeeeeeee',['crypto'],CRYPTO_PLUS_FROM)}},
-    reviewedCryptoSummaries().filter(video=>video.publishedAt>=Date.parse('2026-12-01T00:00:00+09:00')));
+    reviewedCryptoSummaries().filter(video=>video.publishedAt>=Date.parse('2026-12-01T00:00:00+09:00')
+      && video.publishedAt<Date.parse('2026-12-05T00:00:00+09:00')));
   assert.deepEqual(r.videos.map(x=>x.id).sort(),['4vvQqbY4tsA','GMdLLbhFQds','NmolelZIe5E','QI-ZbWGvZh4','T2kt6QXmsZ8','bbbbbbbbbbb','ccccccccccc','ddddddddddd','hdNG9YXXuiQ']);
   assert.deepEqual(r.videos.find(x=>x.id==='ccccccccccc').programmes,['bullbear']);
   assert.match(r.videos.find(x=>x.id==='QI-ZbWGvZh4').summary,/QI-ZbWGvZh4&t=144s/);
   assert.equal(r.videos.find(x=>x.id==='hdNG9YXXuiQ').publishedDateOnly,true);
+});
+
+test('December 7–11 shows both daily Crypto PLUS broadcasts despite an automatic hold',()=>{
+  const expectedByDay = [
+    [11, ['Sv3NCUAmcn4', 'FYtJAVV8_-w']],
+    [10, ['KsK4O-wU0-w', 'T50Fi4r_zNo']],
+    [9, ['kZSJznMNPJ8', '8qRWlRDjRg0']],
+    [8, ['CDkpTh7lPtE', 'ngJDfRL-Qo4']],
+    [7, ['gCs14LL_TPY', 'JbpPwRbfW44']],
+  ];
+  const heldRecord = {video:{id:'Sv3NCUAmcn4',publishedAt:1796960173000},programmes:['crypto'],stage:'text_waiting',holdReason:'youtube_ui_transcript_pending'};
+  const {videos} = publicSummaryLibrary({videos:{heldRecord}},reviewedCryptoSummaries());
+  const recent = videos.filter(video=>video.publishedAt>=Date.parse('2026-12-07T00:00:00+09:00')
+    && video.publishedAt<Date.parse('2026-12-12T00:00:00+09:00'));
+  assert.deepEqual(recent.map(video=>video.id),expectedByDay.flatMap(([, ids])=>ids));
+  for (const [day, ids] of expectedByDay) {
+    const date = `2026-12-${String(day).padStart(2, '0')}`;
+    const start = Date.parse(`${date}T00:00:00+09:00`);
+    assert.deepEqual(recent.filter(video=>video.publishedAt>=start && video.publishedAt<start+86_400_000).map(video=>video.id),ids);
+  }
+  for (const video of recent) {
+    assert.deepEqual(video.programmes,['crypto']);
+    assert.equal(video.source,'transcript_review');
+    const timestamps = [...video.summary.matchAll(/^https:\/\/www\.youtube\.com\/watch\?v=([\w-]+)&t=(\d+)s$/gm)];
+    assert(timestamps.length>=4);
+    assert(timestamps.every(([, id, seconds],index)=>id===video.id && (index===0 || Number(seconds)>Number(timestamps[index-1][2]))));
+  }
 });
 
 test('all 42 reviewed November episodes publish with distinct IDs and ordered video links',()=>{

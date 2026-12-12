@@ -39,7 +39,7 @@ test('December 7–11 shows both daily Crypto PLUS broadcasts despite an automat
     [8, ['CDkpTh7lPtE', 'ngJDfRL-Qo4']],
     [7, ['gCs14LL_TPY', 'JbpPwRbfW44']],
   ];
-  const heldRecord = {video:{id:'Sv3NCUAmcn4',publishedAt:1796960173000},programmes:['crypto'],stage:'text_waiting',holdReason:'youtube_ui_transcript_pending'};
+  const heldRecord = {video:{id:'Sv3NCUAmcn4',publishedAt:1796960173000},programmes:['crypto'],stage:'text_waiting',hold:'youtube_ui_transcript_pending'};
   const {videos} = publicSummaryLibrary({videos:{heldRecord}},reviewedCryptoSummaries());
   const recent = videos.filter(video=>video.publishedAt>=Date.parse('2026-12-07T00:00:00+09:00')
     && video.publishedAt<Date.parse('2026-12-12T00:00:00+09:00'));

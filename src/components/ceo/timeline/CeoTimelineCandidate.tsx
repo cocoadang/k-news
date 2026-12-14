@@ -12,10 +12,11 @@ import type { CeoDataset, CeoStatement } from '../../../ceo/types';
 import { leopoldProfile } from './filingProfiles';
 import { useLang, tr, getLang } from '../../../i18n';
 import { latestStatementOutlook, sortStatementTimeline, statementOutlookHistory } from './statementStance.mjs';
+import { creatorProfiles, creatorOutlookEntries } from './creatorVideoOutlooks.mjs';
 
 type TimelineEntry = { key: string; personId: string; date: string | null; publishedAt?: string | null } & (
   | { statement: CeoStatement; dateBasis: ReturnType<typeof effectiveDate> }
-  | { sourced: InvestorEntry & { hideHeadline?: boolean } }
+  | { sourced: InvestorEntry & { hideHeadline?: boolean }; creatorVideo?: true }
 );
 
 const fmt = (d: string | null) => (d ? d.replace(/-/g, '.') : tr('날짜 미확인', 'Date unconfirmed'));
@@ -28,6 +29,7 @@ function statementSource(s: any) {
 function stanceEvidenceFor(entry: TimelineEntry) {
   if ('sourced' in entry) {
     const reviewed = reviewedStanceForEntry(entry.personId, entry.sourced);
+    if (entry.creatorVideo && !reviewed) return { original: '' };
     return { original: entry.sourced.text[1], translation: entry.sourced.text[0], scope: reviewed?.scope, reviewedLevel: reviewed?.level };
   }
   const { quoteText, translationKo } = entry.statement;
@@ -184,6 +186,9 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
         name: t(...leopoldProfile.name), companies: new Set([leopoldProfile.company]),
       });
     }
+    for (const [personId, channel] of creatorProfiles) {
+      peopleById.set(personId, { name: t(channel.name, channel.nameEn), companies: new Set(['YouTube']) });
+    }
 
     const entries = new Map<string, TimelineEntry>();
     const sourcedByPerson = new Map<string, (InvestorEntry & { hideHeadline?: boolean })[]>();
@@ -194,6 +199,14 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
       counts.set(entry.personId, (counts.get(entry.personId) ?? 0) + 1);
     };
     for (const personId of peopleById.keys()) {
+      const creator = creatorProfiles.get(personId);
+      if (creator) {
+        for (const entry of creatorOutlookEntries(creator.id)) {
+          add({ key: `${personId}:${entry.url}`, personId, date: entry.date, creatorVideo: true,
+            sourced: { ...entry, source: t('유튜브 영상', 'YouTube video') } });
+        }
+        continue;
+      }
       const sourced: (InvestorEntry & { hideHeadline?: boolean })[] = [...(investorArchive[personId] ?? [])];
       const stance = stanceHistoryEntry(personId);
       if (stance) sourced.push(stance);
@@ -216,7 +229,7 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
       const publishedAt = dateBasis.basis === 'spoken' ? null : statementSource(statement)?.articlePublishedAt;
       add({ key: `${personId}:${statement.statementId}`, personId, date: dateBasis.value, publishedAt, statement, dateBasis });
     }
-    const rank = (personId: string) => personId === 'donald-trump' ? 2 : financePeople.has(personId) ? 1 : 0;
+    const rank = (personId: string) => creatorProfiles.has(personId) ? 3 : personId === 'donald-trump' ? 2 : financePeople.has(personId) ? 1 : 0;
     return {
       people: [...peopleById].map(([id, person]) => ({
         id, name: person.name, company: [...person.companies].join('·'), hasStatements: counts.has(id),
@@ -229,6 +242,8 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
     ?? people[0];
   const profilePerson = people.find(person => person.id === profilePersonId);
   const scopeKey = selected?.id ?? '';
+  const isCreator = creatorProfiles.has(scopeKey);
+  const profileChannel = creatorProfiles.get(profilePersonId);
   const entries = useMemo(() => timeline.filter(entry => entry.personId === scopeKey), [timeline, scopeKey]);
   const outlook = useMemo(() => latestStatementOutlook(entries, stanceEvidenceFor), [entries]);
   const profileHistory = useMemo<OutlookSeries[]>(() => {
@@ -253,14 +268,18 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
   }, [profilePersonId, timeline, dataset.roles, lang, t]);
   const outlookEntry = outlook?.entry;
   const dateBasis = outlookEntry && 'statement' in outlookEntry ? outlookEntry.dateBasis : null;
-  const basis = dateBasis && (lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label);
+  const basis = isCreator ? t('영상 공개일', 'Video publication date')
+    : dateBasis && (lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label);
   const outlookSource = outlookEntry && ('sourced' in outlookEntry ? outlookEntry.sourced.url : statementSource(outlookEntry.statement)?.url);
 
   return <section className="ceo-tl">
     <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId} onOpenProfile={setProfilePersonId}/>
     {selected && outlook && <MarketStance stance={outlook.stance} date={outlook.date} dateBasis={basis || undefined}
       personName={selected.name} sourceUrl={outlookSource}/>}
-    {profilePerson && <CeoProfileDialog person={profilePerson} outlookHistory={<CeoOutlookHistory series={profileHistory}/>}
+    {isCreator && !outlook && <p className="tl-card tl-stance tl-muted">{t('진행자의 전망이 확인된 발언이 없습니다.', 'No verified host outlook is available.')}</p>}
+    {profilePerson && <CeoProfileDialog person={profilePerson}
+      channelUrl={profileChannel && `https://www.youtube.com/channel/${profileChannel.channelId}`}
+      outlookHistory={<CeoOutlookHistory series={profileHistory} isCreator={Boolean(profileChannel)}/>}
       onClose={() => setProfilePersonId('')}/>}
     <TimelineList key={scopeKey} entries={entries}/>
   </section>;

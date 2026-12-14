@@ -55,6 +55,7 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
       ],
       source: 'Situational Awareness · From GPT-4 to AGI',
       url: 'https://situational-awareness.ai/from-gpt-4-to-agi/',
+      reviewedStance: { level: 1, scope: ['AI 연구 자동화 가능성', 'AI research automation'] },
     },
     {
       topic: 'ai-outlook', date: '2024-06',
@@ -68,6 +69,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'sam-altman': [
+    {
+      topic: 'ai-outlook', date: '2023-05-16',
+      headline: ["AI가 생산성을 높이면서 일자리도 재편할 전망","AI could raise productivity while reshaping jobs"],
+      text: [
+        "미 상원에서 AI가 단기적으로 개인 생산성을 높이는 동시에 새 일자리를 만들고 기존 일자리를 바꾸거나 줄일 수 있다고 전망했습니다. 효과별 규모는 아직 연구 중이라고 설명했습니다.",
+        "Altman expected AI to raise individual productivity in the near term while creating, transforming and displacing jobs. He said the relative scale of those effects was still being studied.",
+      ],
+      source: "미 상원 법사위 · 서면 증언",
+      url: 'https://www.judiciary.senate.gov/imo/media/doc/2023-05-16%20-%20Bio%20%26%20Testimony%20-%20Altman.pdf#page=11',
+      reviewedStance: { level: 0, scope: ["AI와 고용","AI and employment"] },
+    },
     {
       topic: 'risks', date: '2023-02-24',
       headline: ['AGI에 대비한 단계적 공개 방침 제시', 'Proposed gradual deployment on the path to AGI'],
@@ -87,6 +99,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'elon-musk': [
     {
+      topic: 'company', date: '2020-10-21',
+      headline: ["테슬라 배터리 원가 절반 목표","Expected lower battery manufacturing costs"],
+      text: [
+        "배터리 설계와 생산 공정을 함께 개선하면 수년 안에 배터리 원가를 절반가량 낮추고 필요한 설비 투자도 줄일 수 있다고 전망했습니다.",
+        "Musk expected changes to battery design and manufacturing to roughly halve battery costs within a few years while reducing required capital expenditure.",
+      ],
+      source: "Tesla Q3 실적발표 · 콜 기록",
+      url: 'https://stockanalysis.com/stocks/tsla/transcripts/7510-q3-2020/',
+      reviewedStance: { level: 1, scope: ["배터리 제조 비용","Battery manufacturing costs"] },
+    },
+    {
       topic: 'ai-outlook', date: '2016-07-20',
       headline: ['태양광·저장장치 통합과 자율주행 공유 구상', 'Outlined integrated solar, storage and autonomous car sharing'],
       text: ['두 번째 마스터플랜에서 태양광 발전과 전력 저장을 결합하고, 자율주행이 허용되면 소유주가 차량을 공유할 수 있게 하겠다고 밝혔습니다.',
@@ -104,6 +127,28 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'sundar-pichai': [
+    {
+      topic: 'company', date: '2020-07-13',
+      headline: ["인도 디지털 경제의 성장 가능성에 투자","Saw growth potential in India’s digital economy"],
+      text: [
+        "인도의 디지털 경제가 성장할 것으로 보고, 향후 5~7년 동안 약 100억 달러를 지분 투자와 파트너십, 인프라에 투입하겠다고 설명했습니다.",
+        "Pichai saw growth potential in India’s digital economy and said Google would invest about $10 billion over five to seven years across equity, partnerships and infrastructure.",
+      ],
+      source: "Google · Google for India 연설",
+      url: 'https://blog.google/company-news/inside-google/company-announcements/investing-in-indias-digital-future/',
+      reviewedStance: { level: 1, scope: ["인도 디지털 경제","India’s digital economy"] },
+    },
+    {
+      topic: 'ai-outlook', date: '2023-12-06',
+      headline: ["AI 전환의 파급력이 모바일과 웹을 뛰어넘을 전망","AI transition could exceed the impact of mobile and the web"],
+      text: [
+        "제미나이 공개에서 AI가 모바일이나 웹보다 더 큰 기술 전환을 일으키고, 일상과 사회의 혁신 기회를 넓힐 수 있다고 봤습니다.",
+        "Pichai said the transition to AI could be more profound than the shifts to mobile or the web, with wider opportunities for innovation.",
+      ],
+      source: "Google · Gemini 공개",
+      url: 'https://blog.google/innovation-and-ai/technology/ai/google-gemini-ai/',
+      reviewedStance: { level: 1, scope: ["AI 기술 확산","AI adoption"] },
+    },
     {
       topic: 'company', date: '2018-05-08',
       headline: ['전화 예약을 대신하는 구글 듀플렉스 시연', 'Demonstrated Google Duplex handling phone reservations'],
@@ -123,6 +168,28 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'satya-nadella': [
     {
+      topic: 'company', date: '2020-10-27',
+      headline: ["디지털 전환 속도가 향후 기업 성과를 좌우","Digital transformation could shape business performance"],
+      text: [
+        "향후 10년간 기업의 성과를 디지털 전환 속도가 좌우할 것으로 봤습니다. 기술 도입을 통해 비용을 낮추고 사업 대응을 빠르게 할 수 있다고 설명했습니다.",
+        "Nadella expected digital transformation speed to shape business performance over the next decade, with technology helping companies cut costs and respond faster.",
+      ],
+      source: "Microsoft · FY2021 Q1 실적발표",
+      url: 'https://www.microsoft.com/en-us/investor/earnings/FY-2021-Q1/press-release-webcast',
+      reviewedStance: { level: 1, scope: ["기업 디지털 전환","Business digital transformation"] },
+    },
+    {
+      topic: 'company', date: '2021-10-26',
+      headline: ["디지털 기술로 생산성 개선과 비용 부담 완화 가능","Digital adoption could raise productivity and ease costs"],
+      text: [
+        "인플레이션이 높은 환경에서도 기업이 디지털 기술을 더 많이 활용하면 생산성이 높아지고 제품과 서비스 가격 부담을 줄일 수 있다고 봤습니다.",
+        "Nadella said wider adoption of digital technology could improve productivity and the affordability of products and services in an inflationary economy.",
+      ],
+      source: "Microsoft · FY2022 Q1 실적발표",
+      url: 'https://www.microsoft.com/en-us/Investor/earnings/FY-2022-Q1/press-release-webcast',
+      reviewedStance: { level: 1, scope: ["디지털 기술과 기업 생산성","Digital technology and productivity"] },
+    },
+    {
       topic: 'company', date: '2020-04-29',
       headline: ['원격 근무와 클라우드로 디지털 전환 가속', 'Saw digital change accelerate with remote work and cloud adoption'],
       text: ['실적 발표에서 원격 협업·교육과 클라우드 도입이 빨라지며 2년치 디지털 전환이 두 달 사이에 나타났다고 평가했습니다.',
@@ -141,6 +208,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'jensen-huang': [
     {
+      topic: 'company', date: '2020-05-14',
+      headline: ["AI·클라우드 확산에 데이터센터의 GPU 채택 확대","Cloud and AI could drive greater data-center GPU adoption"],
+      text: [
+        "클라우드와 AI의 확산으로 데이터센터가 CPU 중심에서 GPU 가속을 활용하는 구조로 바뀔 것으로 봤습니다.",
+        "Huang expected cloud computing and AI to shift data centers from CPU-only designs toward GPU acceleration.",
+      ],
+      source: "NVIDIA · Ampere 발표",
+      url: 'https://nvidianews.nvidia.com/news/nvidias-new-ampere-data-center-gpu-in-full-production',
+      reviewedStance: { level: 1, scope: ["데이터센터 GPU 채택","Data-center GPU adoption"] },
+    },
+    {
       topic: 'company', date: '2018-08-20',
       headline: ['튜링 GPU로 실시간 레이 트레이싱 시대를 전망', 'Presented Turing as the start of real-time ray tracing in games'],
       text: ['게임스컴을 앞두고 튜링 기반 GeForce RTX가 레이 트레이싱을 실시간 게임 그래픽에 적용해 현실감을 높일 것이라고 설명했습니다.',
@@ -158,6 +236,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'dario-amodei': [
+    {
+      topic: 'ai-outlook', date: '2022-03-04',
+      headline: ['모델 규모 확대는 AI 발전의 한 요소로 평가', 'Saw scale as one factor in AI progress'],
+      text: [
+        '언어 모델을 키우면 성능이 좋아져 더 복잡한 시스템을 만들기 쉬워질 수 있다고 봤습니다. 다만 모델 규모를 늘리는 것만으로 범용 인공지능에 도달하기는 어렵다고 설명했습니다.',
+        'Amodei said scaling language models could improve their capabilities and make more complex systems easier to build, while scale alone would be insufficient for artificial general intelligence.',
+      ],
+      source: 'Future of Life Institute · 팟캐스트 및 대본',
+      url: 'https://futureoflife.org/podcast/daniela-and-dario-amodei-on-anthropic/',
+      reviewedStance: { level: 0, scope: ['AI 모델 확장과 성능', 'AI model scaling and capabilities'] },
+    },
     {
       topic: 'ai-outlook', date: '2024-10',
       headline: ['강력한 AI가 생물학과 의료 발전을 앞당길 가능성 제시', 'Described how powerful AI could accelerate biology and medicine'],
@@ -195,6 +284,28 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'ken-griffin': [
     {
+      topic: 'market', date: '2021-10-04',
+      headline: ['원격근무가 신입 인력의 장기 성장에 미칠 영향 우려', 'Warned remote work could hurt early-career development'],
+      text: [
+        '원격근무 환경에서 더 어려워지는 협업과 혁신을 짚었습니다. 특히 경력 초반 직원들이 업무를 배울 기회를 잃으면 오랫동안 경제적 비용이 남을 수 있다고 경고했습니다.',
+        'Griffin warned that weaker collaboration and innovation in remote settings could reduce early-career development opportunities and impose long-term economic costs.',
+      ],
+      source: 'Bloomberg · Economic Club of Chicago',
+      url: 'https://www.youtube.com/watch?v=SFhZbZeby68&t=41s',
+      reviewedStance: { level: -1, scope: ['원격근무와 인력 육성', 'Remote work and talent development'] },
+    },
+    {
+      topic: 'market', date: '2024-04-01',
+      headline: ["물가 완화는 채권에 유리하지만 미국 성장 둔화 예상","Easing inflation could help bonds while US growth slowed"],
+      text: [
+        "인플레이션이 완화되면 미국 채권시장 여건이 나아질 것으로 봤습니다. 다만 연준이 물가 억제를 이어가면서 몇 분기 동안 성장률이 잠재 수준을 밑돌 것으로 예상했습니다.",
+        "Griffin expected easing inflation to improve the US bond-market backdrop, while continued Fed restraint would keep economic growth below potential for several quarters.",
+      ],
+      source: "Citadel · 투자자 서한",
+      url: 'https://www.citadel.com/news/ken-griffins-2023-year-end-letter-to-investors/',
+      reviewedStance: { level: 0, scope: ["미국 경제와 채권시장","US economy and bonds"] },
+    },
+    {
       topic: 'rates', date: '2022-09-28',
       headline: ['연준이 물가 기대를 낮추기 위해 긴축을 이어가야 한다고 평가', 'Called on the Fed to keep fighting inflation expectations'],
       text: ['CNBC 행사에서 높은 물가가 굳어지지 않도록 연준이 물가 대응을 이어가야 한다고 밝혔습니다.',
@@ -229,6 +340,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'howard-marks': [
     {
+      topic: 'market', date: '2020-10-13',
+      headline: ["미국 경기 회복에 추가 재정 지원이 필요한 상황","Saw a need for more fiscal support for the US recovery"],
+      text: [
+        "가계·기업의 소득과 매출 감소가 계속되고 지방정부도 재정 압박을 받고 있어, 추가 재정 지원 여부가 회복 경로에 영향을 줄 것으로 봤습니다.",
+        "Marks said lost income and revenues, along with strained local-government finances, could make the recovery depend on further fiscal support.",
+      ],
+      source: "Oaktree · Coming into Focus",
+      url: 'https://www.oaktreecapital.com/insights/memo/coming-into-focus',
+      reviewedStance: { level: 0, scope: ["미국 경기 회복","US economic recovery"] },
+    },
+    {
       topic: 'market', date: '2020-04-14',
       headline: ['코로나19 국면의 정밀한 예측에 경계', 'Warned against precise forecasts during the pandemic'],
       text: ['팬데믹 진행과 경제 정상화 경로처럼 알기 어려운 변수에 대해 단정적인 전망에 의존하는 위험을 설명했습니다.',
@@ -261,6 +383,7 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
         'He said a severe recession was expected and described testing whether the bank could continue lending under more extreme scenarios.'],
       source: 'JPMorganChase · 2019 annual shareholder letter',
       url: 'https://www.jpmorganchase.com/content/dam/jpmc/jpmorgan-chase-and-co/investor-relations/documents/ceo-letter-to-shareholders-2019.pdf',
+      reviewedStance: { level: -1, scope: ['미국 경기침체', 'US recession risk'] },
     },
     {
       topic: 'rates', date: '2023-04-04',
@@ -277,9 +400,32 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
         'He expected public spending, household savings and vaccine deployment to fuel a US boom that could extend into 2023.'],
       source: 'JPMorganChase · 2020 annual shareholder letter',
       url: 'https://www.jpmorganchase.com/content/dam/jpmc/jpmorgan-chase-and-co/investor-relations/documents/ceo-letter-to-shareholders-2020.pdf',
+      reviewedStance: { level: 1, scope: ['미국 경기 회복', 'US economic recovery'] },
     },
   ],
   'ken-fisher': [
+    {
+      topic: 'market', date: '2020-04-27',
+      headline: ["공황 매도 이후 6~18개월 주가 회복 전망","Expected stocks to recover within six to eighteen months"],
+      text: [
+        "코로나 초기의 공황 매도 뒤 주가가 6~18개월에 걸쳐 더 높아질 것으로 봤습니다. 당시 저점이 확정됐는지는 알기 어렵다고 덧붙였습니다.",
+        "Fisher expected stock prices to be higher in six to eighteen months after the pandemic panic, while saying the market bottom could not yet be identified with confidence.",
+      ],
+      source: "Fisher Investments · 영상",
+      url: 'https://www.youtube.com/watch?v=n7zwpwX7F2Q',
+      reviewedStance: { level: 1, scope: ["주식시장 회복","Equity-market recovery"] },
+    },
+    {
+      topic: 'market', date: '2022-08-12',
+      headline: ["공급망 회복과 물가 둔화에 하반기 반등 기대","Saw easing inflation and better supply chains supporting a rebound"],
+      text: [
+        "공급망 개선, 물가 둔화, 중간선거 이후 입법 교착 가능성을 근거로 2022년 하반기 증시가 예상보다 개선될 수 있다고 봤습니다.",
+        "Fisher said better supply chains, easing inflation and potential post-midterm gridlock could help stocks recover later in 2022.",
+      ],
+      source: "Fisher Investments · 영상 및 대본",
+      url: 'https://www.fisherinvestments.com/en-us/insights/videos/fisher-investments-founder-provides-his-market-outlook-for-the-remainder-of-2022',
+      reviewedStance: { level: 1, scope: ["미국 증시 하반기","US equities in the second half"] },
+    },
     {
       topic: 'market', date: '2025-03-19',
       headline: ['조정기 헤드라인이 투자 심리에 미치는 영향 설명', 'Explained how correction headlines affect sentiment'],
@@ -323,6 +469,28 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'michael-burry': [
     {
+      topic: 'market', date: '2020-03-16',
+      headline: ["팬데믹 충격에도 일본 장기 투자 유지","Maintained long-term Japan investments through the pandemic selloff"],
+      text: [
+        "이메일 인터뷰에서 팬데믹으로 인한 시장 충격이 일시적일 수 있다고 보고, 증시가 하락하는 가운데서도 일본 주식의 장기 투자를 유지하겠다고 밝혔습니다.",
+        "Burry said in an email interview that the pandemic shock could be temporary and that he planned to retain his long-term Japanese equity positions through the selloff.",
+      ],
+      source: "Bloomberg · 이메일 인터뷰",
+      url: 'https://www.japantimes.co.jp/news/2020/03/16/business/financial-markets/michael-burry-investing-japan/',
+      reviewedStance: { level: 0, scope: ["일본 주식 장기 투자","Long-term Japanese equities"] },
+    },
+    {
+      topic: 'market', date: '2021-06-21',
+      headline: ["레버리지로 가상자산 급락 가능성 경고","Warned leverage could amplify a crypto crash"],
+      text: [
+        "공개 게시물을 인용한 보도에서, 가상자산의 레버리지와 투기 수요가 반전되면 개인 투자자의 손실이 크게 확대될 수 있다고 경고했습니다. 날짜는 보도 기준입니다.",
+        "In posts quoted by CoinDesk, Burry warned that leverage and speculative demand could amplify crypto losses when markets reversed. The date is the report date.",
+      ],
+      source: "CoinDesk · 공개 게시물 인용",
+      url: 'https://www.coindesk.com/markets/2021/06/21/big-short-fund-manager-warns-of-mother-of-all-crashes-in-crypto',
+      reviewedStance: { level: -1, scope: ["가상자산 하락 위험","Crypto downside risk"] },
+    },
+    {
       topic: 'strategy', date: '2015-12-29',
       headline: ['물을 직접 옮기기보다 식량 생산을 통한 투자 설명', 'Described investing in water through food production'],
       text: ['물 자체를 운송하는 비용이 높아 물이 풍부한 지역에서 생산한 식량을 물이 부족한 시장에 판매하는 방식에 주목했다고 전해졌습니다.',
@@ -348,6 +516,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'stanley-druckenmiller': [
+    {
+      topic: 'portfolio', date: '2020-09-09',
+      headline: ["연준 지원과 투기가 만든 주가 과열 경고","Warned of an equity boom fueled by Fed support and speculation"],
+      text: [
+        "연준의 지원과 투자자 투기가 주식시장의 과열을 키웠으며, 향후 수년 안에 큰 조정으로 끝날 수 있다고 경고했습니다.",
+        "Druckenmiller warned that Fed support and speculation had fueled an overheated stock market that could end badly in the years ahead.",
+      ],
+      source: "CNBC · Squawk Box 인터뷰",
+      url: 'https://www.youtube.com/watch?v=kAQNLu-GYa4',
+      reviewedStance: { level: -1, scope: ["미국 증시 과열","US equity-market excess"] },
+    },
     {
       topic: 'portfolio', date: '2022-09-28',
       headline: ['연준 긴축이 예상보다 큰 침체로 이어질 수 있다고 전망', 'Warned Fed tightening could cause a deeper-than-expected recession'],
@@ -391,6 +570,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'bill-ackman': [
     {
+      topic: 'portfolio', date: '2020-03-25',
+      headline: ["정책 대응 이후 주식·신용시장의 회복 가능성 상향","Turned more positive on equities and credit after policy responses"],
+      text: [
+        "코로나 초기에는 위축을 예상했지만, 정부 등의 대응이 강화되자 주식과 신용시장이 회복될 가능성을 높게 보고 헤지 자금을 주식에 재투자했습니다.",
+        "Ackman said government and institutional responses improved his outlook for a recovery in equities and credit, prompting the fund to unwind hedges and redeploy into stocks.",
+      ],
+      source: "Pershing Square · 투자자 서한",
+      url: 'https://pershingsquareholdings.com/https-pershingsquareholdings-com-pershing-square-capital-management-l-p-releases-letter-to-investors/',
+      reviewedStance: { level: 1, scope: ["주식·신용시장 회복","Equity and credit recovery"] },
+    },
+    {
       topic: 'portfolio', date: '2017-03-13',
       headline: ['퍼싱스퀘어의 밸리언트 지분 전량 매각 공개', 'Disclosed Pershing Square’s exit from Valeant'],
       text: ['퍼싱스퀘어는 밸리언트 투자 전량을 매각했다고 발표하고, 애크먼이 이사회에서 남은 임기를 마친 뒤 물러난다고 밝혔습니다.',
@@ -416,6 +606,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'ray-dalio': [
+    {
+      topic: 'portfolio', date: '2020-01-21',
+      headline: ["현금 구매력의 장기 약화 위험","Warned that cash could lose purchasing power"],
+      text: [
+        "다보스 인터뷰에서 통화 발행이 늘면 현금의 구매력이 약해질 수 있다며, 여러 자산과 나라에 나눠 보유할 필요가 있다고 봤습니다.",
+        "Dalio warned in Davos that monetary expansion could erode cash’s purchasing power, and favored diversification across assets and countries.",
+      ],
+      source: "CNBC · 다보스 인터뷰",
+      url: 'https://www.youtube.com/watch?v=tZyWVxGXPHo',
+      reviewedStance: { level: -1, scope: ["현금 구매력","Cash purchasing power"] },
+    },
     {
       topic: 'rates', date: '2021-03-15',
       headline: ['낮은 실질금리로 국채 투자 매력이 줄었다고 평가', 'Saw low real yields diminishing bond appeal'],

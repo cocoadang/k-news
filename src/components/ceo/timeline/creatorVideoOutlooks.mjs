@@ -207,6 +207,15 @@ const historicalVideos = {
   ],
   hsacademy: [
     {
+      videoId: 'cZ0XBDcFGGQ', seconds: 187, date: '2021-06-02',
+      headline: ['기업 실적 개선에 코스피 중장기 전망 긍정', 'Earnings growth supported a positive KOSPI outlook'],
+      text: [
+        '기업 이익이 정점에 가까워졌을 위험을 인정하면서도, 실적 전망이 빠르게 개선되고 있어 코스피 목표 3,500을 유지한다고 밝혔습니다.',
+        'Lee expected improving earnings to support the KOSPI over the medium to long term and kept a 3,500 target, while acknowledging a possible peak in profits.',
+      ],
+      reviewedStance: { level: 1, scope: ['코스피 중장기 전망', 'Medium-term KOSPI outlook'] },
+    },
+    {
       videoId: 'jy1E4d1oVHo', seconds: 771, date: '2020-09-17',
       headline: ["추가 경기 부양은 재정정책에 달렸다는 판단","Further stimulus could depend on fiscal policy"],
       text: [
@@ -347,6 +356,15 @@ const historicalVideos = {
     },
   ],
   kpunch: [
+    {
+      videoId: '5EjaIUaypfo', seconds: 1002, date: '2026-09-06',
+      headline: ['원·달러 환율 고공행진이 한국은행 인상 압력으로 이어질 가능성', 'Persistent won weakness could raise pressure for a rate hike'],
+      text: [
+        '원·달러 환율이 높은 수준에 오래 머물면 한국은행이 경기 부담에도 금리를 올리고, 정부도 외환 수급 안정책을 강화할 수 있다고 봤습니다.',
+        'Park said persistently high USD/KRW could force the Bank of Korea to raise rates despite economic pressure, while prompting stronger government measures to balance foreign-exchange flows.',
+      ],
+      reviewedStance: { level: 0, scope: ['원·달러 환율과 정책 대응', 'USD/KRW and policy response'] },
+    },
     {
       videoId: 'TUBTgARvTy0', seconds: 1259, date: '2024-04-04',
       headline: ["전기차 장기 성장 기대와 전환기 비용 부담","Long-term EV growth with near-term transition costs"],

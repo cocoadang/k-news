@@ -7,11 +7,12 @@ import { assessStatementStance, latestStatementOutlook, outlookAvailabilityDate,
 const source = readFileSync(new URL('./InvestorHistory.tsx', import.meta.url), 'utf8');
 const timeline = readFileSync(new URL('./CeoTimelineCandidate.tsx', import.meta.url), 'utf8');
 
-test('the shared rating uses the latest outlook, with reviewed ratings tied to the exact evidence', () => {
+test('collected and reviewed statements show their own outlook assessment on the card', () => {
   assert.match(source, /evidence\?\.date === entry\.date && evidence\.url === entry\.url && evidence\.text\[1\] === entry\.text\[1\]/);
-  assert.match(timeline, /latestStatementOutlook\(entries,/);
+  assert.match(timeline, /entries\.slice\(0, limit\)\.map\(entry => \{\s+const assessment = <StatementAssessment assessment=\{assessStatementStance\(stanceEvidenceFor\(entry\)\)/);
   assert.match(timeline, /reviewedStanceForEntry\(entry.personId, entry.sourced\)/);
-  assert.match(timeline, /<MarketStance stance=\{outlook.stance\} date=\{outlook.date\}/);
+  assert.match(timeline, /<CeoProfileDialog person=\{profilePerson\}/);
+  assert.doesNotMatch(timeline, /CeoOutlookHistory|MarketStance/);
   assert.doesNotMatch(source, /isLeopold|긍정 · 연구·생산성|부정 · 일자리·AI 통제 위험/);
 });
 

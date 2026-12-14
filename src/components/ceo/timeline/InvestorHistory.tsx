@@ -1,4 +1,5 @@
 import { useLang } from '../../../i18n';
+import type { ReactNode } from 'react';
 import { HistoryEntry } from './HistoryPanel';
 import type { InvestorEntry, ReviewedStance } from './investorArchive';
 
@@ -229,43 +230,11 @@ const stanceEvidence: Record<string, Stance> = {
   },
 };
 
-export const stanceLabels: readonly Localized[] = [
-  ['강한 부정', 'Strongly bearish'], ['부정', 'Bearish'], ['중립·신중', 'Neutral / cautious'],
-  ['긍정', 'Bullish'], ['강한 긍정', 'Strongly bullish'],
-];
-
 export function reviewedStanceForEntry(personId: string, entry: Entry) {
   if (entry.reviewedStance) return entry.reviewedStance;
   const stance = stanceEvidence[personId];
   const evidence = stance?.evidence;
   return evidence?.date === entry.date && evidence.url === entry.url && evidence.text[1] === entry.text[1] ? stance : null;
-}
-
-export function MarketStance({ stance, date, dateBasis, personName, sourceUrl }: {
-  stance: ReviewedStance;
-  date: string;
-  dateBasis?: string;
-  personName: string;
-  sourceUrl?: string;
-}) {
-  const { t } = useLang();
-  const { level, scope } = stance;
-  const label = t(...stanceLabels[level + 2]);
-  const topic = t(...scope);
-  const basis = [date.replace(/-/g, '.'), dateBasis].filter(Boolean).join(' · ');
-  return <section aria-label={t('최신 전망 평가', 'Latest outlook assessment')} className="tl-card tl-stance">
-    <p className="tl-stance-line"><strong>{label}</strong><span className="tl-muted">{topic}</span></p>
-    <div className="tl-stance-track" role="meter" aria-label={`${personName} · ${topic}`}
-      aria-valuemin={-2} aria-valuemax={2} aria-valuenow={level} aria-valuetext={label}>
-      <div className="relative h-1 rounded-full bg-gradient-to-r from-rose-500 via-slate-400 to-emerald-500">
-        <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-slate-950"
-          style={{left: `${(level + 2) * 25}%`}}/>
-      </div>
-    </div>
-    <p className="tl-stance-line tl-muted">{basis}{sourceUrl && <a className="tl-source" href={sourceUrl} target="_blank" rel="noreferrer">
-      {t('전망 근거', 'Source for outlook')} ↗
-    </a>}</p>
-  </section>;
 }
 
 const stanceTopics: Record<string, string> = {
@@ -286,13 +255,17 @@ export function stanceHistoryEntry(personId: string) {
   return topic && stance ? { ...stance.evidence, topic, headline: stance.scope, hideHeadline: true } : null;
 }
 
-export function SourcedInvestorEntry({ entry }: { entry: InvestorEntry & { hideHeadline?: boolean } }) {
+export function SourcedInvestorEntry({ entry, assessment }: {
+  entry: InvestorEntry & { hideHeadline?: boolean };
+  assessment: ReactNode;
+}) {
   const { t } = useLang();
   return <HistoryEntry
     date={entry.date}
     dateLabel={entry.date.replace(/-/g, '.')}
     source={<a className="tl-source" href={entry.url} target="_blank" rel="noreferrer">{entry.source} ↗</a>}
   >
+    {assessment}
     {!entry.hideHeadline && <h4 className="tl-milestone">{t(...entry.headline)}</h4>}
     <p className="tl-text">{t(...entry.text)}</p>
   </HistoryEntry>;

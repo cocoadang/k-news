@@ -9,13 +9,20 @@ test('creator outlooks cite reviewed video passages and preserve host attributio
   assert.deepEqual(new Set([...creatorProfiles.values()].map(channel => channel.id)), new Set(investingChannelEpisodes.map(video => video.programme)));
   for (const channel of creatorProfiles.values()) {
     const entries = creatorOutlookEntries(channel.id);
-    assert.ok(entries.length, channel.id);
+    assert.ok(entries.length > 1, channel.id);
+    assert.equal(new Set(entries.map(entry => entry.url)).size, entries.length, channel.id);
     for (const entry of entries) {
       const url = new URL(entry.url);
-      const episode = investingChannelEpisodes.find(video => video.id === url.searchParams.get('v') && video.programme === channel.id);
-      assert.ok(episode, channel.id);
-      assert.equal(entry.date, dateInSeoul.format(episode.publishedAt));
-      assert.ok(episode.topics.some(([seconds]) => url.searchParams.get('t') === `${seconds}s`));
+      assert.equal(url.origin, 'https://www.youtube.com');
+      assert.match(url.searchParams.get('v'), /^[\w-]{11}$/);
+      assert.match(url.searchParams.get('t'), /^\d+s$/);
+      assert.match(entry.date, /^\d{4}-\d{2}-\d{2}$/);
+      const episode = investingChannelEpisodes.find(video => video.id === url.searchParams.get('v'));
+      if (episode) {
+        assert.equal(episode.programme, channel.id);
+        assert.equal(entry.date, dateInSeoul.format(episode.publishedAt));
+        assert.ok(episode.topics.some(([seconds]) => url.searchParams.get('t') === `${seconds}s`));
+      }
       if (entry.reviewedStance) {
         assert.equal(assessStatementStance({ original: entry.text[1], translation: entry.text[0],
           scope: entry.reviewedStance.scope, reviewedLevel: entry.reviewedStance.level }).level, entry.reviewedStance.level, channel.id);

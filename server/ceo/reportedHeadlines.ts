@@ -35,6 +35,14 @@ const attribution = (sp: Speaker) => new RegExp(
 const REACTION = /\b(?:after|when|since)\s+(?:Elon\s+|Jensen\s+|Satya\s+|Sundar\s+)?(?:Musk|Huang|Nadella|Pichai)\s+(?:said|says)\b/i;
 const BLOCKED_TIERS = new Set(['blocked', 'spam']);
 
+// Verified publisher URLs for Google News feed links that readers could not open.
+const publisherArticleUrls = new Map([
+  [
+    'https://news.google.com/rss/articles/CBMilAFBVV95cUxQVEtTSzFFV2NCM2hUWkhIWFRRNEFINXAwTGpaQnRDQlhXMXpSelRTempZNjBqWW9ISUVxNzRVNVhJdFVyaHlzVDVYX29ObTFvdUs0RlY2ZFFSalpmWkU1X2hOX0VfLVlvQ25iQ1Vtb09Mb21HZjdXa3hEcFd3ZDJiUExlZXJxbXg3Zm9VVFQxZHpIQTlv',
+    'https://finance.yahoo.com/technology/ai/articles/musk-sees-little-hope-junk-163549223.html',
+  ],
+]);
+
 /** "Title - Outlet" 꼬리를 떼고 공백을 정리 */
 export function cleanHeadline(title: string): string {
   return String(title || '').replace(/\s+[-–—]\s+[^-–—]{2,60}$/, '').replace(/\s+/g, ' ').trim();
@@ -71,7 +79,8 @@ export function reportedCeoStatements(events: HeadlineEvent[], { limitPerScope =
       const k = `${sp.personId}|${companyId}|${key(text)}`;
       const g = groups.get(k) || { personId: sp.personId, companyId, kind, text, context, date: at, sources: [] };
       if (at < g.date) g.date = at;
-      if (!g.sources.some(s => s.url === ps.url)) g.sources.push({ name: String(ps.name || '언론 보도'), url: ps.url, publishedAt: at });
+      const articleUrl = publisherArticleUrls.get(ps.url.split(/[?#]/, 1)[0]) ?? ps.url;
+      if (!g.sources.some(s => s.url === articleUrl)) g.sources.push({ name: String(ps.name || '언론 보도'), url: articleUrl, publishedAt: at });
       groups.set(k, g);
     }
   }

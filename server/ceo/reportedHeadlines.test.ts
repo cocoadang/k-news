@@ -36,6 +36,16 @@ test('outlet suffix is stripped', () => {
   assert.equal(cleanHeadline('Musk says Tesla X - WHEC.com'), 'Musk says Tesla X');
 });
 
+test('the verified Yahoo Finance article replaces its Google News redirect', () => {
+  const title = 'Musk Sees “Little Hope” for Junk-Rated AI Builders. SpaceX Wins From Nscale’s Pause';
+  const source = ev(title, '2026-12-10T16:35:49Z',
+    'https://news.google.com/rss/articles/CBMilAFBVV95cUxQVEtTSzFFV2NCM2hUWkhIWFRRNEFINXAwTGpaQnRDQlhXMXpSelRTempZNjBqWW9ISUVxNzRVNVhJdFVyaHlzVDVYX29ObTFvdUs0RlY2ZFFSalpmWkU1X2hOX0VfLVlvQ25iQ1Vtb09Mb21HZjdXa3hEcFd3ZDJiUExlZXJxbXg3Zm9VVFQxZHpIQTlv?oc=5',
+    'SpaceX and its AI infrastructure competitors');
+  const [statement] = reportedCeoStatements([source]);
+  assert.equal(statement.statementId, 'rh_dafc812d9c3e2105');
+  assert.equal(statement.evidence[0].url, 'https://finance.yahoo.com/technology/ai/articles/musk-sees-little-hope-junk-163549223.html');
+});
+
 test('differently worded headlines about the same story become one item', () => {
   const out = reportedCeoStatements([
     ev('Google CEO Sundar Pichai says company is giving up short-term cloud revenue to prioritise advanced AI', '2026-10-26T01:00:00Z', 'https://s.example/1'),

@@ -185,6 +185,7 @@ function LatestOutlook({ row }: { row?: OutlookEntry }) {
   const translated = Boolean(basis?.translation && (lang === 'ko' || !basis.original));
   const text = translated ? basis?.translation : basis?.original;
   const textLang = translated ? 'ko' : 'sourced' in entry ? 'en' : entry.statement.quoteLanguage;
+  const headline = 'statement' in entry && (entry.statement.kind as string) === 'reported_headline';
   const source = 'sourced' in entry ? entry.sourced.url : statementSource(entry.statement)?.url;
   const dateBasis = 'sourced' in entry ? (entry.creatorVideo ? t('영상 게시일', 'Video posted') : '')
     : lang === 'en' ? DATE_BASIS_EN[entry.dateBasis.basis] || entry.dateBasis.label : entry.dateBasis.label;
@@ -195,9 +196,12 @@ function LatestOutlook({ row }: { row?: OutlookEntry }) {
     </div>
     <StatementAssessment assessment={assessment}/>
     {text && <p className="tl-text" lang={textLang}>
-      <span className="tl-muted">{t('판단 근거', 'Assessment basis')} </span>{text}
+      <span className="tl-muted">{headline ? t('판단 근거 · 보도 제목', 'Assessment basis · Reported headline')
+        : t('판단 근거', 'Assessment basis')} </span>{text}
     </p>}
-    {source && <a className="tl-source" href={source} target="_blank" rel="noreferrer">{t('전망 원문 보기', 'View the source')} ↗</a>}
+    {source && <a className="tl-source" href={source} target="_blank" rel="noreferrer">
+      {headline ? t('보도 보기', 'View report') : t('전망 원문 보기', 'View the source')} ↗
+    </a>}
   </section>;
 }
 

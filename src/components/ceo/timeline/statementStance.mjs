@@ -1,6 +1,7 @@
 /** @type {{label:readonly [string,string],pattern:RegExp}[]} */
 const topics = [
   { label: ['AI 안전·규제', 'AI safety and regulation'], pattern: /\bAI safety\b|\bAI\b[^.\n]{0,45}\b(?:guardrails|regulation|safety bills?)\b|AI.{0,12}(?:안전|규제|통제)/iu },
+  { label: ['AI 인프라 자금 조달', 'AI infrastructure financing'], pattern: /^(?=[^.!?\n]*(?:\bAI\s+(?:infrastructure|builders?|data cent(?:er|re)s?)\b|AI.{0,8}(?:인프라|데이터센터)))(?=[^.!?\n]*(?:\b(?:junk[- ]rated|funding|financing|fundraising|debt|credit ratings?|borrowing costs?)\b|자금\s*조달|차입|신용등급|부채))/iu },
   { label: ['수요·실적 전망', 'Demand and business outlook'], pattern: /\b(?:earnings|revenue|profits?|margins?|demand|sales|guidance|cash flows?)\b|매출|실적|이익|수요|현금흐름/iu },
   { label: ['시장·투자 전망', 'Market and investment outlook'], pattern: /\b(?:stocks?|valuations?|equities|recession|markets?|downside|upside|nasdaq|s&p 500)\b|주식|증시|시장|밸류에이션|경기침체/iu },
   { label: ['경제·정책 전망', 'Economic and policy outlook'], pattern: /\b(?:economic|economy|inflation|tariffs?|corporate flight|interest rates?|exports?)\b|경기|경제|물가|관세|금리|수출/iu },

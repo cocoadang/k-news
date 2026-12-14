@@ -31,6 +31,7 @@ test('the outlook timeline shows the latest assessment first and filters unrelat
     roles: [{ personId, companyName: 'Tesla' }], statements,
   } }));
   assert.match(markup, /aria-label="최근 전망".*판단 근거.*Tesla expects revenue to rise next quarter\..*aria-label="이전 전망".*부정/s);
+  assert.match(markup, /role="meter"[^>]*aria-valuemin="-2"[^>]*aria-valuemax="2"[^>]*aria-valuenow="1"[^>]*aria-valuetext="긍정"[^>]*>.*left:75%/s);
   assert.equal(markup.match(/https:\/\/example\.com\/latest/g)?.length, 1);
   assert.doesNotMatch(markup, /Christmas|new app|전망 미확인/);
 });
@@ -104,6 +105,15 @@ test('pessimism about junk-rated AI builders is scoped to financing', () => {
   assert.equal(stance.level, -1);
   assert.equal(stance.scope[0], 'AI 인프라 자금 조달');
   assert.equal(stance.basis.original, headline);
+});
+
+test('a reviewed collected outlook requires the associated person and the supporting phrase', async () => {
+  const { reviewedCollectedOutlook } = await tsImport('./collectedOutlookReviews.ts', import.meta.url);
+  const statement = { statementId: 'xp_024e5e5b0c5b9179', personId: 'sam-altman',
+    quoteText: 'In the immediate term, the limiters on progress will be around monitorability and alignment.' };
+  assert.equal(reviewedCollectedOutlook(statement)?.level, 0);
+  assert.equal(reviewedCollectedOutlook({ ...statement, personId: 'different-speaker' }), undefined);
+  assert.equal(reviewedCollectedOutlook({ ...statement, quoteText: 'A general product announcement.' }), undefined);
 });
 
 test('skip non-outlook updates and keep the most recent assessment with its own date and source', () => {

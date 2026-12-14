@@ -198,6 +198,15 @@ const historicalVideos = {
   ],
   hsacademy: [
     {
+      videoId: '8bNQLRJxod4', seconds: 259, date: '2024-12-09',
+      headline: ["스테이블코인 경쟁에서 코인베이스 수혜 가능성","Coinbase could benefit from stablecoin competition"],
+      text: [
+        "미국의 테더 규제가 강화되면 USDC에 유리해질 수 있다며, 코인베이스를 트럼프 행정부의 장기 수혜 후보로 봤습니다.",
+        "The host said tighter US scrutiny of Tether could benefit USDC and saw Coinbase as a potential long-term beneficiary under Trump.",
+      ],
+      reviewedStance: { level: 1, scope: ["코인베이스와 스테이블코인","Coinbase and stablecoins"] },
+    },
+    {
       videoId: '5A_f16FC9PY', seconds: 173, date: '2025-04-15',
       headline: ["미국 증시 반등을 제약할 실물지표","Economic readings could limit a US equity rebound"],
       text: [
@@ -246,6 +255,15 @@ const historicalVideos = {
     },
   ],
   songteamjang: [
+    {
+      videoId: 'XsWlEUYNGm4', seconds: 38, date: '2026-01-08',
+      headline: ["엔비디아의 자율주행 기술이 테슬라 우위에 부담","Nvidia’s autonomous-driving technology could pressure Tesla’s lead"],
+      text: [
+        "CES에서 공개된 엔비디아의 자율주행 기술이 테슬라의 경쟁 우위를 약화할 수 있다고 봤습니다. 이를 반영해 테슬라 투자 비중 일부를 엔비디아로 옮길 계획을 밝혔습니다.",
+        "The host said Nvidia’s CES autonomous-driving announcements could erode Tesla’s competitive advantage and planned to shift part of his Tesla exposure to Nvidia.",
+      ],
+      reviewedStance: { level: -1, scope: ["테슬라 자율주행 경쟁력","Tesla’s autonomous-driving lead"] },
+    },
     {
       videoId: 'N1w6Wx9npp4', seconds: 1167, date: '2026-08-13',
       headline: ["중간선거 전 증시 부양과 장기금리 부담","Pre-election support and long-term rate pressure"],
@@ -326,6 +344,15 @@ const historicalVideos = {
     },
   ],
   kimdante: [
+    {
+      videoId: 'ZMEPzA-n1vg', seconds: 201, date: '2024-10-30',
+      headline: ["향후 10년간 AI가 상당한 업무를 대체할 가능성","AI could automate a material share of work in a decade"],
+      text: [
+        "AI의 성능과 비용을 비교한 논의를 바탕으로 향후 10년 안에 AI가 경제적으로 의미 있는 규모의 업무를 대체할 수 있다고 봤습니다.",
+        "After discussing AI performance and costs, the host said AI could automate an economically meaningful share of work within a decade.",
+      ],
+      reviewedStance: { level: 1, scope: ["AI 활용과 자동화","AI adoption and automation"] },
+    },
     {
       videoId: 'zxGw9SpmpBU', seconds: 1171, date: '2025-05-21',
       headline: ["구글이 AI 경쟁에서 주요 사업자로 남을 전망","Expects Google to remain a leading AI contender"],

@@ -2,18 +2,37 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { tsImport } from 'tsx/esm/api';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { assessStatementStance, latestStatementOutlook, outlookAvailabilityDate, sortStatementTimeline, statementOutlookHistory } from './statementStance.mjs';
 
 const source = readFileSync(new URL('./InvestorHistory.tsx', import.meta.url), 'utf8');
 const timeline = readFileSync(new URL('./CeoTimelineCandidate.tsx', import.meta.url), 'utf8');
 
-test('collected and reviewed statements show their own outlook assessment on the card', () => {
+test('the outlook timeline shows the latest assessment first and filters unrelated statements', async () => {
   assert.match(source, /evidence\?\.date === entry\.date && evidence\.url === entry\.url && evidence\.text\[1\] === entry\.text\[1\]/);
-  assert.match(timeline, /entries\.slice\(0, limit\)\.map\(entry => \{\s+const assessment = <StatementAssessment assessment=\{assessStatementStance\(stanceEvidenceFor\(entry\)\)/);
   assert.match(timeline, /reviewedStanceForEntry\(entry.personId, entry.sourced\)/);
   assert.match(timeline, /<CeoProfileDialog person=\{profilePerson\}/);
-  assert.doesNotMatch(timeline, /CeoOutlookHistory|MarketStance/);
   assert.doesNotMatch(source, /isLeopold|긍정 · 연구·생산성|부정 · 일자리·AI 통제 위험/);
+
+  const { CeoTimeline } = await tsImport('./CeoTimelineCandidate.tsx', import.meta.url);
+  const personId = 'fixture-person';
+  const statements = [
+    ['notice', '2026-12-14', 'Tesla Christmas/Holiday Update'],
+    ['latest', '2026-12-13', 'We launched a new app. Tesla expects revenue to rise next quarter.'],
+    ['older', '2026-12-12', 'Tesla expects revenue to decline next quarter.'],
+  ].map(([statementId, day, quoteText]) => ({
+    statementId, personId, kind: 'social_post', quoteText, quoteLanguage: 'en',
+    referenceDate: { value: day, precision: 'day', basis: 'written' },
+    evidence: [{ url: `https://example.com/${statementId}`, sourceName: 'Fixture' }],
+  }));
+  const markup = renderToStaticMarkup(createElement(CeoTimeline, { dataset: {
+    persons: [{ personId, displayName: 'Forecast fixture' }],
+    roles: [{ personId, companyName: 'Tesla' }], statements,
+  } }));
+  assert.match(markup, /aria-label="최근 전망".*판단 근거.*Tesla expects revenue to rise next quarter\..*aria-label="이전 전망".*부정/s);
+  assert.equal(markup.match(/https:\/\/example\.com\/latest/g)?.length, 1);
+  assert.doesNotMatch(markup, /Christmas|new app|전망 미확인/);
 });
 
 test('the reviewed Trump and Leopold outlooks are attached to their existing timeline cards', async () => {
@@ -62,9 +81,21 @@ test('only a directional outlook on a relevant subject receives a score', () => 
   assert.equal(evaluate('I never said Nvidia expects strong demand.', '엔비디아 수요는 견조할 것으로 예상했습니다.'), null);
   assert.equal(evaluate('Nvidia expects weak demand.', '엔비디아 수요가 늘어날 것으로 전망했습니다.'), null);
   assert.equal(evaluate('Tesla Christmas/Holiday Update https://t.co/example'), null);
+  assert.equal(evaluate('Access the Grok bot in Tesla!'), null);
+  assert.equal(evaluate('All vehicles produced with AI4 can be robotaxis.'), null);
   assert.equal(evaluate('Tesla will release the software update next month.'), null);
   assert.equal(evaluate('We’re starting to see AI safety bills. It’s too early for us to take a position.'), 0);
   assert.equal(evaluate('6.3 Astra can create complex software systems.'), null);
+});
+
+test('assessment evidence preserves both directions for a mixed outlook', () => {
+  const stance = assessStatementStance({
+    original: 'We shipped an app. Stocks have upside potential. The downside risk is meaningful.',
+    translation: '앱을 출시했습니다. 증시에 상승 여력이 있습니다. 하락 위험도 있습니다.',
+  });
+  assert.equal(stance.level, 0);
+  assert.equal(stance.basis.original, 'Stocks have upside potential. The downside risk is meaningful.');
+  assert.equal(stance.basis.translation, '증시에 상승 여력이 있습니다. 하락 위험도 있습니다.');
 });
 
 test('skip non-outlook updates and keep the most recent assessment with its own date and source', () => {

@@ -5,7 +5,8 @@ import { type InvestorEntry } from './investorArchive';
 type Localized = readonly [ko: string, en: string];
 type Entry = InvestorEntry;
 type Topic = { id: string; label: Localized; entries: Entry[] };
-type Stance = { level: -2 | -1 | 0 | 1 | 2; scope: Localized; evidence: Omit<Entry, 'headline'> };
+type StanceLevel = -2 | -1 | 0 | 1 | 2;
+type Stance = { level: StanceLevel; scope: Localized; evidence: Omit<Entry, 'headline'> };
 
 const fisherOutlook: Entry = {
   date: '2026-11-04',
@@ -256,23 +257,36 @@ const stanceLabels: Localized[] = [
   ['긍정', 'Bullish'], ['강한 긍정', 'Strongly bullish'],
 ];
 
-export function MarketStance({ personId, personName }: { personId: string; personName: string }) {
-  const { t } = useLang();
+export function reviewedStanceForEntry(personId: string, entry: Entry) {
   const stance = stanceEvidence[personId];
-  const label = !stance ? null : personId === 'stanley-druckenmiller'
-    ? t('중립·관망', 'Neutral / wait and see')
-    : t(...stanceLabels[stance.level + 2]);
-  return <section aria-label={t('시장 스탠스', 'Market stance')} className="tl-card tl-stance">
-    {stance ? <>
-      <p className="tl-stance-line"><strong>{label}</strong></p>
-      <div className="tl-stance-track" role="meter" aria-label={`${personName} · ${t(...stance.scope)}`}
-        aria-valuemin={-2} aria-valuemax={2} aria-valuenow={stance.level} aria-valuetext={label}>
-        <div className="relative h-1 rounded-full bg-gradient-to-r from-rose-500 via-slate-400 to-emerald-500">
-          <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-slate-950"
-            style={{left: `${(stance.level + 2) * 25}%`}}/>
-        </div>
+  const evidence = stance?.evidence;
+  return evidence?.date === entry.date && evidence.url === entry.url && evidence.text[1] === entry.text[1] ? stance : null;
+}
+
+export function MarketStance({ stance, date, dateBasis, personName, sourceUrl }: {
+  stance: { level: StanceLevel | null; scope: Localized | null };
+  date: string | null;
+  dateBasis?: string;
+  personName: string;
+  sourceUrl?: string;
+}) {
+  const { t } = useLang();
+  const { level, scope } = stance;
+  const label = level === null ? t('판단 보류', 'No clear stance') : t(...stanceLabels[level + 2]);
+  const topic = scope && t(...scope);
+  const basis = date ? `${date.replace(/-/g, '.')} · ${dateBasis || t('최신 발언', 'Latest statement')}` : t('발언 날짜 미확인', 'Statement date unconfirmed');
+  return <section aria-label={t('최신 발언 스탠스', 'Latest statement stance')} className="tl-card tl-stance">
+    <p className="tl-stance-line"><strong>{label}</strong>{topic && <span className="tl-muted">{topic}</span>}</p>
+    {level !== null && <div className="tl-stance-track" role="meter" aria-label={`${personName} · ${topic}`}
+      aria-valuemin={-2} aria-valuemax={2} aria-valuenow={level} aria-valuetext={label}>
+      <div className="relative h-1 rounded-full bg-gradient-to-r from-rose-500 via-slate-400 to-emerald-500">
+        <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-slate-950"
+          style={{left: `${(level + 2) * 25}%`}}/>
       </div>
-    </> : <p className="tl-muted">{t('평가 근거 부족', 'Insufficient evidence')}</p>}
+    </div>}
+    <p className="tl-stance-line tl-muted">{basis}{sourceUrl && <a className="tl-source" href={sourceUrl} target="_blank" rel="noreferrer">
+      {t('근거 발언', 'Source statement')} ↗
+    </a>}</p>
   </section>;
 }
 

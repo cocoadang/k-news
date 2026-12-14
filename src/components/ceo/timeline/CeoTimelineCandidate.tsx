@@ -1,5 +1,5 @@
 import { CeoProfileDialog } from './CeoProfileDialog';
-import { MarketStance, SourcedInvestorEntry, investorProfiles, stanceHistoryEntry } from './InvestorHistory';
+import { MarketStance, SourcedInvestorEntry, investorProfiles, reviewedStanceForEntry, stanceHistoryEntry } from './InvestorHistory';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { druckenmillerEntries, druckenmillerPersonId } from './DruckenmillerHistory';
 import { trumpPolicyEntries } from './TrumpPolicyHistory';
@@ -10,8 +10,9 @@ import { investorArchive, type InvestorEntry } from './investorArchive';
 import type { CeoDataset, CeoStatement } from '../../../ceo/types';
 import { leopoldProfile } from './filingProfiles';
 import { useLang, tr, getLang } from '../../../i18n';
+import { assessStatementStance, sortStatementTimeline } from './statementStance.mjs';
 
-type TimelineEntry = { key: string; personId: string; date: string | null } & (
+type TimelineEntry = { key: string; personId: string; date: string | null; publishedAt?: string | null } & (
   | { statement: CeoStatement; dateBasis: ReturnType<typeof effectiveDate> }
   | { sourced: InvestorEntry & { hideHeadline?: boolean } }
 );
@@ -20,7 +21,7 @@ const fmt = (d: string | null) => (d ? d.replace(/-/g, '.') : tr('날짜 미확�
 const DATE_BASIS_EN: Record<string, string> = { posted: 'Interview published · recording date unknown', spoken: 'Spoken', released: 'Press release', written: 'Posted', reported: 'Reported', video: 'Video posted', unknown: 'Date unconfirmed' };
 
 function statementSource(s: any) {
-  return s.evidence?.find((item: { url?: string }) => item?.url);
+  return s?.evidence?.find((item: { url?: string }) => item?.url);
 }
 
 function Source({ s }: { s: any }) {
@@ -202,14 +203,15 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
       if (!peopleById.has(personId) || !isComparableClaim(statement)) continue;
       if (sourcedByPerson.get(personId)?.some(entry => matchesSourcedEntry(statement, entry))) continue;
       const dateBasis = effectiveDate(statement);
-      add({ key: `${personId}:${statement.statementId}`, personId, date: dateBasis.value, statement, dateBasis });
+      const publishedAt = dateBasis.basis === 'spoken' ? null : statementSource(statement)?.articlePublishedAt;
+      add({ key: `${personId}:${statement.statementId}`, personId, date: dateBasis.value, publishedAt, statement, dateBasis });
     }
     const rank = (personId: string) => personId === 'donald-trump' ? 2 : financePeople.has(personId) ? 1 : 0;
     return {
       people: [...peopleById].map(([id, person]) => ({
         id, name: person.name, company: [...person.companies].join('·'), hasStatements: counts.has(id),
       })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0)),
-      timeline: [...entries.values()].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')),
+      timeline: sortStatementTimeline([...entries.values()]),
     };
   }, [dataset, lang, t]);
   const selected = people.find(person => person.id === selectedId)
@@ -218,10 +220,24 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
   const profilePerson = people.find(person => person.id === profilePersonId);
   const scopeKey = selected?.id ?? '';
   const entries = useMemo(() => timeline.filter(entry => entry.personId === scopeKey), [timeline, scopeKey]);
+  const latest = entries[0];
+  const statement = latest && 'statement' in latest ? latest.statement : null;
+  const sourced = latest && 'sourced' in latest ? latest.sourced : null;
+  const reviewed = sourced ? reviewedStanceForEntry(scopeKey, sourced) : null;
+  const stance = latest?.date ? assessStatementStance({
+    original: sourced?.text[1] || statement?.quoteText || '',
+    translation: sourced?.text[0] || (statement?.translationKo?.status === 'reviewed' ? statement.translationKo.text : ''),
+    scope: reviewed?.scope,
+    reviewedLevel: reviewed?.level,
+  }) : { level: null, scope: null };
+  const basis = latest && 'dateBasis' in latest
+    ? (lang === 'en' ? DATE_BASIS_EN[latest.dateBasis.basis] || latest.dateBasis.label : latest.dateBasis.label)
+    : undefined;
 
   return <section className="ceo-tl">
     <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId} onOpenProfile={setProfilePersonId}/>
-    {selected && <MarketStance personId={scopeKey} personName={selected.name}/>}
+    {selected && latest && <MarketStance stance={stance} date={latest.date} dateBasis={basis} personName={selected.name}
+      sourceUrl={sourced?.url || statementSource(statement)?.url}/>}
     {profilePerson && <CeoProfileDialog person={profilePerson} onClose={() => setProfilePersonId('')}/>}
     <TimelineList key={scopeKey} entries={entries}/>
   </section>;

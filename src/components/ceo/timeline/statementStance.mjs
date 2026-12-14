@@ -1,0 +1,57 @@
+/** @type {{label:readonly [string,string],pattern:RegExp}[]} */
+const topics = [
+  { label: ['AI 안전·규제', 'AI safety and regulation'], pattern: /\bAI safety\b|\bAI\b[^.\n]{0,45}\b(?:guardrails|regulation|safety bills?)\b|AI.{0,12}(?:안전|규제|통제)/iu },
+  { label: ['수요·실적 전망', 'Demand and business outlook'], pattern: /\b(?:earnings|revenue|profits?|margins?|demand|sales|guidance|cash flows?)\b|매출|실적|이익|수요|현금흐름/iu },
+  { label: ['시장·투자 전망', 'Market and investment outlook'], pattern: /\b(?:stocks?|valuations?|equities|recession|markets?|downside|upside|nasdaq|s&p 500)\b|주식|증시|시장|밸류에이션|경기침체/iu },
+  { label: ['경제·정책 전망', 'Economic and policy outlook'], pattern: /\b(?:economic|economy|inflation|tariffs?|corporate flight|interest rates?|exports?)\b|경기|경제|물가|관세|금리|수출/iu },
+  { label: ['AI 기술·생산성', 'AI technology and productivity'], pattern: /\b(?:AI|ChatGPT|Grok|Claude|Astra|Gemini|GPT|frontier models?|robotics?|productivity)\b|인공지능|생산성|AI.{0,10}(?:모델|기술)|로봇/iu },
+  { label: ['사업·제품 전망', 'Business and product outlook'], pattern: /\b(?:Tesla|Nvidia|Google|Microsoft|Anthropic|OpenAI|partnership|competition|production|robotaxis?)\b|테슬라|엔비디아|구글|마이크로소프트|앤트로픽|오픈AI|자율주행|사업|제품/iu },
+];
+
+const favorable = /\b(?:bullish on|optimistic about|upside potential|strong(?:er)? (?:consumer )?demand|demand (?:is |remains )?strong|robust (?:sales|demand|growth)|(?:raised|raising) (?:our |its )?(?:guidance|outlook|forecast)|(?:revenue|profits?|sales|margins?)\b[^.!?]{0,45}\b(?:grew|expanded|accelerated|increased|up from|beat|record high)|(?:rebounded|recovered|rallied)\b|(?:glad to see|welcom(?:e|es|ed)) (?:these|such|the) (?:efforts|rules|bills?|proposals?)|(?:models?|Astra|Claude|Gemini)\b[^.!?]{0,45}\b(?:advance|can create|improves? productivity))\b|(?:매출|이익|수요|실적)[^.?!]{0,24}(?:증가|성장|개선|늘었|늘어|상향|최고치)|(?:수요|성장세)가? (?:강|견조)|(?:증시|주식|수요)[^.?!]{0,20}(?:반등|회복)|(?:상승 여력|낙관|법안을? 환영|생산성[^.?!]{0,18}(?:높아|향상))/iu;
+const unfavorable = /\b(?:bearish on|pessimistic about|downside risk|real risk|weak(?:er|ening)? demand|demand (?:is )?(?:weak|falling)|(?:cut|lowered|lowering) (?:our |its )?(?:guidance|outlook|forecast)|(?:revenue|profits?|sales|margins?)\b[^.!?]{0,35}\b(?:fell|declined|shrank|deteriorated|contracted)|risk of (?:a )?(?:recession|collapse|oversupply|job losses)|overvalued)\b|(?:매출|이익|수요|실적)[^.?!]{0,24}(?:감소|둔화|악화|급락|하향)|과대평가|하락 위험|거품이 꺼질|경기침체 (?:가능성|위험)|공급 과잉.{0,20}(?:우려|위험)/iu;
+const cautious = /\b(?:too early (?:for (?:us|me|them) )?to (?:tell|take a position)|wait and see|hard to (?:call|predict|judge)|uncertain outlook|mixed outlook|capital preservation)\b|판단하기 어렵|아직 이르|관망|자본 보전|전망.{0,12}불확실/iu;
+const contextNeedsReview = /\b(?:no longer|not|never|isn[’']?t|aren[’']?t|wasn[’']?t|won[’']?t|don[’']?t|doesn[’']?t|didn[’']?t|without|rumou?rs?)\b|않(?:다|는|고|을|았|습니다)|아니(?:다|라|라고|라는|라고요|고)|없(?:다|는|다고|을)|반박|루머|소문/iu;
+
+/** @param {string} text @returns {-1|0|1|null|'unclear'} */
+function classify(text) {
+  const claims = text.replace(/https?:\/\/\S+/g, '').split(/[!?。！？\n]+|\.(?=\s|$)/u);
+  const directional = claims.filter(claim => favorable.test(claim) || unfavorable.test(claim));
+  if (directional.some(claim => contextNeedsReview.test(claim))) return 'unclear';
+  const positive = directional.some(claim => favorable.test(claim));
+  const negative = directional.some(claim => unfavorable.test(claim));
+  if (cautious.test(text) || (positive && negative)) return 0;
+  return positive ? 1 : negative ? -1 : null;
+}
+
+/**
+ * @param {{original:string,translation?:string,scope?:readonly [string,string],reviewedLevel?:-2|-1|0|1|2}} evidence
+ * @returns {{level:-2|-1|0|1|2|null,scope:readonly [string,string]|null}}
+ */
+export function assessStatementStance({ original, translation = '', scope, reviewedLevel }) {
+  const topic = scope || topics.find(({ pattern }) => pattern.test(original) || pattern.test(translation))?.label;
+  if (!topic) return { level: null, scope: null };
+  if (reviewedLevel !== undefined) return { level: reviewedLevel, scope: topic };
+  const originalLevel = classify(original);
+  const translatedLevel = classify(translation);
+  if (originalLevel === 'unclear' || translatedLevel === 'unclear') return { level: null, scope: topic };
+  const level = originalLevel === null ? translatedLevel
+    : translatedLevel !== null && translatedLevel !== originalLevel ? null : originalLevel;
+  return { level, scope: topic };
+}
+
+/** @param {{date:string|null, publishedAt?:string|null}} entry */
+function publishedTime(entry) {
+  if (!entry.publishedAt || /T00:00:00(?:\.0+)?(?:Z|\+00:00)$/.test(entry.publishedAt)) return null;
+  const time = Date.parse(entry.publishedAt);
+  return Number.isFinite(time) ? time : null;
+}
+
+/** @template {{date:string|null, publishedAt?:string|null}} T @param {T[]} entries */
+export function sortStatementTimeline(entries) {
+  return entries.sort((a, b) => {
+    const day = (b.date ?? '').localeCompare(a.date ?? '');
+    if (day !== 0) return day;
+    return (publishedTime(b) ?? -Infinity) - (publishedTime(a) ?? -Infinity) || 0;
+  });
+}

@@ -179,15 +179,16 @@ test('Crypto PLUS discovers individual episodes and summarizes imported complete
  assert.equal((await runtime.importTranscript({...input,text})).status,'already_recorded');
 });
 
-test('the three investing channels require public captions and publish to the web only',async()=>{
- const x=setup({deliveryMode:'immediate',recipient:PUBLIC_CHANNEL_ID,supadataApproved:true,vidiqApproved:true});
+test('the investing channels require public captions and publish to the web only',async()=>{
+ const budget=100*INVESTING_CHANNELS.length;
+ const x=setup({deliveryMode:'immediate',recipient:PUBLIC_CHANNEL_ID,supadataApproved:true,vidiqApproved:true,dailySummaryMicros:budget,monthlySummaryMicros:budget});
  const episodes=INVESTING_CHANNELS.map((p,i)=>({...video(`investVid0${i}`),channelId:p.channelId,title:'금리와 미국 주식 전망',durationSeconds:1140}));
  x.deps.discovery={list:async channel=>episodes.filter(e=>e.channelId===channel).flatMap(e=>[e,{...e,id:'unlisted001',visibility:'unlisted'},{...e,id:'shorttest01',durationSeconds:90,isShort:true}])};
  const unused=()=>assert.fail('native caption providers must not run');
  x.deps.supadata={balance:unused,get:unused};x.deps.captions={balance:unused,get:unused};
  const runtime=x.run();
  await runtime.run();
- assert.equal(Object.keys(x.store.state.videos).length,3);
+ assert.equal(Object.keys(x.store.state.videos).length,INVESTING_CHANNELS.length);
  for(const [index,episode] of episodes.entries()){
    const state=x.store.state.videos[episode.id];
    assert.deepEqual(state.programmes,[INVESTING_CHANNELS[index].id]);
@@ -200,7 +201,11 @@ test('the three investing channels require public captions and publish to the we
  }
  await runtime.run();
  assert.equal(x.sent.length,0);
- for(const episode of episodes)assert.ok(x.store.state.videos[episode.id].parts.every(part=>part.status==='sent'&&part.webOnly));
+ for(const episode of episodes){
+   const record=x.store.state.videos[episode.id];
+   assert.equal(record.stage,'sent');
+   assert.ok(record.parts.every(part=>part.status==='sent'&&part.webOnly));
+ }
 });
 
 test('validator version changes never reset an already consumed allowance',async()=>{

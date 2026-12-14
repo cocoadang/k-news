@@ -70,6 +70,53 @@ export function latestStatementOutlook(entries, evidenceFor) {
   return null;
 }
 
+const dateInSeoul = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit'});
+
+/** @param {string|null} date @param {string|null} [publishedAt] */
+export function outlookAvailabilityDate(date, publishedAt) {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const day = Date.parse(date);
+  if (!Number.isFinite(day) || new Date(day).toISOString().slice(0,10)!==date) return null;
+  const publication = publishedAt ? Date.parse(publishedAt) : NaN;
+  if (!Number.isFinite(publication)) return date;
+  const publicDay = dateInSeoul.format(publication);
+  return publicDay > date ? publicDay : date;
+}
+
+/**
+ * @template {{date:string|null}} T
+ * @param {T[]} entries Newest first. A later same-day entry wins within its topic.
+ * @param {(entry:T)=>Parameters<typeof assessStatementStance>[0]} evidenceFor
+ * @param {(entry:T)=>{publishedAt?:string|null,companyId?:string}} contextFor
+ */
+export function statementOutlookHistory(entries, evidenceFor, contextFor) {
+  /** @type {Map<string,{key:string,scope:readonly [string,string],companyId?:string,points:Map<string,{entry:T,date:string,level:-2|-1|0|1|2,rank:number}>}>} */
+  const groups = new Map();
+  for (const [rank,entry] of entries.entries()) {
+    const { publishedAt, companyId } = contextFor(entry);
+    const date = outlookAvailabilityDate(entry.date, publishedAt);
+    if (!date) continue;
+    const evidence = evidenceFor(entry);
+    const { level, scope } = assessStatementStance(evidence);
+    if (level===null || !scope) continue;
+    const key = JSON.stringify([scope[1], evidence.scope ? null : companyId || null]);
+    const group = groups.get(key) ?? { key, scope, companyId: evidence.scope ? undefined : companyId, points: new Map() };
+    if (!group.points.has(date)) group.points.set(date, {entry,date,level,rank});
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({key,scope,companyId,points})=>{
+    let newestRank=Infinity;
+    const history=[];
+    for (const {rank,...point} of [...points.values()].sort((a,b)=>a.date.localeCompare(b.date))) {
+      if (rank>=newestRank) continue;
+      newestRank=rank;
+      history.push(point);
+    }
+    return {key,scope,companyId,points:history};
+  })
+    .sort((a,b)=>b.points.at(-1).date.localeCompare(a.points.at(-1).date));
+}
+
 /** @param {{date:string|null, publishedAt?:string|null}} entry */
 function publishedTime(entry) {
   if (!entry.publishedAt || /T00:00:00(?:\.0+)?(?:Z|\+00:00)$/.test(entry.publishedAt)) return null;

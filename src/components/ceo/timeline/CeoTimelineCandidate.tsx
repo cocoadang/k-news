@@ -10,7 +10,7 @@ import { investorArchive, type InvestorEntry } from './investorArchive';
 import type { CeoDataset, CeoStatement } from '../../../ceo/types';
 import { leopoldProfile } from './filingProfiles';
 import { useLang, tr, getLang } from '../../../i18n';
-import { assessStatementStance, sortStatementTimeline } from './statementStance.mjs';
+import { latestStatementOutlook, sortStatementTimeline } from './statementStance.mjs';
 
 type TimelineEntry = { key: string; personId: string; date: string | null; publishedAt?: string | null } & (
   | { statement: CeoStatement; dateBasis: ReturnType<typeof effectiveDate> }
@@ -220,24 +220,23 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
   const profilePerson = people.find(person => person.id === profilePersonId);
   const scopeKey = selected?.id ?? '';
   const entries = useMemo(() => timeline.filter(entry => entry.personId === scopeKey), [timeline, scopeKey]);
-  const latest = entries[0];
-  const statement = latest && 'statement' in latest ? latest.statement : null;
-  const sourced = latest && 'sourced' in latest ? latest.sourced : null;
-  const reviewed = sourced ? reviewedStanceForEntry(scopeKey, sourced) : null;
-  const stance = latest?.date ? assessStatementStance({
-    original: sourced?.text[1] || statement?.quoteText || '',
-    translation: sourced?.text[0] || (statement?.translationKo?.status === 'reviewed' ? statement.translationKo.text : ''),
-    scope: reviewed?.scope,
-    reviewedLevel: reviewed?.level,
-  }) : { level: null, scope: null };
-  const basis = latest && 'dateBasis' in latest
-    ? (lang === 'en' ? DATE_BASIS_EN[latest.dateBasis.basis] || latest.dateBasis.label : latest.dateBasis.label)
-    : undefined;
+  const outlook = useMemo(() => latestStatementOutlook(entries, entry => {
+    if ('sourced' in entry) {
+      const reviewed = reviewedStanceForEntry(entry.personId, entry.sourced);
+      return { original: entry.sourced.text[1], translation: entry.sourced.text[0], scope: reviewed?.scope, reviewedLevel: reviewed?.level };
+    }
+    const { quoteText, translationKo } = entry.statement;
+    return { original: quoteText || '', translation: translationKo?.status === 'reviewed' ? translationKo.text : '' };
+  }), [entries]);
+  const outlookEntry = outlook?.entry;
+  const dateBasis = outlookEntry && 'statement' in outlookEntry ? outlookEntry.dateBasis : null;
+  const basis = dateBasis && (lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label);
+  const outlookSource = outlookEntry && ('sourced' in outlookEntry ? outlookEntry.sourced.url : statementSource(outlookEntry.statement)?.url);
 
   return <section className="ceo-tl">
     <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId} onOpenProfile={setProfilePersonId}/>
-    {selected && latest && <MarketStance stance={stance} date={latest.date} dateBasis={basis} personName={selected.name}
-      sourceUrl={sourced?.url || statementSource(statement)?.url}/>}
+    {selected && outlook && <MarketStance stance={outlook.stance} date={outlook.date} dateBasis={basis || undefined}
+      personName={selected.name} sourceUrl={outlookSource}/>}
     {profilePerson && <CeoProfileDialog person={profilePerson} onClose={() => setProfilePersonId('')}/>}
     <TimelineList key={scopeKey} entries={entries}/>
   </section>;

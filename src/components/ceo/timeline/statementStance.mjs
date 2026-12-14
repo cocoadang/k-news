@@ -12,15 +12,29 @@ const favorable = /\b(?:bullish on|optimistic about|upside potential|strong(?:er
 const unfavorable = /\b(?:bearish on|pessimistic about|downside risk|real risk|weak(?:er|ening)? demand|demand (?:is )?(?:weak|falling)|(?:cut|lowered|lowering) (?:our |its )?(?:guidance|outlook|forecast)|(?:revenue|profits?|sales|margins?)\b[^.!?]{0,35}\b(?:fell|declined|shrank|deteriorated|contracted)|risk of (?:a )?(?:recession|collapse|oversupply|job losses)|overvalued)\b|(?:매출|이익|수요|실적)[^.?!]{0,24}(?:감소|둔화|악화|급락|하향)|과대평가|하락 위험|거품이 꺼질|경기침체 (?:가능성|위험)|공급 과잉.{0,20}(?:우려|위험)/iu;
 const cautious = /\b(?:too early (?:for (?:us|me|them) )?to (?:tell|take a position)|wait and see|hard to (?:call|predict|judge)|uncertain outlook|mixed outlook|capital preservation)\b|판단하기 어렵|아직 이르|관망|자본 보전|전망.{0,12}불확실/iu;
 const contextNeedsReview = /\b(?:no longer|not|never|isn[’']?t|aren[’']?t|wasn[’']?t|won[’']?t|don[’']?t|doesn[’']?t|didn[’']?t|without|rumou?rs?)\b|않(?:다|는|고|을|았|습니다)|아니(?:다|라|라고|라는|라고요|고)|없(?:다|는|다고|을)|반박|루머|소문/iu;
+const forwardLooking = /\b(?:expect(?:s|ed)?|forecast(?:s|ed)?|predict(?:s|ed)?|anticipat(?:e|es|ed)|project(?:s|ed)|guidance|outlook|will|could|next (?:month|year|quarter)|long[ -]term|future|prospects?|committed to leading|positioning for)\b|전망|예상|예측|향후|앞으로|다음 분기|내년|장기적으로|(?:될|할|늘|줄|오를|떨어질) 것으로|가능성|위험 요인|기회/iu;
+const outlookPosition = /\b(?:bullish|bearish|optimistic|pessimistic|upside potential|downside risk|real risk|risk of|risks|little hope|overvalued|can trigger|demand remains (?:weak|strong)|supports? US equities)\b|상승 여력|하락 위험|거품이 꺼질 수|과대평가|낙관|비관|우호적/iu;
+const growthOutlook = /\b(?:revenue|profits?|sales|margins?|demand|productivity)\b[^.!?]{0,45}\b(?:rise|grow|increase|improve|accelerate|expand)\b|\b(?:grow|increase|improve|expand)\b[^.!?]{0,20}\b(?:revenue|sales|profits?|margins?|productivity)\b|\b(?:better than expected|above (?:prior |market )?expectations)\b/iu;
+const downsideOutlook = /\b(?:little hope|bearish|pessimistic|burst a bubble)\b|\b(?:revenue|profits?|sales|margins?|demand)\b[^.!?]{0,42}\b(?:fall|decline|shrink|deteriorate|contract|slow)\b|(?:시장|경기|수요|매출)[^.!?]{0,24}(?:하락|위축|둔화)/iu;
+
+/** @param {string} text */
+function outlookClaims(text) {
+  return text.replace(/https?:\/\/\S+/g, '').split(/[!?。！？\n]+|\.(?=\s|$)/u)
+    .filter(claim => forwardLooking.test(claim) || outlookPosition.test(claim) || cautious.test(claim));
+}
 
 /** @param {string} text @returns {-1|0|1|null|'unclear'} */
 function classify(text) {
-  const claims = text.replace(/https?:\/\/\S+/g, '').split(/[!?。！？\n]+|\.(?=\s|$)/u);
-  const directional = claims.filter(claim => favorable.test(claim) || unfavorable.test(claim));
-  if (directional.some(claim => contextNeedsReview.test(claim))) return 'unclear';
-  const positive = directional.some(claim => favorable.test(claim));
-  const negative = directional.some(claim => unfavorable.test(claim));
-  if (cautious.test(text) || (positive && negative)) return 0;
+  const claims = outlookClaims(text);
+  const directional = claims.flatMap(claim => {
+    const positive = favorable.test(claim) || growthOutlook.test(claim);
+    const negative = unfavorable.test(claim) || downsideOutlook.test(claim);
+    return positive || negative ? [{ claim, positive, negative }] : [];
+  });
+  if (directional.some(({ claim }) => contextNeedsReview.test(claim))) return 'unclear';
+  const positive = directional.some(result => result.positive);
+  const negative = directional.some(result => result.negative);
+  if (claims.some(claim => cautious.test(claim)) || (positive && negative)) return 0;
   return positive ? 1 : negative ? -1 : null;
 }
 
@@ -31,13 +45,29 @@ function classify(text) {
 export function assessStatementStance({ original, translation = '', scope, reviewedLevel }) {
   const topic = scope || topics.find(({ pattern }) => pattern.test(original) || pattern.test(translation))?.label;
   if (!topic) return { level: null, scope: null };
-  if (reviewedLevel !== undefined) return { level: reviewedLevel, scope: topic };
+  if (reviewedLevel !== undefined && (outlookClaims(original).length || outlookClaims(translation).length)) {
+    return { level: reviewedLevel, scope: topic };
+  }
   const originalLevel = classify(original);
   const translatedLevel = classify(translation);
   if (originalLevel === 'unclear' || translatedLevel === 'unclear') return { level: null, scope: topic };
   const level = originalLevel === null ? translatedLevel
     : translatedLevel !== null && translatedLevel !== originalLevel ? null : originalLevel;
   return { level, scope: topic };
+}
+
+/**
+ * @template {{date:string|null}} T
+ * @param {T[]} entries Newest first, in the same order as the statement history.
+ * @param {(entry:T)=>Parameters<typeof assessStatementStance>[0]} evidenceFor
+ */
+export function latestStatementOutlook(entries, evidenceFor) {
+  for (const entry of entries) {
+    if (!entry.date) continue;
+    const { level, scope } = assessStatementStance(evidenceFor(entry));
+    if (level !== null && scope) return { entry, date: entry.date, stance: { level, scope } };
+  }
+  return null;
 }
 
 /** @param {{date:string|null, publishedAt?:string|null}} entry */

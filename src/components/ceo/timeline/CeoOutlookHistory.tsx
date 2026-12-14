@@ -21,7 +21,7 @@ const outlookLabels = [
   ['부정', 'Negative'], ['중립·신중', 'Neutral / cautious'], ['긍정', 'Positive'],
 ] as const;
 
-export function CeoOutlookHistory({ series }: { series: OutlookSeries[] }) {
+export function CeoOutlookHistory({ series, isCreator = false }: { series: OutlookSeries[]; isCreator?: boolean }) {
   const { t } = useLang();
   const topicId = useId();
   const [topicKey, setTopicKey] = useState('');
@@ -43,7 +43,9 @@ export function CeoOutlookHistory({ series }: { series: OutlookSeries[] }) {
       {series.length === 1 && <span className="tl-muted">{t(...current.scope)}</span>}
     </div>
     {current ? <OutlookTrack key={current.key} points={current.points}/> :
-      <p className="tl-muted">{t('날짜가 확인된 전망 발언이 없습니다.', 'No dated outlook statements are available.')}</p>}
+      <p className="tl-muted">{isCreator
+        ? t('진행자의 전망이 확인된 발언이 없습니다.', 'No verified host outlook is available.')
+        : t('날짜가 확인된 전망 발언이 없습니다.', 'No dated outlook statements are available.')}</p>}
   </section>;
 }
 

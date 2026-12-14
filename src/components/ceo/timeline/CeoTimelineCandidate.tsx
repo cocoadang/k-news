@@ -1,4 +1,5 @@
 import { CeoProfileDialog } from './CeoProfileDialog';
+import { CeoOutlookHistory, type OutlookSeries } from './CeoOutlookHistory';
 import { MarketStance, SourcedInvestorEntry, investorProfiles, reviewedStanceForEntry, stanceHistoryEntry } from './InvestorHistory';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { druckenmillerEntries, druckenmillerPersonId } from './DruckenmillerHistory';
@@ -10,7 +11,7 @@ import { investorArchive, type InvestorEntry } from './investorArchive';
 import type { CeoDataset, CeoStatement } from '../../../ceo/types';
 import { leopoldProfile } from './filingProfiles';
 import { useLang, tr, getLang } from '../../../i18n';
-import { latestStatementOutlook, sortStatementTimeline } from './statementStance.mjs';
+import { latestStatementOutlook, sortStatementTimeline, statementOutlookHistory } from './statementStance.mjs';
 
 type TimelineEntry = { key: string; personId: string; date: string | null; publishedAt?: string | null } & (
   | { statement: CeoStatement; dateBasis: ReturnType<typeof effectiveDate> }
@@ -22,6 +23,15 @@ const DATE_BASIS_EN: Record<string, string> = { posted: 'Interview published · 
 
 function statementSource(s: any) {
   return s?.evidence?.find((item: { url?: string }) => item?.url);
+}
+
+function stanceEvidenceFor(entry: TimelineEntry) {
+  if ('sourced' in entry) {
+    const reviewed = reviewedStanceForEntry(entry.personId, entry.sourced);
+    return { original: entry.sourced.text[1], translation: entry.sourced.text[0], scope: reviewed?.scope, reviewedLevel: reviewed?.level };
+  }
+  const { quoteText, translationKo } = entry.statement;
+  return { original: quoteText || '', translation: translationKo?.status === 'reviewed' ? translationKo.text : '' };
 }
 
 function Source({ s }: { s: any }) {
@@ -220,14 +230,27 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
   const profilePerson = people.find(person => person.id === profilePersonId);
   const scopeKey = selected?.id ?? '';
   const entries = useMemo(() => timeline.filter(entry => entry.personId === scopeKey), [timeline, scopeKey]);
-  const outlook = useMemo(() => latestStatementOutlook(entries, entry => {
-    if ('sourced' in entry) {
-      const reviewed = reviewedStanceForEntry(entry.personId, entry.sourced);
-      return { original: entry.sourced.text[1], translation: entry.sourced.text[0], scope: reviewed?.scope, reviewedLevel: reviewed?.level };
-    }
-    const { quoteText, translationKo } = entry.statement;
-    return { original: quoteText || '', translation: translationKo?.status === 'reviewed' ? translationKo.text : '' };
-  }), [entries]);
+  const outlook = useMemo(() => latestStatementOutlook(entries, stanceEvidenceFor), [entries]);
+  const profileHistory = useMemo<OutlookSeries[]>(() => {
+    if (!profilePersonId) return [];
+    const profileEntries = timeline.filter(entry => entry.personId === profilePersonId);
+    const groups = statementOutlookHistory(profileEntries, stanceEvidenceFor, entry => {
+      if ('sourced' in entry) return {};
+      return { publishedAt: statementSource(entry.statement)?.articlePublishedAt, companyId: entry.statement.companyId };
+    });
+    return groups.map(group => ({
+      key: group.key,
+      scope: group.scope,
+      company: groups.some(other => other.key !== group.key && other.scope[1] === group.scope[1])
+        ? dataset.roles.find(role => role.companyId === group.companyId)?.companyName : undefined,
+      points: group.points.map(({ entry, date, level }) => {
+        if ('sourced' in entry) return { date, level, statementDate: entry.date || date, text: t(...entry.sourced.text), sourceUrl: entry.sourced.url };
+        const { statement } = entry;
+        const text = lang === 'en' ? statement.quoteText : displaySummary(statement)?.summary || displayText(statement).text;
+        return { date, level, statementDate: entry.date || date, text: shortExcerpt(text || ''), sourceUrl: statementSource(statement)?.url };
+      }),
+    }));
+  }, [profilePersonId, timeline, dataset.roles, lang, t]);
   const outlookEntry = outlook?.entry;
   const dateBasis = outlookEntry && 'statement' in outlookEntry ? outlookEntry.dateBasis : null;
   const basis = dateBasis && (lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label);
@@ -237,7 +260,8 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
     <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId} onOpenProfile={setProfilePersonId}/>
     {selected && outlook && <MarketStance stance={outlook.stance} date={outlook.date} dateBasis={basis || undefined}
       personName={selected.name} sourceUrl={outlookSource}/>}
-    {profilePerson && <CeoProfileDialog person={profilePerson} onClose={() => setProfilePersonId('')}/>}
+    {profilePerson && <CeoProfileDialog person={profilePerson} outlookHistory={<CeoOutlookHistory series={profileHistory}/>}
+      onClose={() => setProfilePersonId('')}/>}
     <TimelineList key={scopeKey} entries={entries}/>
   </section>;
 }

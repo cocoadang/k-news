@@ -2,6 +2,11 @@ export const INVESTING_CHANNELS=Object.freeze([
   Object.freeze({id:'wisdomtooth',name:'위즈덤투스',nameEn:'Wisdom Tooth',channelId:'UCiAM9aJjVTmhtYgj0cyTPzA'}),
   Object.freeze({id:'hsacademy',name:'이효석아카데미',nameEn:'Lee Hyo-seok Academy',channelId:'UCxvdCnvGODDyuvnELnLkQWw'}),
   Object.freeze({id:'wsaj',name:'월가아재',nameEn:'Wall Street Ajae',channelId:'UCpqD9_OJNtF6suPpi6mOQCQ'}),
+  Object.freeze({id:'songteamjang',name:'송팀장',nameEn:'Song Teamjang',channelId:'UCC8IAk37ddIvOqoo9yXKjqA'}),
+  Object.freeze({id:'kpunch',name:'박종훈의 지식한방',nameEn:'Park Jong-hoon’s Knowledge Punch',channelId:'UCOB62fKRT7b73X7tRxMuN2g'}),
+  Object.freeze({id:'economyreader',name:'경제읽어주는남자',nameEn:'EconomyReader',channelId:'UC3pfEoxaRDT6hvZZjpHu7Tg'}),
+  Object.freeze({id:'jeoningu',name:'전인구경제연구소',nameEn:'Jun’s Economy Lab',channelId:'UCznImSIaxZR7fdLCICLdgaQ'}),
+  Object.freeze({id:'kimdante',name:'김단테',nameEn:'Kim Dante',channelId:'UCKTMvIu9a4VGSrpWy-8bUrQ'}),
 ]);
 
 export const PROGRAMMES=Object.freeze([

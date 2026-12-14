@@ -19,7 +19,7 @@ test('unrecognized publication provenance cannot bypass held state',()=>{
  assert.equal(publicSummaryLibrary({videos:{x:{video:{id:'abcdefghijk'},publication:{source:'user_authored',reviewStatus:'approved',summary:'x'}}}}).videos.length,0);
 });
 
-test('all three new filters have a reviewed summary and reject unverified caption provenance',()=>{
+test('each investing channel has a reviewed summary and rejects unverified caption provenance',()=>{
   const state = {videos:{
     wrong:{video:{id:'anonymous01',title:'Not validated'},programmes:['wisdomtooth'],source:{method:'supadata_native'},stage:'sent',parts:[{text:'hidden'}]},
     correct:{video:{id:'anonymous02',title:'Trusted captions'},programmes:['wsaj'],source:{method:'youtube_ui'},stage:'sent',parts:[{text:'public'}]},

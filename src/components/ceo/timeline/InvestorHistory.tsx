@@ -229,7 +229,7 @@ const stanceEvidence: Record<string, Stance> = {
   },
 };
 
-const stanceLabels: Localized[] = [
+export const stanceLabels: readonly Localized[] = [
   ['강한 부정', 'Strongly bearish'], ['부정', 'Bearish'], ['중립·신중', 'Neutral / cautious'],
   ['긍정', 'Bullish'], ['강한 긍정', 'Strongly bullish'],
 ];

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { tsImport } from 'tsx/esm/api';
-import { assessStatementStance, latestStatementOutlook, sortStatementTimeline } from './statementStance.mjs';
+import { assessStatementStance, latestStatementOutlook, outlookAvailabilityDate, sortStatementTimeline, statementOutlookHistory } from './statementStance.mjs';
 
 const source = readFileSync(new URL('./InvestorHistory.tsx', import.meta.url), 'utf8');
 const timeline = readFileSync(new URL('./CeoTimelineCandidate.tsx', import.meta.url), 'utf8');
@@ -80,4 +80,23 @@ test('skip non-outlook updates and keep the most recent assessment with its own 
   assert.equal(latest.stance.level, 0);
   assert.equal(latestStatementOutlook(rows.slice(0, 2), row => row), null);
   assert.equal(latestStatementOutlook(rows.slice(-1), row => row), null);
+});
+
+test('historical outlooks stay within one subject and use dates when the evidence was public', () => {
+  const entries = sortStatementTimeline([
+    { date:'2026-12-10', original:'Nvidia expects revenue to grow.', companyId:'nvda', publishedAt:'2026-12-10T15:30:00Z' },
+    { date:'2026-12-09', original:'Nvidia expects revenue to decline.', companyId:'nvda' },
+    { date:'2026-12-08', original:'Nvidia expects revenue to rise.', companyId:'nvda', publishedAt:'2026-12-13T09:00:00Z' },
+    { date:'2026-12-08', original:'Tesla expects revenue to decline.', companyId:'tsla' },
+    { date:'2026-12-07', original:'Nvidia will release the software update next month.', companyId:'nvda' },
+    { date:'2026-12-05', original:'AI safety bills are being discussed. It is too early to take a position.' },
+    { date:'2026-11', original:'Nvidia expects revenue to fall.', companyId:'nvda' },
+  ]);
+  assert.equal(outlookAvailabilityDate('2026-12-10','2026-12-10T15:30:00Z'),'2026-12-11');
+  assert.equal(outlookAvailabilityDate('2026-02-30'),null);
+  const history = statementOutlookHistory(entries, entry=>entry, entry=>entry);
+  const changes = history.find(group=>group.companyId==='nvda').points;
+  assert.deepEqual(changes.map(({date,level})=>[date,level]),[['2026-12-09',-1],['2026-12-11',1]]);
+  assert.equal(history.find(group=>group.companyId==='tsla').points.length,1);
+  assert.equal(history.find(group=>group.scope[0]==='AI 안전·규제').points[0].level,0);
 });

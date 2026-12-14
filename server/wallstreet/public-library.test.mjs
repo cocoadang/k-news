@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {publicSummaryLibrary} from './library.mjs';
-import {reviewedCryptoSummaries} from './reviewedCryptoSummaries.mjs';
-import {CRYPTO_PLUS_FROM} from './programmes.mjs';
+import {reviewedCryptoSummaries,reviewedVideoIds,reviewedVideoSummaries} from './reviewedCryptoSummaries.mjs';
+import {CRYPTO_PLUS_FROM,INVESTING_CHANNELS} from './programmes.mjs';
 test('public projection includes reviewed publication while preserving automatic hold',()=>{
  const record={video:{id:'LtT_k6wCOek',title:'title',publishedAt:1},programmes:['wallstreet','private'],stage:'text_review_required',transcript:'PRIVATE',recipient:'PRIVATE',cost:'PRIVATE',publication:{source:'transcript_review',reviewStatus:'approved',summary:'Eight detailed topics',reviewHash:'PRIVATE'}};
  const before=JSON.stringify(record),result=publicSummaryLibrary({videos:{x:record},budgets:{private:1}});
@@ -17,6 +17,23 @@ test('supervised trial remains labelled separately from automatic summaries',()=
 });
 test('unrecognized publication provenance cannot bypass held state',()=>{
  assert.equal(publicSummaryLibrary({videos:{x:{video:{id:'abcdefghijk'},publication:{source:'user_authored',reviewStatus:'approved',summary:'x'}}}}).videos.length,0);
+});
+
+test('all three new filters have a reviewed summary and reject unverified caption provenance',()=>{
+  const state = {videos:{
+    wrong:{video:{id:'anonymous01',title:'Not validated'},programmes:['wisdomtooth'],source:{method:'supadata_native'},stage:'sent',parts:[{text:'hidden'}]},
+    correct:{video:{id:'anonymous02',title:'Trusted captions'},programmes:['wsaj'],source:{method:'youtube_ui'},stage:'sent',parts:[{text:'public'}]},
+  }};
+  const {videos}=publicSummaryLibrary(state,reviewedVideoSummaries());
+  assert(!videos.some(video=>video.id==='anonymous01'));
+  assert(videos.some(video=>video.id==='anonymous02'));
+  assert.equal(new Set(reviewedVideoIds).size,reviewedVideoIds.length);
+  for(const channel of INVESTING_CHANNELS){
+    const seed=videos.find(video=>video.programmes.includes(channel.id)&&video.source==='transcript_review');
+    assert(seed);
+    assert(reviewedVideoIds.includes(seed.id));
+    assert((seed.summary.match(/&t=\d+s/g)||[]).length>=4);
+  }
 });
 
 test('recent Crypto PLUS is public with YouTube UI provenance; legacy entries stay hidden',()=>{

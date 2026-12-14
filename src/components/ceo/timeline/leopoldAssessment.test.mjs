@@ -1,18 +1,39 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { tsImport } from 'tsx/esm/api';
 import { assessStatementStance, latestStatementOutlook, sortStatementTimeline } from './statementStance.mjs';
 
 const source = readFileSync(new URL('./InvestorHistory.tsx', import.meta.url), 'utf8');
 const timeline = readFileSync(new URL('./CeoTimelineCandidate.tsx', import.meta.url), 'utf8');
 
 test('the shared rating uses the latest outlook, with reviewed ratings tied to the exact evidence', () => {
-  assert.match(source, /const leopoldAssessment: Stance = \{\s*level: 2,\s*scope: \['AI 기술·산업 전망'/);
   assert.match(source, /evidence\?\.date === entry\.date && evidence\.url === entry\.url && evidence\.text\[1\] === entry\.text\[1\]/);
   assert.match(timeline, /latestStatementOutlook\(entries,/);
   assert.match(timeline, /reviewedStanceForEntry\(entry.personId, entry.sourced\)/);
   assert.match(timeline, /<MarketStance stance=\{outlook.stance\} date=\{outlook.date\}/);
   assert.doesNotMatch(source, /isLeopold|긍정 · 연구·생산성|부정 · 일자리·AI 통제 위험/);
+});
+
+test('the reviewed Trump and Leopold outlooks are attached to their existing timeline cards', async () => {
+  const [{ investorArchive }, { trumpPolicyEntries }, { reviewedStanceForEntry }] = await Promise.all([
+    tsImport('./investorArchive.ts', import.meta.url),
+    tsImport('./TrumpPolicyHistory.tsx', import.meta.url),
+    tsImport('./InvestorHistory.tsx', import.meta.url),
+  ]);
+  const examples = [
+    { id: 'leopold-aschenbrenner', level: 2, host: 'www.newyorker.com', entries: investorArchive['leopold-aschenbrenner'] },
+    { id: 'donald-trump', level: 1, host: 'pressroom.versantmedia.com', entries: trumpPolicyEntries.map(entry => ({ ...entry, source: entry.source[0] })) },
+  ];
+  for (const { id, entries, level, host } of examples) {
+    const outlook = latestStatementOutlook(sortStatementTimeline([...entries]), entry => {
+      const reviewed = reviewedStanceForEntry(id, entry);
+      return { original: entry.text[1], translation: entry.text[0], scope: reviewed?.scope, reviewedLevel: reviewed?.level };
+    });
+    assert.equal(outlook?.date, '2026-11-23', id);
+    assert.equal(outlook?.stance.level, level, id);
+    assert.equal(new URL(outlook.entry.url).hostname, host);
+  }
 });
 
 test('the timeline uses the newest dated, timed statement before earlier or undated entries', () => {

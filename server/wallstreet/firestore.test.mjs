@@ -6,6 +6,7 @@ import { createWallstreetRuntime,registerWallstreetRoutes } from './runtime.mjs'
 import { tick,CHANNEL,SUMMARY_INSTRUCTION } from './core.mjs';
 import { boundedSummarizer } from './summaryClient.mjs';
 import {createConfiguredWallstreetRuntime} from './providers.mjs';
+import {PROGRAMMES} from './programmes.mjs';
 
 // Serializable transactional fake. Writes become visible only at commit; supports
 // callback replay and commit-then-timeout to exercise uncertainty without credentials.
@@ -35,7 +36,7 @@ test('production configured wrapper forwards manual ID and keeps Firestore slot 
  let calls=0;
  const runtime=createConfiguredWallstreetRuntime({getFirestore:()=>db,config:{enabled:true,mode:'caption_text',projectId:'gen-lang-client-0064554427',paidFallback:false,activatedAt:0,dailyCheckTimes:['09:00','15:00']},textDependencies:{discovery:{list:async()=>{calls++;return [];}}}});
  assert.equal((await runtime.run({manualRunId:'previous-unknown-request'})).status,'manual_run_already_recorded');assert.equal(calls,0);
- assert.equal((await runtime.run({manualRunId:'new-diagnostic-request'})).status,'processed');assert.equal(calls,2);
+ assert.equal((await runtime.run({manualRunId:'new-diagnostic-request'})).status,'processed');assert.equal(calls,new Set(PROGRAMMES.map(p=>p.channelId)).size);
  const state=await store.read();assert.equal(state.text.lastScheduledSlot,'preserved-slot');assert.equal(state.videos.old.parts[0].messageId,'synthetic');assert.equal(state.text.manualRuns['new-diagnostic-request'].status,'completed');
 });
 test('Firestore roundtrip preserves UTF-8, chunks, budgets and partial outbox',async()=>{

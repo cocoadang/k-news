@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createTextRuntime,renderBrief,parseUiTranscript,TEXT_PROJECT,SUMMARY_FIX_VERSION} from './textRuntime.mjs';
-import {PROGRAMMES} from './programmes.mjs';
+import {INVESTING_CHANNELS,PROGRAMMES} from './programmes.mjs';
 import {PUBLIC_CHANNEL_ID,isApprovedDeliveryRecipient} from './publicChannel.mjs';
 const now=Date.parse('2026-10-28T10:00:00Z');
 
@@ -23,7 +23,7 @@ test('manual request IDs survive restart and concurrent execution without alteri
  await x.store.exclusive(async(s,save)=>{s.text={coverage:{},lastScheduledSlot:'2026-10-28:15:00'};await save();});
  const r=x.run(),id='diagnostic-20261029-one';
  const results=await Promise.all([r.run({manualRunId:id}),r.run({manualRunId:id})]);
- assert.equal(calls,2);assert(results.some(r=>r.status==='manual_run_already_recorded'));
+ assert.equal(calls,new Set(PROGRAMMES.map(p=>p.channelId)).size);assert(results.some(r=>r.status==='manual_run_already_recorded'));
  assert.equal(x.store.state.text.lastScheduledSlot,'2026-10-28:15:00');
  assert.equal(x.store.state.text.manualRuns[id].status,'completed');
  assert.equal((await x.run().run({manualRunId:id})).status,'manual_run_already_recorded');
@@ -102,8 +102,9 @@ test('twice-daily runtime admits at most two slots and excludes prior trial vide
  const x=setup({dailyCheckTimes:['09:00','15:00'],excludedVideoIds:['Idn_d5ArZvA','annR-E8m5WQ','IggP39LRnT8']});
  let collection=0;let instant=Date.parse('2026-10-28T09:00:00+09:00');x.deps.clock=()=>instant;
  x.deps.discovery={list:async()=>{collection++;return [video()];}};
- await x.run().run();await x.run().run();assert.equal(collection,2); // two channels, one collection slot
- instant=Date.parse('2026-10-28T15:00:00+09:00');await x.run().run();await x.run().run();assert.equal(collection,4);
+ const channelCount=new Set(PROGRAMMES.map(p=>p.channelId)).size;
+ await x.run().run();await x.run().run();assert.equal(collection,channelCount);
+ instant=Date.parse('2026-10-28T15:00:00+09:00');await x.run().run();await x.run().run();assert.equal(collection,2*channelCount);
  assert.deepEqual(Object.keys(x.store.state.videos),[]);assert.equal(x.sent.length,0);
  assert.equal((await x.run().importTranscript(source(video()))).status,'previously_delivered_excluded');
 });
@@ -176,6 +177,30 @@ test('Crypto PLUS discovers individual episodes and summarizes imported complete
  assert.ok(record.parts.every(part=>part.status==='sent'&&part.webOnly));
  assert.equal(x.sent.length,0);
  assert.equal((await runtime.importTranscript({...input,text})).status,'already_recorded');
+});
+
+test('the three investing channels require public captions and publish to the web only',async()=>{
+ const x=setup({deliveryMode:'immediate',recipient:PUBLIC_CHANNEL_ID,supadataApproved:true,vidiqApproved:true});
+ const episodes=INVESTING_CHANNELS.map((p,i)=>({...video(`investVid0${i}`),channelId:p.channelId,title:'금리와 미국 주식 전망',durationSeconds:1140}));
+ x.deps.discovery={list:async channel=>episodes.filter(e=>e.channelId===channel).flatMap(e=>[e,{...e,id:'unlisted001',visibility:'unlisted'},{...e,id:'shorttest01',durationSeconds:90,isShort:true}])};
+ const unused=()=>assert.fail('native caption providers must not run');
+ x.deps.supadata={balance:unused,get:unused};x.deps.captions={balance:unused,get:unused};
+ const runtime=x.run();
+ await runtime.run();
+ assert.equal(Object.keys(x.store.state.videos).length,3);
+ for(const [index,episode] of episodes.entries()){
+   const state=x.store.state.videos[episode.id];
+   assert.deepEqual(state.programmes,[INVESTING_CHANNELS[index].id]);
+   assert.equal(state.hold,'youtube_ui_transcript_pending');
+   const input={videoId:episode.id,provenance:{method:'youtube_ui',videoId:episode.id}};
+   await assert.rejects(runtime.importTranscript({...input,text:source(episode).text}),/incomplete_transcript/);
+   const rows=Array.from({length:20},(_,minute)=>`[${minute}:00] 수요 증가`);
+   const text=[`YouTube transcript\nVideo ID: ${episode.id}`,...rows].join('\n');
+   assert.equal((await runtime.importTranscript({...input,text})).status,'imported');
+ }
+ await runtime.run();
+ assert.equal(x.sent.length,0);
+ for(const episode of episodes)assert.ok(x.store.state.videos[episode.id].parts.every(part=>part.status==='sent'&&part.webOnly));
 });
 
 test('validator version changes never reset an already consumed allowance',async()=>{

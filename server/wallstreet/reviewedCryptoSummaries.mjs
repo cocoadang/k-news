@@ -2,6 +2,7 @@
 // Only paraphrased notes and links are published. The transcripts stay out of the repository.
 import { december2026 } from './reviewedCryptoDecember2026.mjs';
 import { november2026 } from './reviewedCryptoNovember2026.mjs';
+import { investingChannelEpisodes } from './reviewedInvestingChannelEpisodes.mjs';
 
 const episodes = [
   ...december2026,
@@ -82,15 +83,22 @@ const episodes = [
   ...november2026,
 ];
 
-export const reviewedCryptoIds = Object.freeze(episodes.map(episode => episode.id));
+const reviewedEpisodes = [...episodes, ...investingChannelEpisodes];
+export const reviewedVideoIds = Object.freeze(reviewedEpisodes.map(episode => episode.id));
 
 export function reviewedCryptoSummaries() {
-  return episodes.map(({id,title,publishedAt,publishedDateOnly,topics})=>{
-    const url = `https://www.youtube.com/watch?v=${id}`;
-    const summary = topics.flatMap(([seconds,heading,text],index)=>[
-      `${index+1}. ${heading}`, text, `${url}&t=${seconds}s`, '',
-    ]).join('\n').trim();
-    return {id,title,publishedAt,...(publishedDateOnly?{publishedDateOnly:true}:{}),
-      programmes:['crypto'],status:'ready',source:'transcript_review',url,summary};
-  });
+  return episodes.map(renderReviewedEpisode);
+}
+
+export function reviewedVideoSummaries() {
+  return reviewedEpisodes.map(renderReviewedEpisode);
+}
+
+function renderReviewedEpisode({id,title,publishedAt,publishedDateOnly,programme='crypto',topics}) {
+  const url = `https://www.youtube.com/watch?v=${id}`;
+  const summary = topics.flatMap(([seconds,heading,text],index)=>[
+    `${index+1}. ${heading}`, text, `${url}&t=${seconds}s`, '',
+  ]).join('\n').trim();
+  return {id,title,publishedAt,...(publishedDateOnly?{publishedDateOnly:true}:{}),
+    programmes:[programme],status:'ready',source:'transcript_review',url,summary};
 }

@@ -1,12 +1,11 @@
 import { useLang } from '../../../i18n';
 import { HistoryEntry } from './HistoryPanel';
-import { type InvestorEntry } from './investorArchive';
+import type { InvestorEntry, ReviewedStance } from './investorArchive';
 
 type Localized = readonly [ko: string, en: string];
 type Entry = InvestorEntry;
 type Topic = { id: string; label: Localized; entries: Entry[] };
-type StanceLevel = -2 | -1 | 0 | 1 | 2;
-type Stance = { level: StanceLevel; scope: Localized; evidence: Omit<Entry, 'headline'> };
+type Stance = ReviewedStance & { evidence: Omit<Entry, 'headline'> };
 
 const fisherOutlook: Entry = {
   date: '2026-11-04',
@@ -159,22 +158,7 @@ export const investorProfiles = {
   },
 } satisfies Record<string, { name: Localized; company: string; topics: Topic[] }>;
 
-const leopoldInterview = 'https://www.newyorker.com/magazine/2026/11/30/after-a-record-loss-leopold-aschenbrenner-is-still-betting-everything-on-ai';
-const leopoldId = 'leopold-aschenbrenner';
-const leopoldAssessment: Stance = {
-  level: 2,
-  scope: ['AI 기술·산업 전망', 'AI technology and industry outlook'],
-  evidence: {
-    date: '2026-11-23',
-    text: ['AI가 다음 모델의 연구를 맡으면서 2027년 기술 발전이 가속되고, 여러 에이전트가 협업해 소수 인력의 생산성이 크게 높아질 것으로 봤습니다.',
-      'He expects AI to accelerate progress in 2027 by helping develop the next generation of models, and teams of agents to greatly increase small teams’ productivity.'],
-    source: 'The New Yorker · 인터뷰',
-    url: leopoldInterview,
-  },
-};
-
 const stanceEvidence: Record<string, Stance> = {
-  [leopoldId]: leopoldAssessment,
   'ken-griffin': { level: 0, scope: ['AI 투자·GPU 공급', 'AI investing and GPU supply'], evidence: griffinOutlook },
   'howard-marks': { level: 0, scope: ['AI 투자', 'AI investing'], evidence: marksOutlook },
   'jamie-dimon': { level: 0, scope: ['미국 경기', 'US economy'], evidence: dimonOutlook },
@@ -234,13 +218,6 @@ const stanceEvidence: Record<string, Stance> = {
         'He acknowledged the tension between AI development speed and safety and expected safety and customer trust to support Anthropic’s long-term performance.'],
       source: 'CNBC · IPO interview', url: 'https://pressroom.versantmedia.com/cnbc/press-releases/cnbc-exclusive-transcript-anthropic-co-founders-dario-and-daniela-amodei-speak' },
   },
-  'donald-trump': {
-    level: 1, scope: ['엔비디아 사업 전망', 'Nvidia’s business outlook'],
-    evidence: { date: '2026-11-23',
-      text: ['CNBC에서 젠슨 황 복귀 후 엔비디아가 좋은 실적을 낼 것으로 기대한다고 밝혔습니다.',
-        'He told CNBC he expected Nvidia to perform well after Jensen Huang’s return.'],
-      source: 'CNBC · Squawk on the Street', url: 'https://pressroom.versantmedia.com/cnbc/press-releases/cnbc-transcript-president-donald-trump-speaks-cnbcs-eamon-javers-and-squawk' },
-  },
   'ken-fisher': { level: 1, scope: ['미국 주식', 'US equities'], evidence: fisherOutlook },
   'michael-burry': { level: -1, scope: ['나스닥100', 'Nasdaq-100'], evidence: burryOutlook },
   'stanley-druckenmiller': {
@@ -258,13 +235,14 @@ const stanceLabels: Localized[] = [
 ];
 
 export function reviewedStanceForEntry(personId: string, entry: Entry) {
+  if (entry.reviewedStance) return entry.reviewedStance;
   const stance = stanceEvidence[personId];
   const evidence = stance?.evidence;
   return evidence?.date === entry.date && evidence.url === entry.url && evidence.text[1] === entry.text[1] ? stance : null;
 }
 
 export function MarketStance({ stance, date, dateBasis, personName, sourceUrl }: {
-  stance: { level: StanceLevel; scope: Localized };
+  stance: ReviewedStance;
   date: string;
   dateBasis?: string;
   personName: string;

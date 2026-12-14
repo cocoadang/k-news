@@ -1,3 +1,5 @@
+import type { ReviewedStance } from './investorArchive';
+
 type Localized = readonly [ko: string, en: string];
 type Milestone = {
   date: string;
@@ -5,6 +7,7 @@ type Milestone = {
   change: Localized;
   summary: Localized;
   url: string;
+  reviewedStance?: ReviewedStance;
 };
 type Topic = { id: string; title: Localized; milestones: Milestone[] };
 const truth = (id: string) => 'https://truthsocial.com/@realDonaldTrump/' + id;
@@ -62,6 +65,7 @@ const topics: Topic[] = [
     id: 'investment', title: ['미국 투자', 'US investment'],
     milestones: [
       { date: '2026-11-23', kind: 'interview', change: ['CNBC에서 엔비디아 이사회를 설득했다고 설명', 'Told CNBC he persuaded Nvidia’s board'],
+        reviewedStance: { level: 1, scope: ['엔비디아 사업 전망', 'Nvidia’s business outlook'] },
         summary: ['트럼프는 엔비디아 이사회와 접촉해 복귀를 설득했고, 복귀가 결정된 뒤 젠슨 황과 통화했다고 밝혔습니다. 복귀 후 엔비디아가 좋은 실적을 낼 것으로 기대했습니다.', 'Trump said he spoke with Nvidia’s board and persuaded it to reinstate Huang, then called Huang after the decision. He expected Nvidia to perform well after Huang’s return.'],
         url: 'https://pressroom.versantmedia.com/cnbc/press-releases/cnbc-transcript-president-donald-trump-speaks-cnbcs-eamon-javers-and-squawk' },
       { date: '2026-11-23', kind: 'post', change: ['젠슨 황 복귀 환영·수출통제 조사 지속 요구', 'Welcomed Huang’s return and urged Nvidia to continue its export-control review'],
@@ -100,4 +104,5 @@ export const trumpPolicyEntries = topics.flatMap(topic => topic.milestones.map(e
   text: entry.summary,
   source: sourceNames[entry.kind],
   url: entry.url,
+  reviewedStance: entry.reviewedStance,
 })));

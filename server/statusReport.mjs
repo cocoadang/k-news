@@ -1,4 +1,5 @@
 // 매일 아침 수집 뒤 관리자(TELEGRAM_CHAT_ID)에게만 보내는 상태 보고. 이상이 있을 때만 발송(statusHasIssue). 순수 함수(테스트 가능).
+import {usesYouTubeUiCaptions} from './wallstreet/programmes.mjs';
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const usd = n => Number.isFinite(n) ? `$${n.toFixed(3)}` : '?';
 
@@ -15,7 +16,7 @@ export function buildStatusReport({ date, now = Date.now(), poll = {}, analysis 
   if (analysis) lines.push(`   분석: 간단 ${a.screened ?? 0} · 상세 ${a.detailed ?? 0} · 알림 ${poll.telegram ?? 0} · 남은 미평가 ${a.unassessed ?? 0} · 상세 대기 ${a.awaitingDetail ?? 0}`);
   // 유튜브: 최근 36시간에 처음 본 영상
   if (youtube) {
-    const recent = Object.values(youtube.videos || {}).filter(r => (r.firstSeen || 0) >= now - 36 * 3600_000 && !(r.programmes || []).includes('crypto'));
+    const recent = Object.values(youtube.videos || {}).filter(r => (r.firstSeen || 0) >= now - 36 * 3600_000 && !(r.programmes || []).some(usesYouTubeUiCaptions));
     const sent = recent.filter(r => ['sent', 'text_delivery'].includes(r.stage));
     const waiting = recent.filter(r => ['text_waiting', 'text_summary', 'supadata_inflight', 'vidiq_inflight', 'text_summary_inflight'].includes(r.stage));
     const failed = recent.filter(r => r.stage === 'text_review_required' || /expired|failed/.test(r.stage || ''));

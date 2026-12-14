@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import {buttonClass} from './ui';
+import {usesYouTubeUiCaptions} from '../../server/wallstreet/programmes.mjs';
 
 type WaitingVideo = {id:string;title:string;url:string;programmes:string[];status:string};
 
@@ -39,11 +40,11 @@ export function CryptoTranscriptImport(){
       const response=await fetch('/api/admin/wallstreet/library',{credentials:'include'});
       if(!response.ok) throw Error('load_failed');
       const body=await response.json();
-      const waiting=(body.videos as WaitingVideo[]).filter(item=>item.programmes.includes('crypto')&&
+      const waiting=(body.videos as WaitingVideo[]).filter(item=>item.programmes.some(usesYouTubeUiCaptions)&&
         ['not_generated','unavailable'].includes(item.status));
       setVideos(waiting);
       setSelected(value=>waiting.some(item=>item.id===value)?value:waiting[0]?.id||'');
-      setStatus(waiting.length?'':'자막을 기다리는 크립토 PLUS 영상이 없습니다.');
+      setStatus(waiting.length?'':'공개 자막을 기다리는 영상이 없습니다.');
     }catch{
       setStatus('영상 목록을 불러오지 못했습니다.');
     }finally{
@@ -82,7 +83,7 @@ export function CryptoTranscriptImport(){
   }
 
   return <details className="mt-4">
-    <summary className="cursor-pointer text-sm text-slate-400">크립토 PLUS 공개 자막 등록</summary>
+    <summary className="cursor-pointer text-sm text-slate-400">유튜브 공개 자막 등록</summary>
     <div className="mt-3 space-y-3">
       <button type="button" className={buttonClass.secondary} disabled={busy} onClick={load}>자막 대기 영상 조회</button>
       {videos.length>0&&<>

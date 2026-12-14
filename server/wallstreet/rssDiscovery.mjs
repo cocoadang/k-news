@@ -1,4 +1,4 @@
-import {PROGRAMMES} from './programmes.mjs';
+import {matchesProgrammeTitle,PROGRAMMES} from './programmes.mjs';
 import {discoveryError} from './discoveryError.mjs';
 const channels=[...new Set(PROGRAMMES.map(p=>p.channelId))];
 export function publicVideoMetadata(html,id,now=Date.now()) {
@@ -35,7 +35,7 @@ export function rssDiscovery({approved=false,fetcher=fetch,parseFeed,clock=Date.
     for(const item of items){
       const id=item['yt:videoId'];if(!/^[\w-]{11}$/.test(id||'')||item['yt:channelId']!==channelId)continue;
       const title=item.title||'',description=item.mediaGroup?.['media:description']?.[0]||item.content||'';
-      if(!PROGRAMMES.some(p=>p.channelId===channelId&&p.pattern.test(title)))continue;
+      if(!PROGRAMMES.some(p=>matchesProgrammeTitle(p,channelId,title)))continue;
       if(/쇼츠|shorts|재방송|다시\s*보기|하이라이트|몰아보기|클립|rebroadcast|replay/iu.test(title))continue;
       if(/\blive\b|라이브|생방송|방송\s*예정|공개\s*예정/iu.test(title)){held.push({id,reason:'live_or_scheduled_title'});continue;}
       videos.push({id,channelId,title,description,publishedAt:Date.parse(item.isoDate||item.pubDate),isRebroadcast:false,visibility:'public',discoveryMethod:'official_rss',status:'awaiting_native_captions',isShort:null,durationSeconds:null});

@@ -1,5 +1,5 @@
 import {summaryLibrary,publicSummaryLibrary} from './library.mjs';
-import {reviewedCryptoSummaries} from './reviewedCryptoSummaries.mjs';
+import {reviewedVideoSummaries} from './reviewedCryptoSummaries.mjs';
 import {sendStoredChannelTest} from './channelTest.mjs';
 import {isApprovedDeliveryRecipient} from './publicChannel.mjs';
 import {createVidiqMcpClient} from './mcpClient.mjs';
@@ -15,7 +15,7 @@ import {wallstreetConfig} from './config.mjs';
 import {createFreeVideoProvider} from './freeVideo.mjs';
 import {createFreeRuntime} from './freeRuntime.mjs';
 import {FirestoreWallstreetStore} from './firestoreStore.mjs';
-import {PROGRAMMES} from './programmes.mjs';
+import {PROGRAMMES,usesYouTubeUiCaptions} from './programmes.mjs';
 import {createTextRuntime,TEXT_PROJECT} from './textRuntime.mjs';
 import {createSupadataProvider} from './supadata.mjs';
 import {ceoVideoDiscovery,createCeoQuoteExtractor} from './ceoVideo.mjs';
@@ -130,9 +130,10 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
     status:()=>({status:config.enabled===true?'configured_pending_first_run':'disabled',intervalMs:config.dailyCheckTimes?null:600000,dailyCheckTimes:config.dailyCheckTimes||null,timeZone:config.scheduleTimeZone||'Asia/Seoul',mode:config.mode,
       acquisition:config.mode==='caption_text'?'routed_native_captions_and_ui_import':config.mode,
       summaryModel:config.model,summaryCredentialReady:config.model==='gpt-6-luna'?Boolean(env.OPENAI_API_KEY?.trim()):Boolean(env.GEMINI_API_KEY?.trim()),
-      captionProviders:{wallstreet:config.vidiqApproved===true?'vidiq':'disabled',bullbear:config.supadataApproved===true?'supadata_native':'disabled',crypto:'youtube_ui_import'},automaticCaptionsReady:false}),
+      captionProviders:{wallstreet:config.vidiqApproved===true?'vidiq':'disabled',bullbear:config.supadataApproved===true?'supadata_native':'disabled',
+        ...Object.fromEntries(PROGRAMMES.filter(p=>usesYouTubeUiCaptions(p.id)).map(p=>[p.id,'youtube_ui_import']))},automaticCaptionsReady:false}),
     async library(){const db=getFirestore();if(!db)throw Error("store_unavailable");return summaryLibrary(await new FirestoreWallstreetStore(db).read());},
-    async publicLibrary(){const db=getFirestore();if(!db)throw Error('store_unavailable');return publicSummaryLibrary(await new FirestoreWallstreetStore(db).read(),reviewedCryptoSummaries());},
+    async publicLibrary(){const db=getFirestore();if(!db)throw Error('store_unavailable');return publicSummaryLibrary(await new FirestoreWallstreetStore(db).read(),reviewedVideoSummaries());},
     async sendChannelTest(videoId){
       if(!config.enabled||!config.deliveryApproved||!env.TELEGRAM_BOT_TOKEN)return {status:'disabled'};
       const db=getFirestore();if(!db)throw Error('store_unavailable');

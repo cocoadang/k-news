@@ -264,28 +264,28 @@ export function reviewedStanceForEntry(personId: string, entry: Entry) {
 }
 
 export function MarketStance({ stance, date, dateBasis, personName, sourceUrl }: {
-  stance: { level: StanceLevel | null; scope: Localized | null };
-  date: string | null;
+  stance: { level: StanceLevel; scope: Localized };
+  date: string;
   dateBasis?: string;
   personName: string;
   sourceUrl?: string;
 }) {
   const { t } = useLang();
   const { level, scope } = stance;
-  const label = level === null ? t('판단 보류', 'No clear stance') : t(...stanceLabels[level + 2]);
-  const topic = scope && t(...scope);
-  const basis = date ? `${date.replace(/-/g, '.')} · ${dateBasis || t('최신 발언', 'Latest statement')}` : t('발언 날짜 미확인', 'Statement date unconfirmed');
-  return <section aria-label={t('최신 발언 스탠스', 'Latest statement stance')} className="tl-card tl-stance">
-    <p className="tl-stance-line"><strong>{label}</strong>{topic && <span className="tl-muted">{topic}</span>}</p>
-    {level !== null && <div className="tl-stance-track" role="meter" aria-label={`${personName} · ${topic}`}
+  const label = t(...stanceLabels[level + 2]);
+  const topic = t(...scope);
+  const basis = [date.replace(/-/g, '.'), dateBasis].filter(Boolean).join(' · ');
+  return <section aria-label={t('최신 전망 평가', 'Latest outlook assessment')} className="tl-card tl-stance">
+    <p className="tl-stance-line"><strong>{label}</strong><span className="tl-muted">{topic}</span></p>
+    <div className="tl-stance-track" role="meter" aria-label={`${personName} · ${topic}`}
       aria-valuemin={-2} aria-valuemax={2} aria-valuenow={level} aria-valuetext={label}>
       <div className="relative h-1 rounded-full bg-gradient-to-r from-rose-500 via-slate-400 to-emerald-500">
         <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-slate-950"
           style={{left: `${(level + 2) * 25}%`}}/>
       </div>
-    </div>}
+    </div>
     <p className="tl-stance-line tl-muted">{basis}{sourceUrl && <a className="tl-source" href={sourceUrl} target="_blank" rel="noreferrer">
-      {t('근거 발언', 'Source statement')} ↗
+      {t('전망 근거', 'Source for outlook')} ↗
     </a>}</p>
   </section>;
 }

@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { assessStatementStance, sortStatementTimeline } from './statementStance.mjs';
+import { assessStatementStance, latestStatementOutlook, sortStatementTimeline } from './statementStance.mjs';
 
 const source = readFileSync(new URL('./InvestorHistory.tsx', import.meta.url), 'utf8');
 const timeline = readFileSync(new URL('./CeoTimelineCandidate.tsx', import.meta.url), 'utf8');
 
-test('the shared rating comes from the latest timeline row, with reviewed ratings tied to the exact evidence', () => {
+test('the shared rating uses the latest outlook, with reviewed ratings tied to the exact evidence', () => {
   assert.match(source, /const leopoldAssessment: Stance = \{\s*level: 2,\s*scope: \['AI 기술·산업 전망'/);
   assert.match(source, /evidence\?\.date === entry\.date && evidence\.url === entry\.url && evidence\.text\[1\] === entry\.text\[1\]/);
-  assert.match(timeline, /const latest = entries\[0\]/);
-  assert.match(timeline, /reviewedStanceForEntry\(scopeKey, sourced\)/);
-  assert.match(timeline, /<MarketStance stance=\{stance\} date=\{latest.date\}/);
+  assert.match(timeline, /latestStatementOutlook\(entries,/);
+  assert.match(timeline, /reviewedStanceForEntry\(entry.personId, entry.sourced\)/);
+  assert.match(timeline, /<MarketStance stance=\{outlook.stance\} date=\{outlook.date\}/);
   assert.doesNotMatch(source, /isLeopold|긍정 · 연구·생산성|부정 · 일자리·AI 통제 위험/);
 });
 
@@ -26,16 +26,37 @@ test('the timeline uses the newest dated, timed statement before earlier or unda
   assert.deepEqual(rows.map(row => row.id), ['latest', 'earlier-today', 'date-only', 'yesterday', 'undated']);
 });
 
-test('only a directional claim on a relevant subject receives a score', () => {
+test('only a directional outlook on a relevant subject receives a score', () => {
   const evaluate = (original, translation) => assessStatementStance({ original, translation }).level;
   assert.equal(evaluate('Nvidia’s revenue grew 18% and demand remains strong.'), 1);
+  assert.equal(evaluate('Nvidia’s revenue grew 18% last quarter.'), null);
+  assert.equal(evaluate('Nvidia expects revenue to rise next quarter.'), 1);
+  assert.equal(evaluate('Nvidia expects revenue to decline next quarter.'), -1);
+  assert.equal(evaluate('In equity markets, the need for cash can trigger selling and burst a bubble.'), -1);
   assert.equal(evaluate('회사는 다음 분기 매출 하향을 예상했습니다.'), -1);
   assert.equal(evaluate('Stocks have upside potential, but the downside risk is meaningful.'), 0);
   assert.equal(evaluate('The economy is hard to predict, so I favor capital preservation.'), 0);
   assert.equal(evaluate('Great to meet the CEO today!'), null);
-  assert.equal(evaluate('I never said Nvidia had strong demand.', '엔비디아 수요는 견조했습니다.'), null);
-  assert.equal(evaluate('Nvidia expects weak demand.', '엔비디아 수요가 늘었다고 밝혔습니다.'), null);
+  assert.equal(evaluate('I never said Nvidia expects strong demand.', '엔비디아 수요는 견조할 것으로 예상했습니다.'), null);
+  assert.equal(evaluate('Nvidia expects weak demand.', '엔비디아 수요가 늘어날 것으로 전망했습니다.'), null);
   assert.equal(evaluate('Tesla Christmas/Holiday Update https://t.co/example'), null);
+  assert.equal(evaluate('Tesla will release the software update next month.'), null);
   assert.equal(evaluate('We’re starting to see AI safety bills. It’s too early for us to take a position.'), 0);
-  assert.equal(evaluate('6.3 Astra can create complex software systems.'), 1);
+  assert.equal(evaluate('6.3 Astra can create complex software systems.'), null);
+});
+
+test('skip non-outlook updates and keep the most recent assessment with its own date and source', () => {
+  const rows = sortStatementTimeline([
+    { date: '2026-12-14', original: 'Tesla Christmas/Holiday Update', url: 'https://example.com/update' },
+    { date: '2026-12-13', original: 'Tesla’s revenue grew last quarter.', url: 'https://example.com/results' },
+    { date: '2026-12-12', original: 'Tesla’s outlook is hard to predict.', url: 'https://example.com/outlook' },
+    { date: '2026-12-11', original: 'Tesla expects revenue to grow next quarter.', url: 'https://example.com/earlier' },
+    { date: null, original: 'Tesla expects revenue to decline.', url: 'https://example.com/undated' },
+  ]);
+  const latest = latestStatementOutlook(rows, row => row);
+  assert.equal(latest.date, '2026-12-12');
+  assert.equal(latest.entry.url, 'https://example.com/outlook');
+  assert.equal(latest.stance.level, 0);
+  assert.equal(latestStatementOutlook(rows.slice(0, 2), row => row), null);
+  assert.equal(latestStatementOutlook(rows.slice(-1), row => row), null);
 });

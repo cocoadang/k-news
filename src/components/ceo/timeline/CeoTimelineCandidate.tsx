@@ -12,6 +12,7 @@ import { leopoldProfile } from './filingProfiles';
 import { useLang, tr, getLang } from '../../../i18n';
 import { assessStatementStance, sortStatementTimeline } from './statementStance.mjs';
 import { creatorProfiles, creatorOutlookEntries } from './creatorVideoOutlooks.mjs';
+import { reviewedCollectedOutlook } from './collectedOutlookReviews';
 
 type TimelineEntry = { key: string; personId: string; date: string | null; publishedAt?: string | null } & (
   | { statement: CeoStatement; dateBasis: ReturnType<typeof effectiveDate> }
@@ -97,7 +98,8 @@ function Body({ s }: { s: any }) {
     return item.matches?.test(original) || item.matches?.test(display.text);
   });
   const saved = s.koSummary?.status === 'ready' && typeof s.koSummary.summary === 'string' ? s.koSummary.summary.trim() : '';
-  const editorial = curatedPost ? (english ? curatedPost.en : curatedPost.ko) : '';
+  const reviewed = !english ? reviewedCollectedOutlook(s) : undefined;
+  const editorial = reviewed?.basis.translation || (curatedPost ? (english ? curatedPost.en : curatedPost.ko) : '');
   const summary = editorial || (!english ? s.curatedSummaryKo?.trim() || displaySummary(s)?.summary || saved : '');
   const body = english ? original : display.text;
   const excerpt = shortExcerpt(body);
@@ -123,6 +125,7 @@ function Body({ s }: { s: any }) {
 
 const financePeople = new Set(['bill-ackman', 'ray-dalio', druckenmillerPersonId, ...Object.keys(investorProfiles), leopoldProfile.id]);
 const PAGE_SIZE = 40;
+const outlookDirections = [['부정', 'Negative'], ['중립·신중', 'Neutral / cautious'], ['긍정', 'Positive']] as const;
 
 function TimelineList({ entries }: { entries: OutlookEntry[] }) {
   const { t, lang } = useLang();
@@ -165,9 +168,9 @@ function TimelineList({ entries }: { entries: OutlookEntry[] }) {
 function StatementAssessment({ assessment }: { assessment: ConfirmedOutlook }) {
   const { t } = useLang();
   const { level, scope } = assessment;
-  const labels = [t('부정', 'Negative'), t('중립·신중', 'Neutral / cautious'), t('긍정', 'Positive')];
+  const [ko, en] = outlookDirections[Math.sign(level) + 1];
   return <div className="tl-assessment">
-    <strong data-direction={Math.sign(level)}>{labels[Math.sign(level) + 1]}</strong>
+    <strong data-direction={Math.sign(level)}>{t(ko, en)}</strong>
     <span>{t(...scope)}</span>
   </div>;
 }
@@ -181,7 +184,8 @@ function LatestOutlook({ row }: { row?: OutlookEntry }) {
   </section>;
 
   const { entry, assessment } = row;
-  const { basis } = assessment;
+  const { basis, level, scope } = assessment;
+  const [directionKo, directionEn] = outlookDirections[Math.sign(level) + 1];
   const translated = Boolean(basis?.translation && (lang === 'ko' || !basis.original));
   const text = translated ? basis?.translation : basis?.original;
   const textLang = translated ? 'ko' : 'sourced' in entry ? 'en' : entry.statement.quoteLanguage;
@@ -194,7 +198,16 @@ function LatestOutlook({ row }: { row?: OutlookEntry }) {
       <h2>{title}</h2>
       <time className="tl-muted" dateTime={entry.date ?? undefined} title={dateBasis}>{fmt(entry.date)}</time>
     </div>
-    <StatementAssessment assessment={assessment}/>
+    <div className="tl-outlook-meter">
+      <div className="tl-outlook-track" role="meter" aria-label={t(...scope)} aria-valuemin={-2} aria-valuemax={2}
+        aria-valuenow={level} aria-valuetext={t(directionKo, directionEn)}>
+        <span className="tl-outlook-marker" aria-hidden="true" style={{ left: `${(level + 2) * 25}%` }}/>
+      </div>
+      <div className="tl-outlook-scale" aria-hidden="true">
+        {outlookDirections.map(([ko, en]) => <span key={en}>{t(ko, en)}</span>)}
+      </div>
+      <p className="tl-outlook-caption">{t(...scope)} · {t(directionKo, directionEn)}</p>
+    </div>
     {text && <p className="tl-text" lang={textLang}>
       <span className="tl-muted">{headline ? t('판단 근거 · 보도 제목', 'Assessment basis · Reported headline')
         : t('판단 근거', 'Assessment basis')} </span>{text}
@@ -292,7 +305,8 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
   const profilePerson = people.find(person => person.id === profilePersonId && person.hasProfile);
   const entries = useMemo<OutlookEntry[]>(() => timeline.flatMap(entry => {
     if (entry.personId !== scopeKey) return [];
-    const assessment = assessStatementStance(stanceEvidenceFor(entry));
+    const reviewed = 'statement' in entry ? reviewedCollectedOutlook(entry.statement) : undefined;
+    const assessment = reviewed ?? assessStatementStance(stanceEvidenceFor(entry));
     if (assessment.level === null || !assessment.scope) return [];
     return [{ entry, assessment: { ...assessment, level: assessment.level, scope: assessment.scope } }];
   }), [timeline, scopeKey]);

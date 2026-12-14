@@ -44,8 +44,9 @@ function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
   return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
 }
 
-export function CeoProfileDialog({person, outlookHistory, onClose}: {
+export function CeoProfileDialog({person, channelUrl, outlookHistory, onClose}: {
   person: {id: string; name: string; company: string};
+  channelUrl?: string;
   outlookHistory?: ReactNode;
   onClose: () => void;
 }) {
@@ -72,7 +73,7 @@ export function CeoProfileDialog({person, outlookHistory, onClose}: {
       pressedBackdrop.current = false;
     }}>
     <header>
-      <h2 id={titleId}>{comparison?.manager ?? (person.company || person.name)}</h2>
+      <h2 id={titleId}>{channelUrl ? person.name : comparison?.manager ?? (person.company || person.name)}</h2>
       <form method="dialog">
         <button className="tl-profile-close" aria-label={t('닫기', 'Close')} autoFocus>
           <X size={21} aria-hidden="true"/>
@@ -81,9 +82,11 @@ export function CeoProfileDialog({person, outlookHistory, onClose}: {
     </header>
     <div className="space-y-3 p-3 sm:p-4">
       {outlookHistory}
-      <p className="text-sm text-slate-200">
+      {channelUrl ? <a className="tl-source" href={channelUrl} target="_blank" rel="noreferrer">
+        {t('유튜브 채널 보기', 'View YouTube channel')} ↗
+      </a> : <p className="text-sm text-slate-200">
         {description ? t(...description) : t('등록된 회사 소개가 없습니다.', 'No company overview is available.')}
-      </p>
+      </p>}
       {earnings.length > 0 && <CompanyEarnings reports={earnings}/>}
       {portfolioId ? <Suspense fallback={<p role="status" className="text-sm text-slate-400">
         {t('보유 종목을 불러오는 중…', 'Loading holdings…')}

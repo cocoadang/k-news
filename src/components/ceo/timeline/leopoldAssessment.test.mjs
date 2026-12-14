@@ -30,7 +30,8 @@ test('the outlook timeline shows the latest assessment first and filters unrelat
     persons: [{ personId, displayName: 'Forecast fixture' }],
     roles: [{ personId, companyName: 'Tesla' }], statements,
   } }));
-  assert.match(markup, /aria-label="최근 전망".*판단 근거.*Tesla expects revenue to rise next quarter\..*aria-label="이전 전망".*부정/s);
+  assert.match(markup, /aria-label="최근 전망".*aria-label="전망 발언".*판단 근거.*Tesla expects revenue to rise next quarter\..*부정/s);
+  assert.equal(markup.match(/Tesla expects revenue to rise next quarter\./g)?.length, 1);
   assert.match(markup, /role="meter"[^>]*aria-valuemin="-2"[^>]*aria-valuemax="2"[^>]*aria-valuenow="1"[^>]*aria-valuetext="긍정"[^>]*>.*left:75%/s);
   assert.equal(markup.match(/https:\/\/example\.com\/latest/g)?.length, 1);
   assert.doesNotMatch(markup, /Christmas|new app|전망 미확인/);

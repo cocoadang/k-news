@@ -19,11 +19,11 @@ const downsideOutlook = /\b(?:little hope|bearish|pessimistic|burst a bubble)\b|
 
 /** @param {string} text */
 function outlookClaims(text) {
-  return text.replace(/https?:\/\/\S+/g, '').split(/[!?。！？\n]+|\.(?=\s|$)/u)
+  return text.replace(/https?:\/\/\S+/g, '').split(/(?<=[!?。！？])|\n+|(?<=\.)\s+/u).map(claim => claim.trim())
     .filter(claim => forwardLooking.test(claim) || outlookPosition.test(claim) || cautious.test(claim));
 }
 
-/** @param {string} text @returns {-1|0|1|null|'unclear'} */
+/** @param {string} text @returns {{level:-1|0|1|null|'unclear',basis:string}} */
 function classify(text) {
   const claims = outlookClaims(text);
   const directional = claims.flatMap(claim => {
@@ -31,29 +31,36 @@ function classify(text) {
     const negative = unfavorable.test(claim) || downsideOutlook.test(claim);
     return positive || negative ? [{ claim, positive, negative }] : [];
   });
-  if (directional.some(({ claim }) => contextNeedsReview.test(claim))) return 'unclear';
-  const positive = directional.some(result => result.positive);
-  const negative = directional.some(result => result.negative);
-  if (claims.some(claim => cautious.test(claim)) || (positive && negative)) return 0;
-  return positive ? 1 : negative ? -1 : null;
+  if (directional.some(({ claim }) => contextNeedsReview.test(claim))) return { level: 'unclear', basis: '' };
+  const positive = directional.find(result => result.positive)?.claim;
+  const negative = directional.find(result => result.negative)?.claim;
+  const caution = claims.find(claim => cautious.test(claim));
+  if (caution || (positive && negative)) {
+    return { level: 0, basis: claims.filter(claim => claim === caution || claim === positive || claim === negative).join(' ') };
+  }
+  if (positive) return { level: 1, basis: positive };
+  if (negative) return { level: -1, basis: negative };
+  return { level: null, basis: '' };
 }
 
 /**
  * @param {{original:string,translation?:string,scope?:readonly [string,string],reviewedLevel?:-2|-1|0|1|2}} evidence
- * @returns {{level:-2|-1|0|1|2|null,scope:readonly [string,string]|null}}
+ * @returns {{level:-2|-1|0|1|2|null,scope:readonly [string,string]|null,basis?:{original:string,translation:string}}}
  */
 export function assessStatementStance({ original, translation = '', scope, reviewedLevel }) {
-  const topic = scope || topics.find(({ pattern }) => pattern.test(original) || pattern.test(translation))?.label;
+  const topicFor = (a, b) => topics.find(({ pattern }) => pattern.test(a) || pattern.test(b))?.label;
+  const topic = scope || topicFor(original, translation);
   if (!topic) return { level: null, scope: null };
   if (reviewedLevel !== undefined && (outlookClaims(original).length || outlookClaims(translation).length)) {
-    return { level: reviewedLevel, scope: topic };
+    return { level: reviewedLevel, scope: topic, basis: { original, translation } };
   }
-  const originalLevel = classify(original);
-  const translatedLevel = classify(translation);
-  if (originalLevel === 'unclear' || translatedLevel === 'unclear') return { level: null, scope: topic };
-  const level = originalLevel === null ? translatedLevel
-    : translatedLevel !== null && translatedLevel !== originalLevel ? null : originalLevel;
-  return { level, scope: topic };
+  const first = classify(original);
+  const second = classify(translation);
+  if (first.level === 'unclear' || second.level === 'unclear') return { level: null, scope: topic };
+  if (first.level !== null && second.level !== null && first.level !== second.level) return { level: null, scope: topic };
+  const level = first.level ?? second.level;
+  const basis = { original: first.basis, translation: second.basis };
+  return { level, scope: scope || topicFor(basis.original, basis.translation) || topic, basis: level === null ? undefined : basis };
 }
 
 /**

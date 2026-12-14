@@ -17,6 +17,9 @@ type TimelineEntry = { key: string; personId: string; date: string | null; publi
   | { statement: CeoStatement; dateBasis: ReturnType<typeof effectiveDate> }
   | { sourced: InvestorEntry & { hideHeadline?: boolean }; creatorVideo?: true }
 );
+type Assessment = ReturnType<typeof assessStatementStance>;
+type ConfirmedOutlook = Assessment & { level: NonNullable<Assessment['level']>; scope: NonNullable<Assessment['scope']> };
+type OutlookEntry = { entry: TimelineEntry; assessment: ConfirmedOutlook };
 
 const fmt = (d: string | null) => (d ? d.replace(/-/g, '.') : tr('날짜 미확인', 'Date unconfirmed'));
 const DATE_BASIS_EN: Record<string, string> = { posted: 'Interview published · recording date unknown', spoken: 'Spoken', released: 'Press release', written: 'Posted', reported: 'Reported', video: 'Video posted', unknown: 'Date unconfirmed' };
@@ -121,7 +124,7 @@ function Body({ s }: { s: any }) {
 const financePeople = new Set(['bill-ackman', 'ray-dalio', druckenmillerPersonId, ...Object.keys(investorProfiles), leopoldProfile.id]);
 const PAGE_SIZE = 40;
 
-function TimelineList({ entries }: { entries: TimelineEntry[] }) {
+function TimelineList({ entries }: { entries: OutlookEntry[] }) {
   const { t, lang } = useLang();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const more = useRef<HTMLButtonElement>(null);
@@ -137,38 +140,65 @@ function TimelineList({ entries }: { entries: TimelineEntry[] }) {
     return () => observer.disconnect();
   }, [limit, entries.length]);
 
-  if (!entries.length) return <p className="tl-empty">{t('표시할 발언이 없습니다.', 'No statements are available.')}</p>;
+  if (!entries.length) return null;
   return <>
-    <HistoryPanel title={t('발언 이력', 'Statement history')}>
-      {entries.slice(0, limit).map(entry => {
-        const assessment = <StatementAssessment assessment={assessStatementStance(stanceEvidenceFor(entry))} />;
-        if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced} assessment={assessment}/>;
+    <HistoryPanel title={t('이전 전망', 'Earlier outlooks')}>
+      {entries.slice(0, limit).map(({ entry, assessment }) => {
+        const badge = <StatementAssessment assessment={assessment}/>;
+        if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced} assessment={badge}/>;
         const { statement, date, dateBasis } = entry;
         return <HistoryEntry key={entry.key} date={date} dateLabel={fmt(date)}
           dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
           source={<Source s={statement}/>}>
-          {assessment}
+          {badge}
           <Body s={statement}/>
         </HistoryEntry>;
       })}
     </HistoryPanel>
     {limit < entries.length && <button ref={more} type="button" className="tl-more tl-pick"
       onClick={() => setLimit(previous => previous + PAGE_SIZE)}>
-      {t('이전 발언 더 보기', 'Show older statements')}
+      {t('이전 전망 더 보기', 'Show older outlooks')}
     </button>}
   </>;
 }
 
-function StatementAssessment({ assessment }: { assessment: ReturnType<typeof assessStatementStance> }) {
+function StatementAssessment({ assessment }: { assessment: ConfirmedOutlook }) {
   const { t } = useLang();
   const { level, scope } = assessment;
   const labels = [t('부정', 'Negative'), t('중립·신중', 'Neutral / cautious'), t('긍정', 'Positive')];
   return <div className="tl-assessment">
-    <strong data-direction={level === null ? undefined : Math.sign(level)}>
-      {level === null ? t('전망 미확인', 'No clear outlook') : labels[Math.sign(level) + 1]}
-    </strong>
-    {level !== null && scope && <span>{t(...scope)}</span>}
+    <strong data-direction={Math.sign(level)}>{labels[Math.sign(level) + 1]}</strong>
+    <span>{t(...scope)}</span>
   </div>;
+}
+
+function LatestOutlook({ row }: { row?: OutlookEntry }) {
+  const { t, lang } = useLang();
+  const title = t('최근 전망', 'Latest outlook');
+  if (!row) return <section aria-label={title} className="tl-card tl-latest">
+    <h2>{title}</h2>
+    <p className="tl-muted">{t('날짜가 확인된 전망이 없습니다.', 'No dated outlook is available.')}</p>
+  </section>;
+
+  const { entry, assessment } = row;
+  const { basis } = assessment;
+  const translated = Boolean(basis?.translation && (lang === 'ko' || !basis.original));
+  const text = translated ? basis?.translation : basis?.original;
+  const textLang = translated ? 'ko' : 'sourced' in entry ? 'en' : entry.statement.quoteLanguage;
+  const source = 'sourced' in entry ? entry.sourced.url : statementSource(entry.statement)?.url;
+  const dateBasis = 'sourced' in entry ? (entry.creatorVideo ? t('영상 게시일', 'Video posted') : '')
+    : lang === 'en' ? DATE_BASIS_EN[entry.dateBasis.basis] || entry.dateBasis.label : entry.dateBasis.label;
+  return <section aria-label={title} className="tl-card tl-latest">
+    <div className="tl-latest-heading">
+      <h2>{title}</h2>
+      <time className="tl-muted" dateTime={entry.date ?? undefined} title={dateBasis}>{fmt(entry.date)}</time>
+    </div>
+    <StatementAssessment assessment={assessment}/>
+    {text && <p className="tl-text" lang={textLang}>
+      <span className="tl-muted">{t('판단 근거', 'Assessment basis')} </span>{text}
+    </p>}
+    {source && <a className="tl-source" href={source} target="_blank" rel="noreferrer">{t('전망 원문 보기', 'View the source')} ↗</a>}
+  </section>;
 }
 
 export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
@@ -256,11 +286,18 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
     ?? people[0];
   const scopeKey = selected?.id ?? '';
   const profilePerson = people.find(person => person.id === profilePersonId && person.hasProfile);
-  const entries = useMemo(() => timeline.filter(entry => entry.personId === scopeKey), [timeline, scopeKey]);
+  const entries = useMemo<OutlookEntry[]>(() => timeline.flatMap(entry => {
+    if (entry.personId !== scopeKey) return [];
+    const assessment = assessStatementStance(stanceEvidenceFor(entry));
+    if (assessment.level === null || !assessment.scope) return [];
+    return [{ entry, assessment: { ...assessment, level: assessment.level, scope: assessment.scope } }];
+  }), [timeline, scopeKey]);
+  const latest = entries.find(({ entry }) => entry.date);
 
   return <section className="ceo-tl">
     <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId} onOpenProfile={setProfilePersonId}/>
+    <LatestOutlook row={latest}/>
     {profilePerson && <CeoProfileDialog person={profilePerson} onClose={() => setProfilePersonId('')}/>}
-    <TimelineList key={scopeKey} entries={entries}/>
+    <TimelineList key={scopeKey} entries={entries.filter(row => row !== latest)}/>
   </section>;
 }

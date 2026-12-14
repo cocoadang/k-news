@@ -1,6 +1,5 @@
 import { CeoProfileDialog } from './CeoProfileDialog';
-import { CeoOutlookHistory, type OutlookSeries } from './CeoOutlookHistory';
-import { MarketStance, SourcedInvestorEntry, investorProfiles, reviewedStanceForEntry, stanceHistoryEntry } from './InvestorHistory';
+import { SourcedInvestorEntry, investorProfiles, reviewedStanceForEntry, stanceHistoryEntry } from './InvestorHistory';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { druckenmillerEntries, druckenmillerPersonId } from './DruckenmillerHistory';
 import { trumpPolicyEntries } from './TrumpPolicyHistory';
@@ -11,7 +10,7 @@ import { investorArchive, type InvestorEntry } from './investorArchive';
 import type { CeoDataset, CeoStatement } from '../../../ceo/types';
 import { leopoldProfile } from './filingProfiles';
 import { useLang, tr, getLang } from '../../../i18n';
-import { latestStatementOutlook, sortStatementTimeline, statementOutlookHistory } from './statementStance.mjs';
+import { assessStatementStance, sortStatementTimeline } from './statementStance.mjs';
 import { creatorProfiles, creatorOutlookEntries } from './creatorVideoOutlooks.mjs';
 
 type TimelineEntry = { key: string; personId: string; date: string | null; publishedAt?: string | null } & (
@@ -142,11 +141,13 @@ function TimelineList({ entries }: { entries: TimelineEntry[] }) {
   return <>
     <HistoryPanel title={t('발언 이력', 'Statement history')}>
       {entries.slice(0, limit).map(entry => {
-        if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced}/>;
+        const assessment = <StatementAssessment assessment={assessStatementStance(stanceEvidenceFor(entry))} />;
+        if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced} assessment={assessment}/>;
         const { statement, date, dateBasis } = entry;
         return <HistoryEntry key={entry.key} date={date} dateLabel={fmt(date)}
           dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
           source={<Source s={statement}/>}>
+          {assessment}
           <Body s={statement}/>
         </HistoryEntry>;
       })}
@@ -156,6 +157,18 @@ function TimelineList({ entries }: { entries: TimelineEntry[] }) {
       {t('이전 발언 더 보기', 'Show older statements')}
     </button>}
   </>;
+}
+
+function StatementAssessment({ assessment }: { assessment: ReturnType<typeof assessStatementStance> }) {
+  const { t } = useLang();
+  const { level, scope } = assessment;
+  const labels = [t('부정', 'Negative'), t('중립·신중', 'Neutral / cautious'), t('긍정', 'Positive')];
+  return <div className="tl-assessment">
+    <strong data-direction={level === null ? undefined : Math.sign(level)}>
+      {level === null ? t('전망 미확인', 'No clear outlook') : labels[Math.sign(level) + 1]}
+    </strong>
+    {level !== null && scope && <span>{t(...scope)}</span>}
+  </div>;
 }
 
 export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
@@ -233,6 +246,7 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
     return {
       people: [...peopleById].map(([id, person]) => ({
         id, name: person.name, company: [...person.companies].join('·'), hasStatements: counts.has(id),
+        hasProfile: !creatorProfiles.has(id),
       })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0)),
       timeline: sortStatementTimeline([...entries.values()]),
     };
@@ -240,47 +254,13 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
   const selected = people.find(person => person.id === selectedId)
     ?? people.find(person => person.hasStatements)
     ?? people[0];
-  const profilePerson = people.find(person => person.id === profilePersonId);
   const scopeKey = selected?.id ?? '';
-  const isCreator = creatorProfiles.has(scopeKey);
-  const profileChannel = creatorProfiles.get(profilePersonId);
+  const profilePerson = people.find(person => person.id === profilePersonId && person.hasProfile);
   const entries = useMemo(() => timeline.filter(entry => entry.personId === scopeKey), [timeline, scopeKey]);
-  const outlook = useMemo(() => latestStatementOutlook(entries, stanceEvidenceFor), [entries]);
-  const profileHistory = useMemo<OutlookSeries[]>(() => {
-    if (!profilePersonId) return [];
-    const profileEntries = timeline.filter(entry => entry.personId === profilePersonId);
-    const groups = statementOutlookHistory(profileEntries, stanceEvidenceFor, entry => {
-      if ('sourced' in entry) return {};
-      return { publishedAt: statementSource(entry.statement)?.articlePublishedAt, companyId: entry.statement.companyId };
-    });
-    return groups.map(group => ({
-      key: group.key,
-      scope: group.scope,
-      company: groups.some(other => other.key !== group.key && other.scope[1] === group.scope[1])
-        ? dataset.roles.find(role => role.companyId === group.companyId)?.companyName : undefined,
-      points: group.points.map(({ entry, date, level }) => {
-        if ('sourced' in entry) return { date, level, statementDate: entry.date || date, text: t(...entry.sourced.text), sourceUrl: entry.sourced.url };
-        const { statement } = entry;
-        const text = lang === 'en' ? statement.quoteText : displaySummary(statement)?.summary || displayText(statement).text;
-        return { date, level, statementDate: entry.date || date, text: shortExcerpt(text || ''), sourceUrl: statementSource(statement)?.url };
-      }),
-    }));
-  }, [profilePersonId, timeline, dataset.roles, lang, t]);
-  const outlookEntry = outlook?.entry;
-  const dateBasis = outlookEntry && 'statement' in outlookEntry ? outlookEntry.dateBasis : null;
-  const basis = isCreator ? t('영상 공개일', 'Video publication date')
-    : dateBasis && (lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label);
-  const outlookSource = outlookEntry && ('sourced' in outlookEntry ? outlookEntry.sourced.url : statementSource(outlookEntry.statement)?.url);
 
   return <section className="ceo-tl">
     <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId} onOpenProfile={setProfilePersonId}/>
-    {selected && outlook && <MarketStance stance={outlook.stance} date={outlook.date} dateBasis={basis || undefined}
-      personName={selected.name} sourceUrl={outlookSource}/>}
-    {isCreator && !outlook && <p className="tl-card tl-stance tl-muted">{t('진행자의 전망이 확인된 발언이 없습니다.', 'No verified host outlook is available.')}</p>}
-    {profilePerson && <CeoProfileDialog person={profilePerson}
-      channelUrl={profileChannel && `https://www.youtube.com/channel/${profileChannel.channelId}`}
-      outlookHistory={<CeoOutlookHistory series={profileHistory} isCreator={Boolean(profileChannel)}/>}
-      onClose={() => setProfilePersonId('')}/>}
+    {profilePerson && <CeoProfileDialog person={profilePerson} onClose={() => setProfilePersonId('')}/>}
     <TimelineList key={scopeKey} entries={entries}/>
   </section>;
 }

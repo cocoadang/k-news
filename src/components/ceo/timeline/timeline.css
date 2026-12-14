@@ -141,24 +141,18 @@
 .tl-outlook-heading,.tl-outlook-result{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
 .tl-outlook-heading h3{font-weight:700;margin-right:auto}
 .tl-outlook-topic{min-width:0;max-width:100%;min-height:36px;padding:4px 8px;border:1px solid var(--tl-line);border-radius:8px;background:var(--tl-card);font-size:14px}
-.tl-outlook-graph{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px;height:126px;font-size:11px}
-.tl-outlook-axis{display:grid;grid-template-rows:repeat(5,1fr);align-items:center;color:var(--tl-muted)}
-.tl-outlook-plot{position:relative;min-width:0;margin-inline:6px;background:repeating-linear-gradient(to bottom,transparent 0 9.6%,#24354d 9.6% 10.4%,transparent 10.4% 20%)}
-.tl-outlook-segment,.tl-outlook-step,.tl-outlook-cursor,.tl-outlook-point{position:absolute}
-.tl-outlook-segment{border-top:2px solid var(--tl-outlook-line);transform:translateY(-50%)}
-.tl-outlook-step{border-left:2px solid #64748b;transform:translateX(-50%)}
-.tl-outlook-cursor{inset-block:0;border-left:1px dashed #cbd5e1;transform:translateX(-50%)}
+.tl-outlook-graph{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-template-rows:78px auto;gap:3px 8px;font-size:11px}
+.tl-outlook-axis{display:grid;grid-template-rows:repeat(3,1fr);align-items:center;color:var(--tl-muted)}
+.tl-outlook-plot{position:relative;min-width:0;margin-inline:10px;background:repeating-linear-gradient(to bottom,transparent 0 calc(100% / 6 - .5px),#24354d calc(100% / 6 - .5px) calc(100% / 6 + .5px),transparent calc(100% / 6 + .5px) calc(100% / 3))}
 .tl-outlook [data-level="1"]{--tl-outlook-line:#5eead4}
 .tl-outlook [data-level="-1"]{--tl-outlook-line:#fda4af}
-.tl-outlook-point{display:grid;place-items:center;width:24px;height:24px;padding:0;transform:translate(-50%,-50%);border-radius:50%;cursor:pointer}
+.tl-outlook-point{position:absolute;display:grid;place-items:center;width:24px;height:24px;padding:0;transform:translate(-50%,-50%);border-radius:50%;cursor:pointer}
 .tl-outlook-point::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--tl-outlook-line);outline:1px solid #0b1220}
+.tl-outlook-point[aria-current],.tl-outlook-point:focus-visible{z-index:1}
 .tl-outlook-point[aria-current]::after,.tl-outlook-point:focus-visible::after{outline:2px solid #f1f5f9;outline-offset:2px}
-.tl-outlook-range{display:grid;gap:1px;font-size:14px}
-.tl-outlook-range label{color:var(--tl-muted);margin-inline-end:4px}
-.tl-outlook-range output{font-weight:700}
-.tl-outlook-range input{width:100%;margin:0;min-height:32px;accent-color:var(--tl-accent);touch-action:pan-y}
-.tl-outlook-range-ends{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--tl-muted)}
-.tl-outlook-evidence{display:grid;gap:3px;min-width:0;border-top:1px solid var(--tl-line);padding-top:8px;font-size:14px;overflow-wrap:anywhere}
+.tl-outlook-range{grid-column:2;width:100%;margin:0;min-height:32px;accent-color:var(--tl-accent);touch-action:pan-y}
+.tl-outlook-evidence{display:grid;gap:3px;min-width:0;font-size:14px;overflow-wrap:anywhere}
+.tl-outlook-graph+.tl-outlook-evidence{border-top:1px solid var(--tl-line);padding-top:8px}
 .tl-outlook-result strong{color:var(--tl-outlook-line)}
 @media(max-width:639px){
  .tl-person-picker.tl-head{margin-bottom:6px}

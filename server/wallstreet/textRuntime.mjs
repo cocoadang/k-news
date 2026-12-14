@@ -1,8 +1,8 @@
 import {createHash} from 'node:crypto';
 import {telegramOutbox} from './telegramDigest.mjs';
 import {isApprovedDeliveryRecipient} from './publicChannel.mjs';
-import {CRYPTO_PLUS_FROM,PROGRAMMES,matchProgrammes} from './programmes.mjs';
-import {reviewedCryptoIds} from './reviewedCryptoSummaries.mjs';
+import {CRYPTO_PLUS_FROM,PROGRAMMES,matchProgrammes,usesYouTubeUiCaptions} from './programmes.mjs';
+import {reviewedVideoIds} from './reviewedCryptoSummaries.mjs';
 import {validateTranscript,splitMessage} from './core.mjs';
 import {reserveVidiq,refundVidiq} from './vidiqBudget.mjs';
 import {reserveSupadata,refundSupadata} from './supadata.mjs';
@@ -99,22 +99,23 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
       const now=clock();
       if(!/^[\w-]{11}$/.test(videoId||'')||typeof text!=='string'||
         provenance?.method!=='youtube_ui'||provenance.videoId!==videoId||video&&video.id!==videoId)throw Error('import_provenance');
-      if(c.excludedVideoIds?.includes(videoId)||reviewedCryptoIds.includes(videoId))return {status:'previously_delivered_excluded'};
+      if(c.excludedVideoIds?.includes(videoId)||reviewedVideoIds.includes(videoId))return {status:'previously_delivered_excluded'};
       return store.exclusive(async(s,save)=>{
         const old=s.videos[videoId];
         let verifiedVideo=video??old?.video;
-        if(!video&&!old?.programmes?.includes('crypto'))throw Error('import_provenance');
+        const detectedUiProgramme=old?.programmes?.some(usesYouTubeUiCaptions);
+        if(!video&&!detectedUiProgramme)throw Error('import_provenance');
         if(!video&&verifiedVideo.status==='awaiting_native_captions'){
           verifiedVideo=await verifyDiscoveredVideo?.(verifiedVideo,now);
         }
         const programmes=matchProgrammes(verifiedVideo,{activatedAt:c.activatedAt,now,cryptoEpisodeOnly:true,
-          maxAgeMs:old?.programmes?.includes('crypto')?7*86400000:c.maxAgeMs});
+          maxAgeMs:detectedUiProgramme?7*86400000:c.maxAgeMs});
         if(!programmes.length||programmes.some(p=>c.disabledProgrammes?.includes(p)))throw Error('import_provenance');
-        const isCrypto=programmes.includes('crypto');
-        const eligibleExpired=isCrypto&&old?.stage==='text_caption_expired'&&!old.transcript&&old.hold==='caption_not_obtained_within_48h';
+        const usesUiCaptions=programmes.some(usesYouTubeUiCaptions);
+        const eligibleExpired=usesUiCaptions&&old?.stage==='text_caption_expired'&&!old.transcript&&old.hold==='caption_not_obtained_within_48h';
         if(old&&old.stage!=='text_waiting'&&!eligibleExpired)return {status:'already_recorded'};
         const transcript=parseUiTranscript(text.replace(/\r\n/g,'\n'),verifiedVideo);
-        if(isCrypto&&(transcript.length<20||transcript[0].start>90||transcript.at(-1).start<verifiedVideo.durationSeconds-90))throw Error('incomplete_transcript');
+        if(usesUiCaptions&&(transcript.length<20||transcript[0].start>90||transcript.at(-1).start<verifiedVideo.durationSeconds-90))throw Error('incomplete_transcript');
         s.videos[videoId]={video:verifiedVideo,programmes,recipient:c.recipient,stage:'text_summary',transcript,
           source:{...provenance,importedAt:now,sha256:hash(text)},firstSeen:old?.firstSeen||now};
         await save();
@@ -156,11 +157,11 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
         if(discovery&&(!s.text.lastCollectionAt||now-s.text.lastCollectionAt>=600000)){
           for(const channel of [...new Set(PROGRAMMES.map(p=>p.channelId))])try{const batch=await discovery.list(channel);
             for(const video of batch){
-              if(c.excludedVideoIds?.includes(video.id)||reviewedCryptoIds.includes(video.id))continue;
+              if(c.excludedVideoIds?.includes(video.id)||reviewedVideoIds.includes(video.id))continue;
               const programmes=matchProgrammes(video,{activatedAt:c.activatedAt,now,maxAgeMs:c.maxAgeMs,allowProviderVerification:true,cryptoEpisodeOnly:true});
               if(!programmes.length||programmes.some(p=>c.disabledProgrammes?.includes(p))||s.videos[video.id])continue;
               s.videos[video.id]={video,programmes,stage:'text_waiting',recipient:c.recipient,firstSeen:now,
-                hold:programmes.includes('crypto')?'youtube_ui_transcript_pending':'authorized_automatic_caption_source_unavailable'};
+                hold:programmes.some(usesYouTubeUiCaptions)?'youtube_ui_transcript_pending':'authorized_automatic_caption_source_unavailable'};
             }
             s.text.coverage[channel]={at:now,complete:batch.coverageComplete===true,...(batch.coverage?{details:batch.coverage}:{})};
           }catch(error){s.text.coverage[channel]={at:now,complete:false,failure:safeDiscoveryFailure(error)};}
@@ -168,7 +169,7 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
         }await save();
         let supadataLimitReached=false, vidiqLimitReached=false;
         for(const r of Object.values(s.videos)){
-          if(!r.video?.id||c.excludedVideoIds?.includes(r.video.id)||reviewedCryptoIds.includes(r.video.id))continue;
+          if(!r.video?.id||c.excludedVideoIds?.includes(r.video.id)||reviewedVideoIds.includes(r.video.id))continue;
           if(r.recipient!==c.recipient)continue;
           // 사용자가 끈 프로그램은 대기 중인 기록도 더 처리하지 않음.
           if(r.programmes?.some(p=>c.disabledProgrammes?.includes(p))&&!['sent','historical_complete'].includes(r.stage)){if(r.hold!=='programme_disabled_by_user'){r.stage='text_review_required';r.hold='programme_disabled_by_user';}continue;}
@@ -176,6 +177,7 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
           const isWallstreet=programme==='wallstreet';
           const isCrypto=r.programmes?.includes('crypto');
           if(isCrypto&&r.video.publishedAt<CRYPTO_PLUS_FROM)continue;
+          const usesUiCaptions=r.programmes?.some(usesYouTubeUiCaptions);
           const usesSupadata=programme==='bullbear';
           // Keep quota-held episodes queued across the provider's reset without
           // widening discovery or reopening uncertain caption calls.
@@ -242,7 +244,7 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
           }
           // One later-run correction, never an immediate retry or a version-bump
           // reset. Unknown paid outcomes and already-used allowances stay held.
-          if(isCrypto&&r.source?.method!=='youtube_ui')continue;
+          if(usesUiCaptions&&r.source?.method!=='youtube_ui')continue;
           const automaticRetry=summaryRetryEligible(r,c,now);
           if(r.stage==='text_summary'||automaticRetry){
             if(c.summaryApproved!==true||!summarizer||c.combinedTokenCapVerified!==true){r.hold='text_summary_approval_or_verified_cap_required';continue;}
@@ -272,7 +274,7 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
             await attempt();
           }
           if(r.stage!=='text_delivery')continue;
-          if(isCrypto){
+          if(usesUiCaptions){
             for(const part of r.parts){part.status='sent';part.webOnly=true;}
             r.stage='sent';
             delete r.hold;

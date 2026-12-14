@@ -1,4 +1,4 @@
-import {CRYPTO_PLUS_FROM,PROGRAMMES} from './programmes.mjs';
+import {CRYPTO_PLUS_FROM,PROGRAMMES,usesYouTubeUiCaptions} from './programmes.mjs';
 // Public publication is independent of worker state, receipts and cost accounting.
 export function publicSummaryLibrary(state,reviewed=[]){
   const videos=Object.values(state.videos||{}).flatMap(r=>{
@@ -8,8 +8,9 @@ export function publicSummaryLibrary(state,reviewed=[]){
     const automatic=['sent','text_delivery'].includes(r.stage) && Array.isArray(r.parts) && r.parts.length>0 && r.parts.every(x=>typeof x.text==='string' && x.text.trim());
     if(!manual&&!automatic)return [];
     const programmes=(r.programmes||[]).filter(x=>PROGRAMMES.some(p=>p.id===x)&&
-      (x!=='crypto'||(r.video.publishedAt>=CRYPTO_PLUS_FROM&&r.source?.method==='youtube_ui')));
-    if((r.programmes||[]).includes('crypto')&&!programmes.length)return [];
+      (!usesYouTubeUiCaptions(x)||r.source?.method==='youtube_ui')&&
+      (x!=='crypto'||r.video.publishedAt>=CRYPTO_PLUS_FROM));
+    if((r.programmes||[]).some(usesYouTubeUiCaptions)&&!programmes.length)return [];
     return [{id,title:typeof r.video.title==='string'?r.video.title:'영상 제목 미확인',publishedAt:Number.isFinite(r.video.publishedAt)?r.video.publishedAt:null,
       programmes,status:'ready',source:manual?p.source:'automatic',url:`https://www.youtube.com/watch?v=${id}`,
       summary:manual?p.summary:r.parts.map(x=>x.text).join('\n')}];

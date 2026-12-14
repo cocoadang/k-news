@@ -1,4 +1,5 @@
 type Localized = readonly [ko: string, en: string];
+export type ReviewedStance = { level: -2 | -1 | 0 | 1 | 2; scope: Localized };
 
 export type InvestorEntry = {
   date: string;
@@ -6,6 +7,7 @@ export type InvestorEntry = {
   text: Localized;
   source: string;
   url: string;
+  reviewedStance?: ReviewedStance;
 };
 
 type ArchiveEntry = InvestorEntry & { topic: string };
@@ -26,6 +28,7 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     {
       topic: 'ai-outlook', date: '2026-11-23',
       headline: ['2027년 AI 발전 속도가 더 빨라질 것으로 전망', 'Expects faster AI progress in 2027'],
+      reviewedStance: { level: 2, scope: ['AI 기술·산업 전망', 'AI technology and industry outlook'] },
       text: [
         '2027년에는 AI 발전 속도가 지금까지보다 2~5배 빨라질 수 있다고 봤습니다. 여러 AI 에이전트가 협업하면 소수 인력으로 더 많은 사무 업무를 처리할 수 있다고 전망했습니다.',
         'He predicted AI progress in 2027 could be two to five times faster than before and said teams of agents could let small groups of people handle much more office work.',

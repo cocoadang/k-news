@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {rssDiscovery} from './rssDiscovery.mjs';
 import {safeDiscoveryFailure} from './discoveryError.mjs';
 import {createTextRuntime,TEXT_PROJECT} from './textRuntime.mjs';
+import {PROGRAMMES} from './programmes.mjs';
 const channel='UChlv4GSd7OQl3js-jkLOnFA';
 const response=(status=200,type='application/atom+xml')=>({ok:status===200,status,headers:new Headers({'content-type':type}),text:async()=>'<feed/>'});
 test('404/403/429 stop before parsing or reading body, with no retry or alternate URL',async()=>{
@@ -29,7 +30,7 @@ test('runtime persists only whitelisted discovery diagnostics and performs no do
   const runtime=createTextRuntime({store,config:{enabled:true,projectId:TEXT_PROJECT,paidFallback:false,activatedAt:0},clock:()=>1793253601137,
     discovery:{list:async()=>{throw {message:'token=secret',stack:'secret',discovery:{category:'http',httpStatus:404,contentType:'text/html',body:'secret',headers:'secret'}};}},
     summarizer:{summarize:()=>downstream++},captions:{get:()=>downstream++},supadata:{get:()=>downstream++},telegram:{send:()=>downstream++}});
-  await runtime.run();assert.equal(Object.keys(state.text.coverage).length,2);
+  await runtime.run();assert.deepEqual(new Set(Object.keys(state.text.coverage)),new Set(PROGRAMMES.map(p=>p.channelId)));
   for(const c of Object.values(state.text.coverage))assert.deepEqual(c.failure,{source:'official_youtube_rss',category:'http',httpStatus:404,contentType:'text/html'});
   assert.equal(downstream,0);assert.deepEqual(state.videos,{});assert.deepEqual(state.budgets,{});assert.ok(!JSON.stringify(state).includes('secret'));
   assert.deepEqual(safeDiscoveryFailure({discovery:{category:'secret',httpStatus:999,contentType:'token=secret'}}),{source:'official_youtube_rss',category:'unexpected',contentType:'other'});

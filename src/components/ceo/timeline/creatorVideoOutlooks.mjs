@@ -178,6 +178,15 @@ const reviewedVideos = {
 const historicalVideos = {
   wisdomtooth: [
     {
+      videoId: 'ss2VW1sxBY8', seconds: 711, date: '2023-12-23',
+      headline: ["유전자 편집 치료제 시장의 성장 가능성","Growth potential for gene-editing therapies"],
+      text: [
+        "첫 치료제 승인과 대형 제약사의 투자를 근거로 유전자 편집 치료제 시장이 성장할 여지가 있다고 봤습니다. 높은 치료 비용과 특허 분쟁은 사업화의 변수로 짚었습니다.",
+        "The hosts said approvals and investment by major drugmakers could support market growth, with high treatment costs and patent disputes still affecting commercialization.",
+      ],
+      reviewedStance: { level: 1, scope: ["유전자 편집 치료제 시장","Gene-editing therapy market"] },
+    },
+    {
       videoId: 'qsTO_HSA5es', seconds: 895, date: '2024-09-08',
       headline: ["대출 규제에 서울 집값 하락 가능성","Lending restrictions could pull Seoul home prices down"],
       text: [
@@ -197,6 +206,42 @@ const historicalVideos = {
     },
   ],
   hsacademy: [
+    {
+      videoId: 'jy1E4d1oVHo', seconds: 771, date: '2020-09-17',
+      headline: ["추가 경기 부양은 재정정책에 달렸다는 판단","Further stimulus could depend on fiscal policy"],
+      text: [
+        "연준이 추가 정책 수단을 남겨둔 가운데, 미국의 다음 경기 부양에는 통화정책보다 의회의 재정 부양책이 중요할 것으로 봤습니다.",
+        "He said the Fed had policy tools in reserve but expected Congress and fiscal stimulus to matter more for the next round of US economic support.",
+      ],
+      reviewedStance: { level: 0, scope: ["미국 경기 부양","US economic stimulus"] },
+    },
+    {
+      videoId: 'GIDRNoTMGAU', seconds: 53, date: '2020-11-12',
+      headline: ["백신 기대와 실제 경기 회복의 시차","A lag between vaccine optimism and recovery"],
+      text: [
+        "코로나 백신 소식이 경기 회복 기대를 끌어올릴 수 있지만, 실제 회복 속도는 시장 기대에 못 미칠 수 있다고 봤습니다.",
+        "He said vaccine news could raise expectations for recovery before real economic activity caught up.",
+      ],
+      reviewedStance: { level: 0, scope: ["미국 경기 회복","US economic recovery"] },
+    },
+    {
+      videoId: 'DKYp6NMnWYg', seconds: 615, date: '2022-01-03',
+      headline: ["물가 둔화가 연준의 인상 속도를 좌우할 전망","The pace of Fed hikes could depend on inflation easing"],
+      text: [
+        "2022년 초 물가 상승세가 완화되면 연준이 시장이 예상한 것보다 천천히 금리를 올릴 수 있다고 봤습니다.",
+        "He said the Fed could raise rates more slowly than markets expected if inflation eased in early 2022.",
+      ],
+      reviewedStance: { level: 0, scope: ["연준의 금리 인상","Fed rate hikes"] },
+    },
+    {
+      videoId: 'pG1jmSn2-cg', seconds: 674, date: '2022-12-25',
+      headline: ["기업의 저비용 자금 조달 회복은 당분간 어려울 전망","Cheap corporate financing could remain scarce"],
+      text: [
+        "저금리 채권 발행이 어려워지고 기업공개도 줄었다며, 기업이 낮은 비용에 자금을 조달하던 여건은 당분간 회복되기 어렵다고 봤습니다.",
+        "He expected cheap corporate financing to remain scarce, citing higher borrowing costs and fewer IPOs.",
+      ],
+      reviewedStance: { level: -1, scope: ["기업 자금 조달","Corporate financing"] },
+    },
     {
       videoId: '8bNQLRJxod4', seconds: 259, date: '2024-12-09',
       headline: ["스테이블코인 경쟁에서 코인베이스 수혜 가능성","Coinbase could benefit from stablecoin competition"],
@@ -226,6 +271,33 @@ const historicalVideos = {
     },
   ],
   wsaj: [
+    {
+      videoId: 'Gy0pdnibaSI', seconds: 63, date: '2021-09-14',
+      headline: ["9월 FOMC 전까지 미국 증시 방향 탐색","US equities could lack direction ahead of the Fed"],
+      text: [
+        "미국 증시는 이례적인 물가 발표가 없으면 9월 FOMC까지 뚜렷한 추세를 만들기 어렵다고 전망했습니다.",
+        "He expected US equities to lack a clear trend heading into the September Fed meeting unless inflation data surprised sharply.",
+      ],
+      reviewedStance: { level: 0, scope: ["미국 증시 단기 방향","Near-term US equities"] },
+    },
+    {
+      videoId: 'oDfnMrrRfl8', seconds: 540, date: '2023-04-05',
+      headline: ["엔비디아의 소프트웨어 비중 확대 전망","Expects a larger software contribution at Nvidia"],
+      text: [
+        "자율주행 등에서 매출이 늘면 기존에 하드웨어 판매를 지원하던 소프트웨어가 별도 수익원으로 커질 수 있다고 전망했습니다. 소프트웨어 사업의 높은 이익률에도 주목했습니다.",
+        "He said growth in areas such as autonomous driving could turn software into a larger standalone revenue source for Nvidia, with potentially higher margins.",
+      ],
+      reviewedStance: { level: 1, scope: ["엔비디아 소프트웨어 사업","Nvidia’s software business"] },
+    },
+    {
+      videoId: 'Bu6P1ese7b8', seconds: 703, date: '2023-11-06',
+      headline: ["미국 증산만으로 산유국 감산을 상쇄하기 어려울 전망","US production could struggle to offset OPEC cuts"],
+      text: [
+        "미국이 원유 생산을 늘리고 있지만, OPEC 감산을 상쇄할 정도로 증산을 유지하기 어렵고 유가의 방향은 경기와 수요에 달려 있다고 봤습니다.",
+        "He expected US producers to struggle to keep increasing output enough to offset OPEC cuts, with oil prices also dependent on the economy and demand.",
+      ],
+      reviewedStance: { level: 0, scope: ["원유 수급","Oil supply and demand"] },
+    },
     {
       videoId: 'TP48gtXs9SA', seconds: 216, date: '2024-07-17',
       headline: ["미 대선 이후 업종별 주가 차별화 가능성","US equity sectors could diverge after the election"],
@@ -276,6 +348,24 @@ const historicalVideos = {
   ],
   kpunch: [
     {
+      videoId: 'TUBTgARvTy0', seconds: 1259, date: '2024-04-04',
+      headline: ["전기차 장기 성장 기대와 전환기 비용 부담","Long-term EV growth with near-term transition costs"],
+      text: [
+        "2030년대 이후 전기차와 재생에너지의 성장 가능성을 높게 봤습니다. 그 과정에서는 기존 에너지와 새 설비를 함께 유지하는 비용 부담이 이어질 수 있다고 전망했습니다.",
+        "He saw favorable long-term prospects for EVs and renewables, while expecting costs from running old and new energy systems in parallel during the transition.",
+      ],
+      reviewedStance: { level: 1, scope: ["전기차·재생에너지 장기 성장","Long-term EV and renewable energy growth"] },
+    },
+    {
+      videoId: 'S0CGCn7ou6A', seconds: 1199, date: '2025-01-10',
+      headline: ["정부 부채가 장기금리를 높게 유지할 위험","Government debt could keep long-term yields elevated"],
+      text: [
+        "정부가 이자 비용을 충당하기 위해 계속 국채를 발행하면 시장 자금을 흡수해 장기금리가 쉽게 떨어지지 않을 것으로 봤습니다.",
+        "He expected long-term yields to remain elevated if governments continued issuing debt to cover interest costs and drawing funding from financial markets.",
+      ],
+      reviewedStance: { level: -1, scope: ["정부 부채와 장기금리","Public debt and long-term yields"] },
+    },
+    {
       videoId: 'GJXD5vQtxA4', seconds: 1119, date: '2024-10-25',
       headline: ["수출의 성장 기여도 둔화 전망","Expects exports to contribute less to growth"],
       text: [
@@ -295,6 +385,33 @@ const historicalVideos = {
     },
   ],
   economyreader: [
+    {
+      videoId: 'aGSsKpyZsxA', seconds: 519, date: '2021-11-23',
+      headline: ["2022년 경기 회복 지속 전망","Expects recovery to continue in 2022"],
+      text: [
+        "한국 경기종합지수가 코로나 이전 수준을 회복했고, 방역 완화로 여행·숙박 같은 대면 서비스 소비가 살아날 것으로 전망했습니다. 경제 주체별 체감 회복은 다를 수 있다고 봤습니다.",
+        "He expected the 2022 recovery to continue as reopening revived in-person services, citing Korea’s recovering composite indicators and noting uneven gains.",
+      ],
+      reviewedStance: { level: 1, scope: ["한국 경기와 대면 소비","Korean economy and in-person consumption"] },
+    },
+    {
+      videoId: '8TIFOTenBq0', seconds: 584, date: '2022-06-13',
+      headline: ["원유 공급 확대 지연에 고유가 지속 가능성","Limited supply could prolong high oil prices"],
+      text: [
+        "투자가 재개돼도 공급이 단기간에 늘기 어렵다며, 2023~2024년까지 높은 유가가 이어질 수 있다고 봤습니다.",
+        "He said oil prices could remain high into 2023 and 2024 because new investment would take time to increase supply.",
+      ],
+      reviewedStance: { level: -1, scope: ["고유가와 비용 부담","High oil prices and cost pressures"] },
+    },
+    {
+      videoId: 'nO3uv6Z3QQY', seconds: 1030, date: '2023-04-18',
+      headline: ["금융 불안에 한국의 신용 위축이 이어질 위험","Financial stress could tighten Korean credit"],
+      text: [
+        "부동산 프로젝트파이낸싱 부실 우려가 오래가면 은행이 대출 기준을 더 강화해 한국 경기의 하방 압력이 이어질 수 있다고 전망했습니다.",
+        "He expected persistent property project-finance distress to lead banks to tighten lending standards, weighing on the South Korean economy.",
+      ],
+      reviewedStance: { level: -1, scope: ["한국 경기와 대출 여건","Korean economy and credit conditions"] },
+    },
     {
       videoId: 'k7SJBqpgAhs', seconds: 867, date: '2024-01-01',
       headline: ["주요국 통화정책의 인하 전환 전망","Expects major central banks to pivot to cuts"],
@@ -325,6 +442,24 @@ const historicalVideos = {
   ],
   jeoningu: [
     {
+      videoId: 'A77IxhohPZs', seconds: 98, date: '2020-01-05',
+      headline: ["경기 둔화 신호와 증시 강세가 엇갈려 신중","Cautious as stocks and economic signals diverged"],
+      text: [
+        "세계 경기 둔화 우려와 연말 증시 고점이 엇갈렸고 지정학적 변수도 많아, 2020년에는 한 가지 시장 방향을 전제로 투자하기 어렵다고 봤습니다.",
+        "He expected 2020 to be hard to predict because slowdown warnings conflicted with record equity prices and geopolitical risks were unresolved.",
+      ],
+      reviewedStance: { level: 0, scope: ["2020년 세계 증시","Global equities in 2020"] },
+    },
+    {
+      videoId: 'e1mftwxczvg', seconds: 855, date: '2020-09-07',
+      headline: ["옵션 거래 이후 나스닥 단기 변동성 경계","Caution on near-term Nasdaq volatility after options activity"],
+      text: [
+        "대형 기술주의 옵션 거래가 주가 변동을 키운 상황에서 나스닥의 단기 하락 위험이 크다고 봤습니다. 변동성이 높은 동안 손실 방어가 필요하다고 설명했습니다.",
+        "He warned that options activity in large technology stocks amplified short-term Nasdaq downside risk and saw a case for hedging while volatility was elevated.",
+      ],
+      reviewedStance: { level: -1, scope: ["나스닥 단기 위험","Near-term Nasdaq risk"] },
+    },
+    {
       videoId: 'or2PCM-qxkc', seconds: 574, date: '2025-01-01',
       headline: ["미국산 LNG 판매 확대가 관련 기업에 호재","Expanded US LNG sales could benefit related businesses"],
       text: [
@@ -344,6 +479,33 @@ const historicalVideos = {
     },
   ],
   kimdante: [
+    {
+      videoId: 'o11rNsqQbPM', seconds: 449, date: '2020-03-14',
+      headline: ["시장 충격기에는 분산 자산도 동반 하락 가능","Diversified assets could fall together in a crisis"],
+      text: [
+        "주식과 채권 등 평소 상관관계가 낮은 자산도 충격기에는 한 해 동안 동반 하락할 수 있다며, 분산 포트폴리오의 단기 손실 가능성을 경계했습니다.",
+        "He cautioned that stocks, bonds and other assets with low normal correlations could fall together even over a full year during a market shock.",
+      ],
+      reviewedStance: { level: -1, scope: ["시장 충격과 자산배분 위험","Market shocks and asset-allocation risk"] },
+    },
+    {
+      videoId: 'bjhWOAHy4tU', seconds: 650, date: '2022-12-18',
+      headline: ["생성형 AI 활용이 업무 생산성 차이를 키울 전망","Generative AI could widen productivity differences"],
+      text: [
+        "생성형 AI를 개인 비서처럼 쓰면 생산성이 크게 높아지고, 앞으로 AI 활용 능력이 사람 간 업무 생산성의 차이로 이어질 수 있다고 전망했습니다.",
+        "He said generative AI could boost productivity as a personal assistant and that AI literacy could increasingly shape differences in how people work.",
+      ],
+      reviewedStance: { level: 1, scope: ["생성형 AI 생산성","Generative AI productivity"] },
+    },
+    {
+      videoId: 'QQ7YMmksj5o', seconds: 196, date: '2023-03-15',
+      headline: ["GPT-4의 긴 입력 지원으로 문서 요약 활용 확대 전망","Longer GPT-4 inputs could expand document summarization"],
+      text: [
+        "GPT-4가 이전 모델보다 긴 문서를 입력받을 수 있어, 문서 요약에 생성형 AI를 쓰는 일이 더 늘어날 것으로 전망했습니다.",
+        "He expected GPT-4’s longer inputs to expand the use of generative AI for document summarization.",
+      ],
+      reviewedStance: { level: 1, scope: ["생성형 AI 문서 활용","Generative AI for documents"] },
+    },
     {
       videoId: 'ZMEPzA-n1vg', seconds: 201, date: '2024-10-30',
       headline: ["향후 10년간 AI가 상당한 업무를 대체할 가능성","AI could automate a material share of work in a decade"],

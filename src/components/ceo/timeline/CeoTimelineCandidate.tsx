@@ -43,7 +43,8 @@ function Source({ s }: { s: any }) {
   const e = statementSource(s);
   if (!e?.url) return null;
   const sourceName = e.sourceName || tr('출처', 'Source');
-  const action = s.kind === 'video_quote' ? tr('영상 보기', 'Watch video') : tr('원문 보기', 'View original');
+  const action = s.kind === 'video_quote' ? tr('영상 보기', 'Watch video')
+    : s.kind === 'reported_headline' ? tr('보도 보기', 'View report') : tr('원문 보기', 'View original');
   const label = `${action} · ${sourceName}`;
   return <a className="tl-source" href={e.url} target="_blank" rel="noreferrer">{label} ↗</a>;
 }
@@ -87,7 +88,7 @@ function shortExcerpt(text: string) {
   return `${opening.slice(0, wordEnd >= 110 ? wordEnd : opening.length)}…`;
 }
 
-function Body({ s }: { s: any }) {
+function Body({ s, basis }: { s: any; basis?: Assessment['basis'] }) {
   const english = getLang() === 'en';
   const original = String(s.quoteText || '');
   const display = displayText(s);
@@ -103,13 +104,19 @@ function Body({ s }: { s: any }) {
   const summary = editorial || (!english ? s.curatedSummaryKo?.trim() || displaySummary(s)?.summary || saved : '');
   const body = english ? original : display.text;
   const excerpt = shortExcerpt(body);
-  const text = summary || excerpt;
+  const useEvidenceTranslation = Boolean(basis?.translation && (!english || !basis.original));
+  const evidence = useEvidenceTranslation ? basis?.translation : basis?.original;
+  const text = evidence || summary || excerpt;
   const showExcerpt = !summary && excerpt !== body.trim();
   const noSource = !statementSource(s);
   const showStoredText = noSource && original && (original.trim() !== text || showExcerpt);
-  const lang = english || (!summary && display.kind === 'original') ? (s.quoteLanguage || 'en') : 'ko';
+  const lang = evidence ? (useEvidenceTranslation ? 'ko' : s.quoteLanguage || 'en')
+    : english || (!summary && display.kind === 'original') ? (s.quoteLanguage || 'en') : 'ko';
   return <>
-    {text && <p className="tl-text" lang={lang}>{text}</p>}
+    {text && <p className="tl-text" lang={lang}>
+      {evidence && <span className="tl-muted">{s.kind === 'reported_headline'
+        ? tr('판단 근거 · 보도 제목', 'Assessment basis · Reported headline') : tr('판단 근거', 'Assessment basis')} </span>}{text}
+    </p>}
     {s.kind === 'reported_excerpt' && <span className="tl-tag tl-warn">{tr('기사 요약 속 인용 · 공식 원문 아님', 'Quote inside an article summary · not an official source')}{s.context ? ` · ${tr('기사', 'Article')}: ${s.context}` : ''}</span>}
     {showStoredText && <details className="tl-original">
       <summary>{tr('원문 발췌 보기', 'View original excerpt')}</summary>
@@ -127,7 +134,7 @@ const financePeople = new Set(['bill-ackman', 'ray-dalio', druckenmillerPersonId
 const PAGE_SIZE = 40;
 const outlookDirections = [['부정', 'Negative'], ['중립·신중', 'Neutral / cautious'], ['긍정', 'Positive']] as const;
 
-function TimelineList({ entries }: { entries: OutlookEntry[] }) {
+function TimelineList({ entries, latest }: { entries: OutlookEntry[]; latest?: OutlookEntry }) {
   const { t, lang } = useLang();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const more = useRef<HTMLButtonElement>(null);
@@ -145,8 +152,9 @@ function TimelineList({ entries }: { entries: OutlookEntry[] }) {
 
   if (!entries.length) return null;
   return <>
-    <HistoryPanel title={t('이전 전망', 'Earlier outlooks')}>
-      {entries.slice(0, limit).map(({ entry, assessment }) => {
+    <HistoryPanel title={t('전망 발언', 'Outlook statements')}>
+      {entries.slice(0, limit).map(row => {
+        const { entry, assessment } = row;
         const badge = <StatementAssessment assessment={assessment}/>;
         if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced} assessment={badge}/>;
         const { statement, date, dateBasis } = entry;
@@ -154,7 +162,7 @@ function TimelineList({ entries }: { entries: OutlookEntry[] }) {
           dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
           source={<Source s={statement}/>}>
           {badge}
-          <Body s={statement}/>
+          <Body s={statement} basis={row === latest ? assessment.basis : undefined}/>
         </HistoryEntry>;
       })}
     </HistoryPanel>
@@ -176,28 +184,17 @@ function StatementAssessment({ assessment }: { assessment: ConfirmedOutlook }) {
 }
 
 function LatestOutlook({ row }: { row?: OutlookEntry }) {
-  const { t, lang } = useLang();
+  const { t } = useLang();
   const title = t('최근 전망', 'Latest outlook');
   if (!row) return <section aria-label={title} className="tl-card tl-latest">
     <h2>{title}</h2>
     <p className="tl-muted">{t('날짜가 확인된 전망이 없습니다.', 'No dated outlook is available.')}</p>
   </section>;
 
-  const { entry, assessment } = row;
-  const { basis, level, scope } = assessment;
+  const { level, scope } = row.assessment;
   const [directionKo, directionEn] = outlookDirections[Math.sign(level) + 1];
-  const translated = Boolean(basis?.translation && (lang === 'ko' || !basis.original));
-  const text = translated ? basis?.translation : basis?.original;
-  const textLang = translated ? 'ko' : 'sourced' in entry ? 'en' : entry.statement.quoteLanguage;
-  const headline = 'statement' in entry && (entry.statement.kind as string) === 'reported_headline';
-  const source = 'sourced' in entry ? entry.sourced.url : statementSource(entry.statement)?.url;
-  const dateBasis = 'sourced' in entry ? (entry.creatorVideo ? t('영상 게시일', 'Video posted') : '')
-    : lang === 'en' ? DATE_BASIS_EN[entry.dateBasis.basis] || entry.dateBasis.label : entry.dateBasis.label;
   return <section aria-label={title} className="tl-card tl-latest">
-    <div className="tl-latest-heading">
-      <h2>{title}</h2>
-      <time className="tl-muted" dateTime={entry.date ?? undefined} title={dateBasis}>{fmt(entry.date)}</time>
-    </div>
+    <h2>{title}</h2>
     <div className="tl-outlook-meter">
       <div className="tl-outlook-track" role="meter" aria-label={t(...scope)} aria-valuemin={-2} aria-valuemax={2}
         aria-valuenow={level} aria-valuetext={t(directionKo, directionEn)}>
@@ -206,15 +203,7 @@ function LatestOutlook({ row }: { row?: OutlookEntry }) {
       <div className="tl-outlook-scale" aria-hidden="true">
         {outlookDirections.map(([ko, en]) => <span key={en}>{t(ko, en)}</span>)}
       </div>
-      <p className="tl-outlook-caption">{t(...scope)} · {t(directionKo, directionEn)}</p>
     </div>
-    {text && <p className="tl-text" lang={textLang}>
-      <span className="tl-muted">{headline ? t('판단 근거 · 보도 제목', 'Assessment basis · Reported headline')
-        : t('판단 근거', 'Assessment basis')} </span>{text}
-    </p>}
-    {source && <a className="tl-source" href={source} target="_blank" rel="noreferrer">
-      {headline ? t('보도 보기', 'View report') : t('전망 원문 보기', 'View the source')} ↗
-    </a>}
   </section>;
 }
 
@@ -316,6 +305,6 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
     <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId} onOpenProfile={setProfilePersonId}/>
     <LatestOutlook row={latest}/>
     {profilePerson && <CeoProfileDialog person={profilePerson} onClose={() => setProfilePersonId('')}/>}
-    <TimelineList key={scopeKey} entries={entries.filter(row => row !== latest)}/>
+    <TimelineList key={scopeKey} entries={entries} latest={latest}/>
   </section>;
 }

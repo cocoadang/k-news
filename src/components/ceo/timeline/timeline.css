@@ -139,16 +139,12 @@
 .tl-assessment strong[data-direction="1"]{background:#15352f;color:#99f6e4}
 .tl-assessment strong[data-direction="-1"]{background:#442430;color:#fecdd3}
 .tl-latest{display:grid;gap:6px;margin-bottom:12px;overflow-wrap:anywhere}
-.tl-latest-heading{display:flex;gap:4px 12px;flex-wrap:wrap;align-items:baseline;justify-content:space-between}
 .tl-outlook-meter{display:grid;gap:4px;font-size:12px}
 .tl-outlook-track{position:relative;height:5px;margin:7px 7px 3px;border-radius:999px;background:linear-gradient(90deg,#f43f5e,#94a3b8 50%,#10b981)}
 .tl-outlook-marker{position:absolute;top:50%;width:13px;height:13px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #fff;background:#020617}
 .tl-outlook-scale{display:grid;grid-template-columns:repeat(3,1fr);color:var(--tl-muted)}
 .tl-outlook-scale span:nth-child(2){text-align:center}
 .tl-outlook-scale span:last-child{text-align:right}
-.tl-outlook-caption{color:#e2e8f0;font-weight:600}
-.tl-latest .tl-source{justify-self:start;font-size:13px}
-@media(max-width:639px){.tl-latest .tl-text{font-size:14px}}
 @media(max-width:639px){
  .tl-person-picker.tl-head{margin-bottom:6px}
  .tl-people{align-items:flex-start;padding-bottom:2px;scrollbar-width:none}

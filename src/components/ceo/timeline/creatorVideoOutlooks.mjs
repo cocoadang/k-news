@@ -174,9 +174,211 @@ const reviewedVideos = {
   }],
 };
 
+/** @type {Record<string, ReviewedVideo[]>} */
+const historicalVideos = {
+  wisdomtooth: [
+    {
+      videoId: 'qsTO_HSA5es', seconds: 895, date: '2024-09-08',
+      headline: ["대출 규제에 서울 집값 하락 가능성","Lending restrictions could pull Seoul home prices down"],
+      text: [
+        "대출 문턱이 높아지면 매수 심리가 위축되고 거래량과 호가가 떨어져 서울 집값까지 하락할 수 있다고 봤습니다.",
+        "The host said tighter lending could curb demand and reduce transactions and asking prices, putting downward pressure on Seoul home prices.",
+      ],
+      reviewedStance: { level: -1, scope: ["서울 주택시장","Seoul housing market"] },
+    },
+    {
+      videoId: 'CIjeuLD8F-s', seconds: 1430, date: '2025-11-18',
+      headline: ["미국 증시의 조정이 길어질 위험","Risk of a prolonged US equity correction"],
+      text: [
+        "연준의 12월 결정을 제외하면 뚜렷한 반등 재료가 적다며, 주가가 서서히 밀리거나 조정 기간이 길어질 위험에 대비해야 한다고 봤습니다.",
+        "The host saw few rebound catalysts beyond the Fed’s December decision and warned that prices could drift lower or stay in a prolonged correction.",
+      ],
+      reviewedStance: { level: -1, scope: ["미국 증시 조정","US equity correction"] },
+    },
+  ],
+  hsacademy: [
+    {
+      videoId: '8bNQLRJxod4', seconds: 259, date: '2024-12-09',
+      headline: ["스테이블코인 경쟁에서 코인베이스 수혜 가능성","Coinbase could benefit from stablecoin competition"],
+      text: [
+        "미국의 테더 규제가 강화되면 USDC에 유리해질 수 있다며, 코인베이스를 트럼프 행정부의 장기 수혜 후보로 봤습니다.",
+        "The host said tighter US scrutiny of Tether could benefit USDC and saw Coinbase as a potential long-term beneficiary under Trump.",
+      ],
+      reviewedStance: { level: 1, scope: ["코인베이스와 스테이블코인","Coinbase and stablecoins"] },
+    },
+    {
+      videoId: '5A_f16FC9PY', seconds: 173, date: '2025-04-15',
+      headline: ["미국 증시 반등을 제약할 실물지표","Economic readings could limit a US equity rebound"],
+      text: [
+        "관세 충격 이후 나오는 실물지표가 앞서 악화된 심리를 뒤늦게 반영하면, 2·3분기 주가의 하방 압력이 커져 빠른 반등이 어려울 수 있다고 봤습니다.",
+        "The host said real-economy data could catch up with weak sentiment after the tariff shock and make a rapid US equity rebound harder in the second and third quarters.",
+      ],
+      reviewedStance: { level: -1, scope: ["미국 증시 반등","US equity rebound"] },
+    },
+    {
+      videoId: 'jVppddqPhLk', seconds: 83, date: '2025-06-04',
+      headline: ["새 정부 출범 이후 경기 부양책 기대","Expects stimulus after South Korea’s election"],
+      text: [
+        "환율이 안정되면서 한국은행의 금리 인하 여지가 생겼고, 새 정부 출범 이후 경기 부양책도 확대될 것으로 전망했습니다.",
+        "The host said exchange-rate stability had opened room for rate cuts and expected the incoming South Korean government to introduce more stimulus.",
+      ],
+      reviewedStance: { level: 1, scope: ["한국 경기 부양","South Korean economic stimulus"] },
+    },
+  ],
+  wsaj: [
+    {
+      videoId: 'TP48gtXs9SA', seconds: 216, date: '2024-07-17',
+      headline: ["미 대선 이후 업종별 주가 차별화 가능성","US equity sectors could diverge after the election"],
+      text: [
+        "트럼프 당선을 가정하면 일부 산업은 정책 수혜를 받을 수 있지만, 물가와 금리 상승은 주가지수에 부담이 될 수 있다고 봤습니다.",
+        "In a scenario where Trump won, the host said policy could favor some industries while higher inflation and yields could weigh on the broad index.",
+      ],
+      reviewedStance: { level: 0, scope: ["미 대선과 증시","US election and equities"] },
+    },
+    {
+      videoId: 'SB4o466bpcw', seconds: 8, date: '2025-01-12',
+      headline: ["미 대통령 취임과 FOMC 전후 변동성 확대 예상","Expects US market volatility around the inauguration and Fed meeting"],
+      text: [
+        "트럼프 대통령 취임과 1월 FOMC가 잇따라 열리면서 미국 증시의 변동성이 확대될 것으로 전망했습니다.",
+        "The host expected US equity volatility to rise around Trump’s inauguration and the January Fed meeting.",
+      ],
+      reviewedStance: { level: -1, scope: ["미국 증시 변동성","US equity volatility"] },
+    },
+    {
+      videoId: 'EdpM-PgR4No', seconds: 934, date: '2026-11-26',
+      headline: ["2027년 상반기 조정 이후 코스닥 기회","A KOSDAQ opportunity could follow early-2027 weakness"],
+      text: [
+        "2027년 상반기 국내 증시가 약세를 보인다면 코스닥 매수 기회가 생길 수 있다고 봤습니다. 하반기 정부의 시장 제도 개선을 근거로 들었습니다.",
+        "The host said early-2027 weakness could create a KOSDAQ buying opportunity, citing possible government-led market reforms in the second half.",
+      ],
+      reviewedStance: { level: 1, scope: ["코스닥 중기 전망","Medium-term KOSDAQ outlook"] },
+    },
+  ],
+  songteamjang: [
+    {
+      videoId: 'XsWlEUYNGm4', seconds: 38, date: '2026-01-08',
+      headline: ["엔비디아의 자율주행 기술이 테슬라 우위에 부담","Nvidia’s autonomous-driving technology could pressure Tesla’s lead"],
+      text: [
+        "CES에서 공개된 엔비디아의 자율주행 기술이 테슬라의 경쟁 우위를 약화할 수 있다고 봤습니다. 이를 반영해 테슬라 투자 비중 일부를 엔비디아로 옮길 계획을 밝혔습니다.",
+        "The host said Nvidia’s CES autonomous-driving announcements could erode Tesla’s competitive advantage and planned to shift part of his Tesla exposure to Nvidia.",
+      ],
+      reviewedStance: { level: -1, scope: ["테슬라 자율주행 경쟁력","Tesla’s autonomous-driving lead"] },
+    },
+    {
+      videoId: 'N1w6Wx9npp4', seconds: 1167, date: '2026-08-13',
+      headline: ["중간선거 전 증시 부양과 장기금리 부담","Pre-election support and long-term rate pressure"],
+      text: [
+        "미국 중간선거를 앞두고 증시 부양 시도가 더 나올 수 있다고 봤습니다. 다만 선거까지 남은 기간에 국채 금리가 큰 폭으로 내려갈지는 불확실하다고 설명했습니다.",
+        "The host expected further efforts to support equities before the US midterms, while doubting that Treasury yields would fall sharply in the time left.",
+      ],
+      reviewedStance: { level: 0, scope: ["미 중간선거와 증시","US midterms and equities"] },
+    },
+  ],
+  kpunch: [
+    {
+      videoId: 'GJXD5vQtxA4', seconds: 1119, date: '2024-10-25',
+      headline: ["수출의 성장 기여도 둔화 전망","Expects exports to contribute less to growth"],
+      text: [
+        "반도체 수출까지 둔화하면 한국의 성장률에서 수출이 차지하는 기여도가 낮아질 것으로 전망했습니다. 재정적자가 누적돼 정부 지출만으로 버티기 어렵다고 봤습니다.",
+        "The host expected exports to contribute less to South Korean growth if semiconductors weakened, while accumulated deficits would limit fiscal support.",
+      ],
+      reviewedStance: { level: -1, scope: ["한국 성장률과 수출","South Korean growth and exports"] },
+    },
+    {
+      videoId: 'eDElKtUzxic', seconds: 1065, date: '2025-05-25',
+      headline: ["통화 신뢰가 약해지면 장기 금값 상승 가능성","Weaker currency confidence could lift gold over time"],
+      text: [
+        "각국의 재정적자와 통화 발행으로 화폐에 대한 신뢰가 약해지면 금값이 장기적으로 오를 수 있다고 봤습니다. 최근 급등 뒤 단기 조정 가능성도 언급했습니다.",
+        "The host said gold could rise over the long term if deficits and monetary expansion eroded confidence in currencies, while a short-term pullback remained possible.",
+      ],
+      reviewedStance: { level: 1, scope: ["장기 금값","Long-term gold prices"] },
+    },
+  ],
+  economyreader: [
+    {
+      videoId: 'k7SJBqpgAhs', seconds: 867, date: '2024-01-01',
+      headline: ["주요국 통화정책의 인하 전환 전망","Expects major central banks to pivot to cuts"],
+      text: [
+        "물가를 다시 끌어올릴 변수가 없다면 미국의 추가 인상이 없을 것으로 봤습니다. 이미 금리를 인하하는 중앙은행이 늘어난 점을 들어 2024년에는 완화 흐름이 확산할 수 있다고 설명했습니다.",
+        "The host expected no further US hikes absent a new inflation shock and pointed to more central banks cutting rates as evidence that easing could spread in 2024.",
+      ],
+      reviewedStance: { level: 1, scope: ["주요국 통화정책","Major central banks’ policy"] },
+    },
+    {
+      videoId: 'stBhRwxUM8w', seconds: 497, date: '2024-05-17',
+      headline: ["2024년 중반 이후 주택가격 강보합 전망","Expects housing to stabilize after mid-2024"],
+      text: [
+        "한국 주택가격이 연초의 약보합 흐름에서 2024년 중반 이후 강보합으로 바뀔 것으로 봤습니다. 상승폭은 제한적일 것으로 전망했습니다.",
+        "The host expected South Korean home prices to turn modestly firmer after mid-2024 following early weakness, with limited upside.",
+      ],
+      reviewedStance: { level: 1, scope: ["한국 주택가격","South Korean home prices"] },
+    },
+    {
+      videoId: '1W5qPxTt4-4', seconds: 740, date: '2026-01-01',
+      headline: ["AI 인프라에서 활용 기업으로 주도주가 바뀔 가능성","AI market leadership could shift from infrastructure to applications"],
+      text: [
+        "AI 인프라에 집중됐던 주도주가 AI를 실제 사업에 활용하는 기업으로 옮겨갈 가능성을 제시했습니다. 기업별 차이가 커질 수 있다고 봤습니다.",
+        "The host said market leadership could shift from AI infrastructure providers to businesses putting AI to practical use, with outcomes differing by company.",
+      ],
+      reviewedStance: { level: 0, scope: ["AI 주도주 변화","AI equity market leadership"] },
+    },
+  ],
+  jeoningu: [
+    {
+      videoId: 'or2PCM-qxkc', seconds: 574, date: '2025-01-01',
+      headline: ["미국산 LNG 판매 확대가 관련 기업에 호재","Expanded US LNG sales could benefit related businesses"],
+      text: [
+        "미국 정부가 자국산 LNG 구매 확대를 압박할 수 있다며, 그 수혜가 아직 주가에 충분히 반영되지 않은 LNG 관련 기업이 있다고 봤습니다.",
+        "The host said Washington could pressure buyers to purchase more US LNG and saw potential benefits that some LNG-related stocks had yet to price in.",
+      ],
+      reviewedStance: { level: 1, scope: ["LNG 관련 기업","LNG-related businesses"] },
+    },
+    {
+      videoId: '5CaW10qouQs', seconds: 252, date: '2025-12-23',
+      headline: ["원·달러 환율 1,500원 접근 가능성","USD/KRW could approach 1,500"],
+      text: [
+        "1,480원대 방어선이 밀리면서 원·달러 환율이 1,500원에 접근할 수 있다고 봤습니다. 정부가 이르면 1월 초 추가 안정책을 내놓을 수 있다고 전망했습니다.",
+        "The host said USD/KRW could approach 1,500 after breaching the 1,480 area, and expected possible additional government action in early January.",
+      ],
+      reviewedStance: { level: -1, scope: ["원화 환율","South Korean won"] },
+    },
+  ],
+  kimdante: [
+    {
+      videoId: 'ZMEPzA-n1vg', seconds: 201, date: '2024-10-30',
+      headline: ["향후 10년간 AI가 상당한 업무를 대체할 가능성","AI could automate a material share of work in a decade"],
+      text: [
+        "AI의 성능과 비용을 비교한 논의를 바탕으로 향후 10년 안에 AI가 경제적으로 의미 있는 규모의 업무를 대체할 수 있다고 봤습니다.",
+        "After discussing AI performance and costs, the host said AI could automate an economically meaningful share of work within a decade.",
+      ],
+      reviewedStance: { level: 1, scope: ["AI 활용과 자동화","AI adoption and automation"] },
+    },
+    {
+      videoId: 'zxGw9SpmpBU', seconds: 1171, date: '2025-05-21',
+      headline: ["구글이 AI 경쟁에서 주요 사업자로 남을 전망","Expects Google to remain a leading AI contender"],
+      text: [
+        "구글 I/O에서 확인한 제품 기능을 근거로 구글이 AI 경쟁에서 상위권에 남을 것으로 전망했습니다. 챗GPT를 추월할지는 불확실하다고 봤습니다.",
+        "The host expected Google to remain a top AI contender based on its I/O demonstrations, while leaving open whether it would overtake ChatGPT.",
+      ],
+      reviewedStance: { level: 1, scope: ["구글의 AI 경쟁력","Google’s AI competitiveness"] },
+    },
+    {
+      videoId: 'QIFT4pFJyPQ', seconds: 1051, date: '2025-12-31',
+      headline: ["2026년 증시의 핵심 변수는 AI 투자","AI investment could drive the 2026 equity cycle"],
+      text: [
+        "AI 관련 주식에 대한 비중을 유지했고, 2026년 증시가 AI에 대한 기대와 빅테크의 데이터센터 투자 의지에 크게 좌우될 것으로 봤습니다.",
+        "The host remained invested in AI-related stocks and expected the 2026 equity cycle to hinge on confidence in AI and big technology companies’ willingness to fund data centers.",
+      ],
+      reviewedStance: { level: 1, scope: ["AI 투자와 미국 증시","AI investment and US equities"] },
+    },
+  ],
+};
+
 /** @param {string} programmeId */
 export function creatorOutlookEntries(programmeId) {
-  return (reviewedVideos[programmeId] ?? []).map(({ videoId, seconds, ...entry }) => ({
+  const recent = reviewedVideos[programmeId] ?? [];
+  const historical = historicalVideos[programmeId] ?? [];
+  return [...recent, ...historical].map(({ videoId, seconds, ...entry }) => ({
     ...entry, url: `https://www.youtube.com/watch?v=${videoId}&t=${seconds}s`,
   }));
 }

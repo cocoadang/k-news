@@ -98,6 +98,14 @@ test('assessment evidence preserves both directions for a mixed outlook', () => 
   assert.equal(stance.basis.translation, '증시에 상승 여력이 있습니다. 하락 위험도 있습니다.');
 });
 
+test('pessimism about junk-rated AI builders is scoped to financing', () => {
+  const headline = 'Musk Sees “Little Hope” for Junk-Rated AI Builders.';
+  const stance = assessStatementStance({ original: headline });
+  assert.equal(stance.level, -1);
+  assert.equal(stance.scope[0], 'AI 인프라 자금 조달');
+  assert.equal(stance.basis.original, headline);
+});
+
 test('skip non-outlook updates and keep the most recent assessment with its own date and source', () => {
   const rows = sortStatementTimeline([
     { date: '2026-12-14', original: 'Tesla Christmas/Holiday Update', url: 'https://example.com/update' },

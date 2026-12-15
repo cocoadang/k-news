@@ -1,7 +1,9 @@
+import type { ReviewedStance } from './investorArchive';
+
 export const druckenmillerPersonId = 'stanley-druckenmiller';
 
 type Localized = readonly [ko: string, en: string];
-type Entry = { date: string; headline: Localized; text: Localized; source: keyof typeof sources };
+type Entry = { date: string; headline: Localized; text: Localized; source: keyof typeof sources; reviewedStance?: ReviewedStance };
 
 const sources = {
   tomorrowx: { name: 'TomorrowX Summit', url: 'https://www.youtube.com/watch?v=6r3D-CMJkuI' },
@@ -22,8 +24,9 @@ const topics: { id: string; label: Localized; entries: Entry[] }[] = [
         headline: ['주식·구리 매수, 채권 매도로 방어', 'Long equities and copper, short bonds as a hedge'],
         text: ['다양한 종목을 담는 쪽을 선호했고, 매수 포지션을 방어하기 위해 채권을 매도했다고 설명했습니다.', 'He preferred a broad mix of equities and described short bonds as a hedge for his long positions.'] },
       { date: '2025-01-20', source: 'cnbc',
-        headline: ['기업 경영진의 낙관론 언급', 'Noted growing optimism among executives'],
-        text: ['트럼프 취임 무렵 기업 경영진 사이에서 낙관론과 투자 의욕이 되살아났다고 말했습니다.', 'Around Trump’s inauguration, he described a revival in business confidence among executives.'] },
+        headline: ['미국 실물경제가 당분간 견조할 것으로 전망', 'Expected the US economy to stay strong for now'],
+        reviewedStance: { level: 1, scope: ['미국 실물경제', 'US real economy'] },
+        text: ['기업 경영진의 투자 의욕이 살아난 점을 근거로 미국 경제가 적어도 향후 6개월간 강할 것으로 봤습니다. 주가지수 방향에는 확신이 없다고 덧붙였습니다.', 'Druckenmiller expected the US economy to be strong for at least the next six months as business confidence revived, while expressing no strong view on the stock market’s direction.'] },
     ],
   },
   {
@@ -38,7 +41,8 @@ const topics: { id: string; label: Localized; entries: Entry[] }[] = [
         text: ['AI 관련 포지션을 일부 유지하면서도 AI가 포트폴리오를 이끄는 핵심 동력은 아니라고 설명했습니다.', 'He retained some AI exposure but said it was no longer the main driver of his portfolio.'] },
       { date: '2024-10-16', source: 'bloomberg',
         headline: ['엔비디아 전량 매도를 실수로 평가', 'Called his Nvidia exit a mistake'],
-        text: ['주가가 빠르게 올라 밸류에이션이 높다고 보고 팔았지만, AI의 장기 전망은 여전히 긍정적으로 평가했습니다.', 'He sold after the shares rose sharply and looked expensive, while remaining positive on AI over the long term.'] },
+        reviewedStance: { level: 1, scope: ['AI 장기 성장', 'Long-term AI growth'] },
+        text: ['엔비디아 주가가 빠르게 오른 뒤 보유분을 팔았으나, AI가 장기적으로 경제와 산업에 큰 변화를 가져올 수 있다고 전망했습니다.', 'Druckenmiller sold Nvidia after its rapid rise but expected AI could have a major long-term impact on the economy and industry.'] },
     ],
   },
   {

@@ -16,6 +16,17 @@ type ArchiveEntry = InvestorEntry & { topic: string };
 export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   'leopold-aschenbrenner': [
     {
+      topic: "ai-outlook", date: "2025-01",
+      headline: ["강화학습 확산이 AI 메모리 기업의 성장 기회가 될 전망", "Expected reinforcement learning to create a growth opportunity for an AI memory supplier"],
+      text: [
+        "2025년 1월 투자자 서한에서 강화학습이 확산되면 핵심 공급 기업이 크게 성장할 수 있다고 봤습니다. 2026년 서한에서 당시 지목한 기업이 SK하이닉스였다고 밝혔습니다.",
+        "In the January 2025 investor letter he expected a key supplier to benefit as reinforcement learning expanded. His November 2026 letter identified the company as SK Hynix and reproduced the earlier forecast.",
+      ],
+      source: "Situational Awareness · 2026년 서한의 2025년 발언 재인용",
+      url: "https://gwern.net/doc/ai/scaling/economics/2026-11-24-leopoldaschenbrenner-situationalwareness-lpletter-5-q32026.pdf#page=86",
+      reviewedStance: { level: 1, scope: ["AI 메모리 수요", "AI memory demand"] },
+    },
+    {
       topic: 'portfolio', date: '2026-11-24',
       headline: ['AI 산업 전망과 개별 기업 분석을 결합', 'Combines an AI industry view with company research'],
       text: [
@@ -70,6 +81,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'sam-altman': [
     {
+      topic: "ai-outlook", date: "2024-09-23",
+      headline: ["개인용 AI가 전문가의 도움을 더 널리 제공할 전망", "Expected personal AI to broaden access to expert help"],
+      text: [
+        "개인용 AI가 널리 보급되면 맞춤 교육과 소프트웨어 제작 등에서 더 많은 사람이 전문가 수준의 도움을 받을 수 있다고 전망했습니다.",
+        "Altman expected personal AI to broaden access to expert help in areas such as personalized education and software creation.",
+      ],
+      source: "Sam Altman · The Intelligence Age",
+      url: "https://ia.samaltman.com/",
+      reviewedStance: { level: 1, scope: ["AI의 생산성과 생활 개선", "AI productivity and living standards"] },
+    },
+    {
       topic: 'ai-outlook', date: '2023-05-16',
       headline: ["AI가 생산성을 높이면서 일자리도 재편할 전망","AI could raise productivity while reshaping jobs"],
       text: [
@@ -95,9 +117,65 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
         'He anticipated AI shifting economic power from labor to capital and proposed taxing companies and land to distribute some of the gains.'],
       source: 'Sam Altman · Moore’s Law for Everything',
       url: 'https://moores.samaltman.com/',
+      reviewedStance: { level: 0, scope: ["AI와 부의 배분", "AI and wealth distribution"] },
     },
   ],
   'elon-musk': [
+    {
+      topic: "company", date: "2021-04-26",
+      headline: ["모델 Y가 2022년 세계 판매 1위에 오를 가능성", "Saw Model Y as a contender for global sales leadership in 2022"],
+      text: [
+        "모델 Y가 2022년에 세계에서 가장 많이 팔리는 차량이 될 가능성이 절반보다 높다고 봤습니다.",
+        "Musk said it was more likely than not that Model Y would become the world’s best-selling vehicle in 2022.",
+      ],
+      source: "Tesla Q1 실적발표 · 콜 기록",
+      url: "https://www.fool.com/earnings/call-transcripts/2021/04/27/tesla-tsla-q1-2021-earnings-call-transcript/",
+      reviewedStance: { level: 1, scope: ["테슬라 모델 Y 판매", "Tesla Model Y sales"] },
+    },
+    {
+      topic: "company", date: "2022-10-19",
+      headline: ["4분기에 생산한 차량을 모두 판매할 것으로 전망", "Expected demand for all vehicles Tesla could build"],
+      text: [
+        "2022년 4분기 수요가 강하다며 당분간 생산하는 차량을 모두 판매할 것으로 예상했습니다.",
+        "Musk said fourth-quarter demand was strong and expected Tesla to sell all the vehicles it could make for the foreseeable future.",
+      ],
+      source: "Tesla Q3 실적발표 · 콜 기록",
+      url: "https://www.marketbeat.com/earnings/reports/2022-10-19-tesla-inc-stock/",
+      reviewedStance: { level: 1, scope: ["테슬라 자동차 수요", "Tesla vehicle demand"] },
+    },
+    {
+      topic: "company", date: "2023-07-19",
+      headline: ["경기 여건에 따른 추가 가격 인하 가능성", "Saw room for further price cuts in a turbulent economy"],
+      text: [
+        "경기 여건에 따라 전기차 가격을 더 내릴 수 있다고 밝혔습니다. 단기 이익률 변동보다 자율주행이 차량에 더할 장기적 가치가 크다고 봤습니다.",
+        "Musk said Tesla could cut vehicle prices further in a turbulent economy and expected autonomy to matter more to long-term vehicle value than short-term margin fluctuations.",
+      ],
+      source: "Tesla Q2 실적발표 · 콜 기록",
+      url: "https://www.marketbeat.com/earnings/reports/2023-7-19-tesla-inc-stock/",
+      reviewedStance: { level: 0, scope: ["테슬라 가격과 자율주행 가치", "Tesla pricing and the value of autonomy"] },
+    },
+    {
+      topic: "company", date: "2024-10-23",
+      headline: ["2025년 차량 판매 20~30% 증가 가능성", "Projected 20% to 30% vehicle sales growth in 2025"],
+      text: [
+        "실적발표에서 중대한 외부 변수가 없다면 2025년 차량 판매가 약 20~30% 늘어날 수 있다고 전망했습니다.",
+        "Musk projected that vehicle sales could rise about 20% to 30% in 2025, barring major external disruptions.",
+      ],
+      source: "Associated Press · Tesla 실적발표 인용",
+      url: "https://apnews.com/article/faf86a8a3ebe236a7acec6cd222a1fb1",
+      reviewedStance: { level: 1, scope: ["테슬라 차량 판매", "Tesla vehicle sales"] },
+    },
+    {
+      topic: "company", date: "2025-10-22",
+      headline: ["연말까지 로보택시 운영 지역 확대 예상", "Expected robotaxi operations to expand by year-end"],
+      text: [
+        "테슬라 실적발표에서 2025년 말까지 약 8~10개 대도시권에서 로보택시를 운영할 것으로 예상했습니다.",
+        "Musk expected Tesla to operate robotaxis in about eight to ten metropolitan areas by the end of 2025.",
+      ],
+      source: "Tesla Q3 실적발표 · 콜 기록",
+      url: "https://knowtrend.ai/transcripts/0fc4d02c98064ebe863ee0d6d9e0d520",
+      reviewedStance: { level: 1, scope: ["테슬라 로보택시 운영 지역", "Tesla robotaxi operating areas"] },
+    },
     {
       topic: 'company', date: '2020-10-21',
       headline: ["테슬라 배터리 원가 절반 목표","Expected lower battery manufacturing costs"],
@@ -127,6 +205,28 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'sundar-pichai': [
+    {
+      topic: "ai-outlook", date: "2021-05-18",
+      headline: ["대화형 AI를 검색과 어시스턴트에 적용할 가능성", "Saw potential to bring conversational AI to Search and Assistant"],
+      text: [
+        "대화 모델 LaMDA를 소개하며 기술이 발전하면 검색, 어시스턴트, 워크스페이스에 적용할 수 있을 것으로 전망했습니다.",
+        "Pichai expected that the LaMDA conversational technology could help improve Search, Assistant and Workspace as it developed.",
+      ],
+      source: "Google I/O · 기조연설",
+      url: "https://blog.google/innovation-and-ai/technology/developers-tools/io21-helpful-google/",
+      reviewedStance: { level: 1, scope: ["대화형 AI 활용", "Conversational AI applications"] },
+    },
+    {
+      topic: "ai-outlook", date: "2022-05-11",
+      headline: ["증강현실로 검색과 지도 활용이 넓어질 가능성", "Saw potential for augmented reality to expand search and maps"],
+      text: [
+        "구글 렌즈와 지도 등에 도입한 기능을 예로 들며, 증강현실이 주변 세계에서 정보를 얻는 방식을 더 넓힐 수 있다고 전망했습니다.",
+        "Pichai saw augmented reality as a potential new frontier, pointing to examples in Google Lens and Maps that could expand how people access information around them.",
+      ],
+      source: "Google I/O · 기조연설",
+      url: "https://blog.google/innovation-and-ai/technology/developers-tools/io-2022-keynote/",
+      reviewedStance: { level: 1, scope: ["증강현실 활용", "Augmented-reality adoption"] },
+    },
     {
       topic: 'company', date: '2020-07-13',
       headline: ["인도 디지털 경제의 성장 가능성에 투자","Saw growth potential in India’s digital economy"],
@@ -168,6 +268,39 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'satya-nadella': [
     {
+      topic: "company", date: "2022-07-26",
+      headline: ["비용 압박 속에서도 디지털 투자의 비중이 커질 전망", "Expected digital spending to become a larger part of the economy"],
+      text: [
+        "비용 압박을 겪는 기업이 생산성을 높이기 위해 디지털 기술을 활용하면서 경제에서 디지털 지출이 차지하는 비중이 커질 것으로 전망했습니다.",
+        "Nadella expected digital spending to grow as a share of the economy as organizations turn to technology to raise productivity under cost pressure.",
+      ],
+      source: "Microsoft · FY2022 4분기 실적발표 대본",
+      url: "https://www.microsoft.com/en-us/investor/events/FY-2022/earnings-fy-2022-q4",
+      reviewedStance: { level: 1, scope: ["기업의 디지털 투자", "Enterprise digital investment"] },
+    },
+    {
+      topic: "ai-outlook", date: "2023-01-24",
+      headline: ["클라우드 AI 모델이 새로운 컴퓨팅 플랫폼이 될 전망", "Saw cloud AI models becoming a new computing platform"],
+      text: [
+        "고성능 AI 모델을 클라우드에서 활용하면서 새로운 컴퓨팅 플랫폼이 형성될 것으로 전망했습니다.",
+        "Nadella expected cloud delivery of advanced AI models to create a new computing platform.",
+      ],
+      source: "Microsoft · FY2023 2분기 실적발표",
+      url: "https://www.microsoft.com/en-us/investor/earnings/fy-2023-q2/press-release-webcast",
+      reviewedStance: { level: 1, scope: ["클라우드 기반 AI 컴퓨팅", "Cloud-based AI computing"] },
+    },
+    {
+      topic: "ai-outlook", date: "2024-05-21",
+      headline: ["윈도우 런타임이 AI 앱 개발 기반이 될 것으로 전망", "Saw the Windows runtime as a platform for AI applications"],
+      text: [
+        "빌드 기조연설에서 윈도우 코파일럿 런타임이 기존 그래픽 인터페이스에서 Win32가 했던 것처럼 AI 애플리케이션 개발의 기반이 될 것으로 봤습니다.",
+        "Nadella expected the Windows Copilot Runtime to serve as a foundation for AI applications, akin to Win32’s role in graphical applications.",
+      ],
+      source: "Microsoft Build · 기조연설 대본",
+      url: "https://msftstories.thesourcemediaassets.com/2024/05/Satya-Nadella_Transcript_KEY01_Build2024.pdf#page=2",
+      reviewedStance: { level: 1, scope: ["윈도우의 AI 앱 생태계", "AI applications on Windows"] },
+    },
+    {
       topic: 'company', date: '2020-10-27',
       headline: ["디지털 전환 속도가 향후 기업 성과를 좌우","Digital transformation could shape business performance"],
       text: [
@@ -208,6 +341,50 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'jensen-huang': [
     {
+      topic: "ai-outlook", date: "2022-03-22",
+      headline: ["데이터센터가 AI 모델을 학습하고 운영하는 기반으로 발전할 전망", "Expected AI factories to train and run AI models"],
+      text: [
+        "GTC 기조연설에서 기업 데이터센터가 AI 모델을 개발하고 서비스에 적용하는 기반으로 발전할 것으로 봤습니다.",
+        "Huang expected data centers to evolve into facilities for developing AI models and deploying them in services.",
+      ],
+      source: "NVIDIA GTC · 기조연설",
+      url: "https://blogs.nvidia.com/blog/ai-factories-hopper-h100-nvidia-ceo-jensen-huang/",
+      reviewedStance: { level: 1, scope: ["기업의 AI 인프라", "Enterprise AI infrastructure"] },
+    },
+    {
+      topic: "ai-outlook", date: "2021-11-19",
+      headline: ["가상 공간에서 설계·운영을 시험하면 실제 비용을 줄일 수 있다고 전망", "Expected virtual simulations to lower real-world costs"],
+      text: [
+        "기업이 공장 설계와 운영을 가상 공간에서 미리 시험하면 실제 비용을 크게 줄일 수 있다고 전망했습니다.",
+        "Huang expected virtual simulations of factories and operations to deliver substantial real-world cost savings for companies.",
+      ],
+      source: "CNBC Television · 인터뷰",
+      url: "https://www.youtube.com/watch?v=XE_EIbkGSW4",
+      reviewedStance: { level: 1, scope: ["산업용 가상 시뮬레이션", "Industrial simulation"] },
+    },
+    {
+      topic: "ai-outlook", date: "2023-08-23",
+      headline: ["범용 컴퓨팅에서 가속 컴퓨팅과 생성형 AI로 전환 전망", "Expected a shift toward accelerated computing and generative AI"],
+      text: [
+        "세계 기업들의 컴퓨팅 환경이 범용 방식에서 가속 컴퓨팅과 생성형 AI를 중심으로 옮겨갈 것으로 봤습니다.",
+        "Huang expected companies worldwide to shift from general-purpose computing toward accelerated computing and generative AI.",
+      ],
+      source: "NVIDIA · FY2024 2분기 실적발표",
+      url: "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-second-quarter-fiscal-2024",
+      reviewedStance: { level: 1, scope: ["데이터센터의 가속 컴퓨팅 전환", "Data-center shift to accelerated computing"] },
+    },
+    {
+      topic: "ai-outlook", date: "2025-02-26",
+      headline: ["추론 단계에서 더 많은 연산을 쓰면 답의 품질이 높아질 전망", "Expected more inference compute to improve reasoning answers"],
+      text: [
+        "학습에 연산을 더 투입해 모델을 개선하듯, 추론할 때 더 오래 연산하면 AI 답변의 품질을 높일 수 있다고 전망했습니다.",
+        "Huang said devoting more compute to reasoning at inference time could improve answers, complementing the gains from larger training runs.",
+      ],
+      source: "NVIDIA · FY2025 4분기 실적발표",
+      url: "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025",
+      reviewedStance: { level: 1, scope: ["추론 AI의 연산 수요", "Compute needed for reasoning AI"] },
+    },
+    {
       topic: 'company', date: '2020-05-14',
       headline: ["AI·클라우드 확산에 데이터센터의 GPU 채택 확대","Cloud and AI could drive greater data-center GPU adoption"],
       text: [
@@ -237,6 +414,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'dario-amodei': [
     {
+      topic: "ai-outlook", date: "2025-02-11",
+      headline: ["2026~2027년에도 고성능 AI가 등장할 수 있다고 전망", "Saw a possibility of powerful AI emerging in 2026 or 2027"],
+      text: [
+        "파리 AI 정상회의에서 이르면 2026~2027년 AI 역량이 크게 뛰어 경제와 사회에 광범위한 영향을 줄 수 있다고 전망했습니다.",
+        "Amodei said very capable AI could emerge as early as 2026 or 2027, with far-reaching economic and social effects.",
+      ],
+      source: "Anthropic · 파리 AI 정상회의 성명",
+      url: "https://www.anthropic.com/news/paris-ai-summit",
+      reviewedStance: { level: 0, scope: ["고성능 AI의 영향", "Impact of advanced AI"] },
+    },
+    {
       topic: 'ai-outlook', date: '2022-03-04',
       headline: ['모델 규모 확대는 AI 발전의 한 요소로 평가', 'Saw scale as one factor in AI progress'],
       text: [
@@ -250,18 +438,24 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     {
       topic: 'ai-outlook', date: '2024-10',
       headline: ['강력한 AI가 생물학과 의료 발전을 앞당길 가능성 제시', 'Described how powerful AI could accelerate biology and medicine'],
-      text: ['에세이에서 강력한 AI의 개발이 잘 진행된다는 가정 아래 생물학과 의료 연구가 크게 빨라지고 건강 개선에 기여할 수 있다고 전망했습니다.',
-        'In an essay about a scenario where powerful AI development goes well, he outlined how it might accelerate biology and medical research and improve health.'],
+      text: [
+        "강력한 AI가 안정적으로 개발된다는 가정 아래, 연구자가 실험과 설계의 시행착오를 줄이면서 과학 연구가 크게 빨라질 수 있다고 전망했습니다.",
+        "Amodei said that if powerful AI develops successfully, it could significantly accelerate scientific research by helping researchers overcome experimental and design bottlenecks.",
+      ],
       source: 'Dario Amodei · Machines of Loving Grace',
       url: 'https://darioamodei.com/essay/machines-of-loving-grace',
+      reviewedStance: { level: 1, scope: ["과학 연구 생산성", "Scientific research productivity"] },
     },
     {
       topic: 'risks', date: '2023-07-25',
       headline: ['고성능 AI의 안전성 시험과 감사 제안', 'Proposed safety testing and audits for advanced AI'],
-      text: ['미 상원 청문회에서 새로 개발되는 고성능 AI를 대상으로 정기적인 안전성 시험과 감사 체계를 마련하자고 제안했습니다.',
-        'In Senate testimony, he proposed a testing and auditing regime for newly developed, more powerful AI systems.'],
+      text: [
+        "미 상원에서 AI 기술이 향후 2~3년에 걸쳐 크게 발전할 수 있다며, 더 강력해지는 시스템에 맞춰 안전성 시험과 감사를 강화해야 한다고 봤습니다.",
+        "Amodei expected AI capabilities to advance sharply over the next two to three years and argued that stronger systems would need more testing and auditing.",
+      ],
       source: 'US Senate Judiciary Committee · Written testimony',
       url: 'https://www.judiciary.senate.gov/imo/media/doc/2023-07-26_-_testimony_-_amodei.pdf',
+      reviewedStance: { level: 0, scope: ["AI 안전성·감독", "AI safety and oversight"] },
     },
   ],
   'donald-trump': [
@@ -308,18 +502,22 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     {
       topic: 'rates', date: '2022-09-28',
       headline: ['연준이 물가 기대를 낮추기 위해 긴축을 이어가야 한다고 평가', 'Called on the Fed to keep fighting inflation expectations'],
-      text: ['CNBC 행사에서 높은 물가가 굳어지지 않도록 연준이 물가 대응을 이어가야 한다고 밝혔습니다.',
-        'At a CNBC event, he argued that the Fed should keep fighting inflation to prevent high expectations from becoming entrenched.'],
+      text: [
+        "기대 인플레이션을 낮추기 위해 연준의 대응이 이어져야 한다고 봤습니다. 긴축으로 경기침체가 심해질 경우의 부담도 경고했습니다.",
+        "Griffin argued that the Fed should keep working to lower inflation expectations and warned of the consequences a severe recession could bring.",
+      ],
       source: 'CNBC Television · Delivering Alpha',
       url: 'https://www.youtube.com/watch?v=w4Mwt-JehOw',
+      reviewedStance: { level: 0, scope: ["인플레이션과 경기침체 위험", "Inflation and recession risk"] },
     },
     {
       topic: 'rates', date: '2023-03-07',
       headline: ['연준에 일관된 물가 대응 메시지를 주문', 'Called for consistent Fed messaging on inflation'],
-      text: ['인플레이션을 잡으려면 연준이 일관되게 소통해야 한다고 지적하고, 경기침체로 이어질 조건이 형성되고 있다고 봤습니다.',
-        'He called for more consistent Fed communication to contain inflation and said conditions for a recession were developing.'],
+      text: ['인플레이션을 잡으려면 연준이 일관되게 소통해야 한다고 지적하고, 경제가 경기침체에 빠질 가능성이 커졌다고 경고했습니다.',
+        'He called for more consistent Fed communication to contain inflation and warned that the US economy could enter a recession.'],
       source: 'Reuters',
       url: 'https://www.investing.com/news/economy/citadels-griffin-says-the-fed-needs-more-consistency-to-tame-inflation-3024398',
+      reviewedStance: { level: -1, scope: ["미국 경기침체 위험", "US recession risk"] },
     },
     {
       topic: 'trade', date: '2019-02-26',
@@ -339,6 +537,28 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'howard-marks': [
+    {
+      topic: "credit", date: "2024-12-10",
+      headline: ["우량 신용채권으로 주식에 견줄 수익을 얻을 가능성", "Saw competitive returns available from credit"],
+      text: [
+        "당시 상장·사모 신용채권의 수익률을 근거로, 위험을 관리하면서 주식 장기 수익률에 견줄 만한 성과를 낼 수 있다고 전망했습니다.",
+        "Marks said public and private credit could generate returns competitive with long-run equity returns, while emphasizing the need to manage risk.",
+      ],
+      source: "Oaktree · Ruminating on Asset Allocation",
+      url: "https://www.oaktreecapital.com/insights/memo/ruminating-on-asset-allocation",
+      reviewedStance: { level: 1, scope: ["상장·사모 신용채권", "Public and private credit"] },
+    },
+    {
+      topic: "credit", date: "2023-10-11",
+      headline: ["수익률이 높아진 하이일드 채권의 역할에 주목", "Expected high-yield bonds to contribute more to portfolios"],
+      text: [
+        "하이일드 채권 수익률이 2022년 초의 4%대에서 8% 이상으로 올라 포트폴리오 수익에 크게 기여할 수 있다고 봤습니다.",
+        "Marks said high-yield bonds could contribute meaningfully to portfolio returns after their yields rose from around 4% in early 2022 to over 8%.",
+      ],
+      source: "Oaktree · Further Thoughts on Sea Change",
+      url: "https://www.oaktreecapital.com/insights/memo/further-thoughts-on-sea-change",
+      reviewedStance: { level: 1, scope: ["하이일드 채권 기대수익률", "Prospective high-yield bond returns"] },
+    },
     {
       topic: 'market', date: '2020-10-13',
       headline: ["미국 경기 회복에 추가 재정 지원이 필요한 상황","Saw a need for more fiscal support for the US recovery"],
@@ -361,10 +581,13 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     {
       topic: 'credit', date: '2022-12-13',
       headline: ['금리 환경이 바뀌며 신용 투자 매력이 높아졌다고 평가', 'Saw a new rate regime improving credit opportunities'],
-      text: ['장기간 이어진 저금리 환경이 바뀌고 대출기관이 더 높은 수익률을 요구할 수 있게 되면서 신용 투자 매력이 높아졌다고 판단했습니다.',
-        'He argued that the end of a long low-rate regime and higher yields for lenders made credit more attractive.'],
+      text: [
+        "초저금리 시기에 비해 채권 수익률이 높아져, 신용채권 투자자가 앞으로 얻을 수 있는 수익이 개선될 것으로 봤습니다.",
+        "Marks expected higher yields to improve the prospective returns available to credit investors compared with the ultra-low-rate period.",
+      ],
       source: 'Oaktree · Sea Change',
       url: 'https://www.oaktreecapital.com/insights/memo/sea-change',
+      reviewedStance: { level: 1, scope: ["신용채권 기대수익률", "Prospective returns on credit"] },
     },
     {
       topic: 'credit', date: '2008-10-15',
@@ -377,6 +600,39 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'jamie-dimon': [
     {
+      topic: "rates", date: "2022-04-04",
+      headline: ["경기 회복이 강하면 시장 예상보다 금리가 크게 오를 위험", "Saw risks of rates climbing well above market expectations"],
+      text: [
+        "경기 회복이 강할수록 금리가 많이 오를 수 있으며, 인플레이션을 억제하는 과정에서 시장 예상보다 금리가 크게 높아질 가능성이 있다고 봤습니다.",
+        "Dimon warned that a stronger recovery could lead to a much larger rise in interest rates than markets expected as the Fed fought inflation.",
+      ],
+      source: "JPMorganChase · 2021년 주주서한",
+      url: "https://reports.jpmorganchase.com/investor-relations/2021/ar-ceo-letters.htm",
+      reviewedStance: { level: -1, scope: ["미국 금리 상승 위험", "Risk of higher US rates"] },
+    },
+    {
+      topic: "rates", date: "2024-04-08",
+      headline: ["금리와 물가가 시장 예상보다 높을 가능성", "Saw a risk that rates and inflation would exceed market expectations"],
+      text: [
+        "미국 경제가 버틸 수 있다고 평가하면서도 재정 지출 등의 영향으로 물가와 금리가 시장 예상보다 높을 수 있다고 봤습니다.",
+        "Dimon saw room for US economic resilience but warned that fiscal spending and other forces could keep inflation and rates higher than markets expected.",
+      ],
+      source: "JPMorganChase · 2023년 주주서한",
+      url: "https://www.jpmorganchase.com/ir/annual-report/2023/ar-ceo-letters",
+      reviewedStance: { level: 0, scope: ["미국 금리와 경기 시나리오", "US rate and growth scenarios"] },
+    },
+    {
+      topic: "rates", date: "2025-04-07",
+      headline: ["관세로 단기 물가가 오르고 성장세가 둔화할 위험", "Warned tariffs could raise near-term inflation and slow growth"],
+      text: [
+        "관세가 단기적으로 수입품과 미국산 제품의 가격을 모두 올릴 수 있으며, 미국 경제의 성장을 둔화시킬 가능성도 있다고 봤습니다.",
+        "Dimon warned tariffs were likely to lift both imported and domestic prices in the short term and could slow US growth.",
+      ],
+      source: "JPMorganChase · 2024년 주주서한",
+      url: "https://www.jpmorganchase.com/ir/annual-report/2024/ar-ceo-letters",
+      reviewedStance: { level: -1, scope: ["미국 물가와 성장률", "US prices and economic growth"] },
+    },
+    {
       topic: 'market', date: '2020-04-06',
       headline: ['코로나19로 심각한 경기침체에 대비', 'Prepared for a severe pandemic recession'],
       text: ['주주서한에서 코로나19로 심각한 침체가 예상된다며, 은행이 더 극단적인 시나리오에서도 대출을 지속할 수 있는지를 점검했다고 밝혔습니다.',
@@ -388,10 +644,13 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     {
       topic: 'rates', date: '2023-04-04',
       headline: ['급격한 금리 상승과 긴축을 위험 요인으로 점검', 'Assessed rapid rate hikes and tightening as risks'],
-      text: ['2022년 고물가와 빠른 금리 인상에 이어 양적긴축 및 지정학 위험이 경기와 금융시장에 미칠 영향을 주주서한에서 점검했습니다.',
-        'After 2022’s inflation spike and rapid rate hikes, his letter examined the economic and market risks posed by quantitative tightening and geopolitics.'],
+      text: [
+        "양적긴축과 지정학적 불안을 주요 위험으로 꼽고, 인플레이션이 더 오래 이어지고 금리도 더 높아질 수 있다고 경고했습니다.",
+        "Dimon identified quantitative tightening and geopolitical uncertainty as risks and warned that inflation could persist and interest rates might move higher.",
+      ],
       source: 'JPMorganChase · 2022 annual shareholder letter',
       url: 'https://reports.jpmorganchase.com/investor-relations/2022/ar-ceo-letters.htm',
+      reviewedStance: { level: -1, scope: ["미국 물가와 금리", "US inflation and rates"] },
     },
     {
       topic: 'market', date: '2021-04-07',
@@ -404,6 +663,39 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'ken-fisher': [
+    {
+      topic: "market", date: "2023-01-20",
+      headline: ["정책 불확실성 완화와 경기 회복력에 주식시장 개선 전망", "Expected a better political backdrop and resilient economy to help stocks"],
+      text: [
+        "미국의 입법 교착과 우려보다 견조할 세계 경제를 근거로 2023년 주식시장이 개선될 것으로 봤습니다.",
+        "Fisher expected stocks to have a good 2023, citing US legislative gridlock and a global economy that could turn out stronger than feared.",
+      ],
+      source: "Fisher Investments · 영상 및 대본",
+      url: "https://www.fisherinvestments.com/en-us/insights/videos/ken-fisher-shares-his-2023-market-outlook",
+      reviewedStance: { level: 1, scope: ["2023년 주식시장", "2023 equity-market outlook"] },
+    },
+    {
+      topic: "market", date: "2025-02-28",
+      headline: ["유럽 주식이 시장 예상보다 강할 것으로 전망", "Expected European shares to surprise to the upside"],
+      text: [
+        "시장의 낮은 기대를 근거로 유럽 주식이 상대적으로 좋은 성과를 낼 수 있고, 이 경우 가치주가 기술주를 비롯한 성장주를 앞설 가능성이 있다고 봤습니다.",
+        "Fisher expected European stocks to outperform depressed expectations and said European leadership could favor value over growth shares.",
+      ],
+      source: "Fisher Investments · 영상 및 대본",
+      url: "https://www.fisherinvestments.com/en-us/insights/videos/the-stock-market-surprise-we-see-ahead",
+      reviewedStance: { level: 1, scope: ["유럽 주식의 상대 성과", "Relative performance of European equities"] },
+    },
+    {
+      topic: "market", date: "2021-01-22",
+      headline: ["IPO 증가를 상승장 후반의 신호로 평가", "Saw stronger IPO activity as a late-cycle signal"],
+      text: [
+        "신규 상장이 많아지는 흐름을 상승장 후반의 신호로 보고, 상장 열기가 더 과해지면 약세장 위험을 살펴볼 필요가 있다고 봤습니다.",
+        "Fisher saw the pickup in IPOs as a late-cycle signal and warned that investors should watch for bear-market risks if issuance becomes excessive.",
+      ],
+      source: "Fisher Investments · 영상 및 대본",
+      url: "https://www.fisherinvestments.com/en-us/insights/videos/ken-fisher-explains-what-increased-ipo-activity-means-for-markets",
+      reviewedStance: { level: 0, scope: ["미국 증시 사이클", "US equity-market cycle"] },
+    },
     {
       topic: 'market', date: '2020-04-27',
       headline: ["공황 매도 이후 6~18개월 주가 회복 전망","Expected stocks to recover within six to eighteen months"],
@@ -445,10 +737,13 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     {
       topic: 'market', date: '2024-03-05',
       headline: ['주가 상승에 금리 인하가 필수는 아니라고 평가', 'Argued stocks could do well without rate cuts'],
-      text: ['금리 인상기에도 경기와 주식시장이 버텼으며, 연준 정책에 대한 널리 알려진 기대는 이미 가격에 반영됐다고 봤습니다.',
-        'He argued that the economy and equities had held up through rate increases and that widely anticipated Fed moves were already priced in.'],
+      text: [
+        "금리 인상기에도 경기와 주식시장이 버틴 점을 근거로, 2024년 금리 인하 없이도 주가가 오를 수 있다고 봤습니다.",
+        "Fisher argued that equities could rise in 2024 without rate cuts, given how the economy and stocks had held up through tightening.",
+      ],
       source: 'Fisher Investments · Video transcript',
       url: 'https://www.fisherinvestments.com/en-us/insights/videos/fisher-investments-reviews-why-stocks-dont-need-rate-cuts-in-2024',
+      reviewedStance: { level: 1, scope: ["금리와 주식시장", "Interest rates and equities"] },
     },
     {
       topic: 'market', date: '2023-10-03',
@@ -468,6 +763,39 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'michael-burry': [
+    {
+      topic: "market", date: "2025-11-10",
+      headline: ["AI 장비의 긴 감가상각 기간이 향후 이익을 과대 표시할 위험", "Warned long AI equipment lives could overstate future earnings"],
+      text: [
+        "대형 기술기업이 AI 장비의 내용연수를 길게 잡으면 2026~2028년 감가상각비가 적게 반영될 수 있다고 주장했습니다. 그 규모를 총 1,760억 달러로 추정했습니다.",
+        "Burry estimated that long assumed useful lives for AI equipment could lead major technology companies to understate depreciation by a combined $176 billion in 2026–2028.",
+      ],
+      source: "Investing.com · 공개 발언 인용",
+      url: "https://ca.investing.com/news/stock-market-news/michael-burry-warns-of-176-billion-depreciation-understatement-by-tech-giants-4305576",
+      reviewedStance: { level: -1, scope: ["대형 기술기업 AI 투자 회계", "Big-tech accounting for AI infrastructure"] },
+    },
+    {
+      topic: "market", date: "2023-03-14",
+      headline: ["SVB 파산 이후 불안이 빠르게 진정될 가능성", "Expected the stress following SVB’s collapse could resolve quickly"],
+      text: [
+        "당시 은행 대책이 위기 확산을 막을 수 있으며, 실리콘밸리은행 파산으로 시작된 불안이 빠르게 진정될 수 있다고 봤습니다.",
+        "Burry saw a limited contagion risk and said the stress following Silicon Valley Bank’s collapse could resolve quickly.",
+      ],
+      source: "Fortune · 공개 발언 인용",
+      url: "https://fortune.com/2023/03/14/big-short-investor-michael-burry-no-true-danger-contagion-silicon-valley-bank-collapse/",
+      reviewedStance: { level: 1, scope: ["미국 은행 위기 확산", "Contagion from US bank failures"] },
+    },
+    {
+      topic: "market", date: "2022-07-01",
+      headline: ["기업 이익 둔화가 주가를 더 압박할 가능성 경고", "Warned weaker earnings could pressure stocks further"],
+      text: [
+        "당시 주가 하락은 주로 밸류에이션 조정에 따른 것이라고 분석했습니다. 다음 단계에서는 기업 이익 둔화가 주가를 더 끌어내릴 수 있다고 봤습니다.",
+        "Burry attributed the first leg of the decline largely to falling valuations and warned that weaker corporate earnings could drag stocks lower.",
+      ],
+      source: "Fortune · 공개 발언 인용",
+      url: "https://fortune.com/2022/07/01/michael-burry-stocks-crypto-havent-come-close-to-bottom-the-big-short/",
+      reviewedStance: { level: -1, scope: ["미국 주식과 기업 이익", "US stocks and corporate earnings"] },
+    },
     {
       topic: 'market', date: '2020-03-16',
       headline: ["팬데믹 충격에도 일본 장기 투자 유지","Maintained long-term Japan investments through the pandemic selloff"],
@@ -542,6 +870,7 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
         'At a Bloomberg investment conference he said some sectors had yet to feel the effects of rate hikes and expected a US hard landing.'],
       source: 'Reuters · Bloomberg investment conference',
       url: 'https://www.investing.com/news/economy/investor-druckenmiller-expects-hard-landing-for-us-economy-bullish-on-ai-3100205',
+      reviewedStance: { level: -1, scope: ["미국 경기 경착륙", "US hard-landing risk"] },
     },
     {
       topic: 'ai', date: '2023-06-07',
@@ -554,10 +883,13 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     {
       topic: 'rates', date: '2021-05-11',
       headline: ['연준의 초완화 정책을 비판', 'Criticized the Fed’s very accommodative policy'],
-      text: ['CNBC 인터뷰에서 당시 경제 상황에 비해 연준의 초완화적 통화정책이 지나치다고 판단했습니다.',
-        'In a CNBC interview he argued that the Fed’s very accommodative stance was inappropriate for the economic conditions.'],
+      text: [
+        "연준의 초완화 정책을 비판하며 같은 정책 기조가 이어지면 앞으로 약 15년 안에 달러의 기축통화 지위가 흔들릴 수 있다고 봤습니다.",
+        "Druckenmiller warned that continued ultra-loose policy could put the dollar’s reserve-currency status at risk within roughly 15 years.",
+      ],
       source: 'CNBC Television · Interview',
       url: 'https://www.youtube.com/watch?v=ScAeHsXIUqI',
+      reviewedStance: { level: -1, scope: ["달러의 기축통화 지위", "US dollar reserve-currency status"] },
     },
     {
       topic: 'portfolio', date: '2016-05-04',
@@ -569,6 +901,50 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'bill-ackman': [
+    {
+      topic: "rates", date: "2024-01-12",
+      headline: ["연준이 일찍 움직이고 세 차례 넘게 인하할 가능성", "Saw scope for earlier and more than three Fed cuts"],
+      text: [
+        "물가가 내려가고 실질금리가 상승하는 상황에서 연준이 일찍 움직일 필요가 있으며, 2024년 세 차례보다 더 많이 인하할 수도 있다고 봤습니다.",
+        "Ackman expected the Fed to move early as inflation eased and real rates rose, and said it could cut more than three times in 2024.",
+      ],
+      source: "CNBC Television · 인터뷰",
+      url: "https://www.youtube.com/watch?v=5ce0LuM76oM",
+      reviewedStance: { level: 0, scope: ["미국 기준금리", "US policy rate"] },
+    },
+    {
+      topic: "rates", date: "2022-05-24",
+      headline: ["연준의 물가 대응이 약하면 시장 하락이 더 이어질 위험", "Warned of further market declines unless the Fed acted more decisively"],
+      text: [
+        "연준이 물가를 잡을 수 있다는 신뢰를 회복하지 못하면 주식시장 약세가 지속될 수 있다고 봤습니다.",
+        "Ackman expected US markets could fall further unless the Federal Reserve restored confidence in its ability to curb inflation.",
+      ],
+      source: "Business Insider · 공개 발언 인용",
+      url: "https://finance.yahoo.com/news/billionaire-investor-bill-ackman-says-172745900.html",
+      reviewedStance: { level: -1, scope: ["미국 인플레이션과 자산 가격", "US inflation and asset prices"] },
+    },
+    {
+      topic: "trade", date: "2025-04-06",
+      headline: ["상호관세 강행 시 경기 충격 가능성 경고", "Warned of economic damage if tariffs were not paused"],
+      text: [
+        "상호관세를 유예하지 않으면 기업 신뢰와 투자가 약화돼 경기 충격이 커질 수 있다고 경고했습니다.",
+        "Ackman warned that proceeding with reciprocal tariffs without a pause could damage business confidence and investment and cause a broader economic shock.",
+      ],
+      source: "Axios · 공개 발언 인용",
+      url: "https://www.axios.com/2025/04/06/ackman-trump-tariffs-nuclear-winter",
+      reviewedStance: { level: -1, scope: ["관세와 경기", "Tariffs and economic growth"] },
+    },
+    {
+      topic: "rates", date: "2023-10-23",
+      headline: ["경기가 최근 지표보다 빨리 둔화할 수 있다고 전망", "Expected a faster slowdown than recent data suggested"],
+      text: [
+        "최근 경제지표가 시사하는 것보다 경기가 더 빨리 둔화하고 있을 수 있다고 봤습니다. 장기 국채 매도 포지션을 정리했다고 밝혔습니다.",
+        "Ackman warned the economy could be slowing faster than recent data suggested and said his firm had covered its long-term Treasury short.",
+      ],
+      source: "Reuters · 공개 발언 인용",
+      url: "https://www.investing.com/news/economy/billionaire-investor-ackman-says-covered-our-bond-short-3206032",
+      reviewedStance: { level: -1, scope: ["미국 경기 둔화", "US economic slowdown"] },
+    },
     {
       topic: 'portfolio', date: '2020-03-25',
       headline: ["정책 대응 이후 주식·신용시장의 회복 가능성 상향","Turned more positive on equities and credit after policy responses"],
@@ -607,6 +983,39 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'ray-dalio': [
     {
+      topic: "rates", date: "2025-09-02",
+      headline: ["미국 부채 부담이 수년 안에 위기로 이어질 가능성", "Warned the US debt burden could trigger a crisis within a few years"],
+      text: [
+        "연방 예산에 반영된 재정 적자가 누적되면 대략 3년 안팎에 미국 부채 문제가 본격적인 위기로 번질 수 있다고 봤습니다.",
+        "Dalio warned that accumulated US deficits could trigger a debt crisis in about three years, with substantial uncertainty around the timing.",
+      ],
+      source: "Financial Times 인터뷰 · InvestingLive 인용",
+      url: "https://investinglive.com/news/ray-dalio-warns-us-heading-to-a-debt-induced-heart-attack-in-three-years-usd-to-hurt-20250902/",
+      reviewedStance: { level: -1, scope: ["미국 재정과 부채 위기", "US debt and fiscal crisis risk"] },
+    },
+    {
+      topic: "market", date: "2024-09-18",
+      headline: ["부동산 부채가 중국의 장기 성장에 부담을 줄 수 있다고 경고", "Warned property debt could weigh on China’s long-run growth"],
+      text: [
+        "중국 부동산과 지방정부의 부채 문제를 과거 일본과 비교하며, 부채 조정이 지연되면 장기 경기 둔화로 이어질 수 있다고 봤습니다.",
+        "Dalio compared Chinese property and local-government debt to Japan’s past experience and warned that slow debt restructuring could prolong economic weakness.",
+      ],
+      source: "Fortune · 발언 인용",
+      url: "https://fortune.com/2024/09/18/ray-dalio-china-property-bubble-bridgewater/",
+      reviewedStance: { level: -1, scope: ["중국 부동산 부채와 경기", "Chinese property debt and growth"] },
+    },
+    {
+      topic: "rates", date: "2023-09-28",
+      headline: ["미국의 부채 위기 가능성 경고", "Warned of a potential US debt crisis"],
+      text: [
+        "미국의 재정은 위험한 상태라며 부채 위기가 올 수 있다고 봤습니다. 시점은 수급 여건에 달려 있다고 설명했습니다.",
+        "Dalio warned that the US fiscal situation could lead to a debt crisis and said its timing would depend on supply and demand.",
+      ],
+      source: "Reuters · CNBC 인터뷰 인용",
+      url: "https://www.investing.com/news/stock-market-news/bridgewaters-ray-dalio-warns-of-impending-debt-crisis-in-us--cnbc-3185636",
+      reviewedStance: { level: -1, scope: ["미국 국채와 재정", "US debt and fiscal outlook"] },
+    },
+    {
       topic: 'portfolio', date: '2020-01-21',
       headline: ["현금 구매력의 장기 약화 위험","Warned that cash could lose purchasing power"],
       text: [
@@ -620,18 +1029,24 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     {
       topic: 'rates', date: '2021-03-15',
       headline: ['낮은 실질금리로 국채 투자 매력이 줄었다고 평가', 'Saw low real yields diminishing bond appeal'],
-      text: ['채권의 명목 수익률과 물가를 감안한 실질 수익률이 낮아 채권 보유 매력이 떨어진다고 주장했습니다.',
-        'He argued that low nominal and inflation-adjusted yields made bonds less attractive to hold.'],
+      text: [
+        "물가를 감안하면 채권 수익률이 매우 낮고, 통화 발행이 늘어난 환경에서 국채가 구매력을 지키기 어려울 수 있다고 봤습니다.",
+        "Dalio expected low or negative real yields to make it hard for government bonds to preserve purchasing power in an environment of monetary expansion.",
+      ],
       source: 'Ray Dalio · Why in the World Would You Own Bonds When…',
-      url: 'https://www.linkedin.com/pulse/why-world-would-you-own-bonds-when-ray-dalio',
+      url: 'https://www.bridgewater.com/_document/why-in-the-world-would-you-own-bonds-when?id=00000178-3886-db18-a5f9-39ff62370001#page=1',
+      reviewedStance: { level: -1, scope: ["국채의 실질수익률", "Real returns on government bonds"] },
     },
     {
       topic: 'rates', date: '2022-09-13',
       headline: ['금리 상승이 자산 가격과 성장을 압박한다고 분석', 'Analyzed how rising rates pressure asset prices and growth'],
-      text: ['인플레이션을 억제하기 위한 금리 상승이 자산의 현재가치를 낮추고 실물경제 성장에도 부담을 준다고 설명했습니다.',
-        'He explained how higher rates to contain inflation would reduce the present value of assets and weigh on growth.'],
+      text: [
+        "인플레이션을 억제하려는 금리 인상이 자산 가격을 낮추고 실물경제 성장에도 부담을 줄 것으로 전망했습니다.",
+        "Dalio expected the rate increases needed to contain inflation to depress asset prices and weigh on economic growth.",
+      ],
       source: 'Ray Dalio · It Starts With Inflation',
       url: 'https://www.linkedin.com/pulse/starts-inflation-ray-dalio',
+      reviewedStance: { level: -1, scope: ["금리 상승과 자산 가격", "Higher rates and asset prices"] },
     },
     {
       topic: 'portfolio', date: '2020-01-30',

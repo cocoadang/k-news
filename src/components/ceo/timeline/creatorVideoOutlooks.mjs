@@ -178,6 +178,15 @@ const reviewedVideos = {
 const historicalVideos = {
   wisdomtooth: [
     {
+      videoId: "S1vYt9bNMs4", seconds: 936, date: "2024-09-05",
+      headline: ["브로드컴이 기술산업 전반의 성장에 힘입을 것으로 전망", "Expected Broadcom to benefit from broader tech-industry growth"],
+      text: [
+        "브로드컴이 여러 기기에 쓰이는 핵심 부품을 공급해 기술산업 전반의 성장에 수혜를 볼 수 있다고 봤습니다. 엔비디아와 비슷한 폭으로 하락한다면 브로드컴을 더 선호한다고 말했습니다.",
+        "The host expected Broadcom to benefit from growth across the tech industry and said he would favor it over Nvidia after similarly sized price declines.",
+      ],
+      reviewedStance: { level: 1, scope: ["브로드컴의 성장 전망", "Broadcom growth outlook"] },
+    },
+    {
       videoId: 'ss2VW1sxBY8', seconds: 711, date: '2023-12-23',
       headline: ["유전자 편집 치료제 시장의 성장 가능성","Growth potential for gene-editing therapies"],
       text: [
@@ -403,6 +412,15 @@ const historicalVideos = {
     },
   ],
   economyreader: [
+    {
+      videoId: "1rI-Thq0NTU", seconds: 29, date: "2025-02-13",
+      headline: ["2025년 한국 성장률 2% 달성이 어렵다고 전망", "Expected South Korean growth to fall below 2% in 2025"],
+      text: [
+        "김광석은 KDI의 종전 전망치였던 2.0% 달성이 어렵다며 한국의 2025년 성장률을 1%대 중후반으로 봤다고 밝혔습니다.",
+        "Kim Kwang-seok said he expected South Korea’s 2025 growth to be in the mid-to-high 1% range, below the KDI’s previous 2.0% forecast.",
+      ],
+      reviewedStance: { level: -1, scope: ["한국 경제 성장률", "South Korean economic growth"] },
+    },
     {
       videoId: 'aGSsKpyZsxA', seconds: 519, date: '2021-11-23',
       headline: ["2022년 경기 회복 지속 전망","Expects recovery to continue in 2022"],

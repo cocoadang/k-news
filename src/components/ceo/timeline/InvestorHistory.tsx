@@ -67,6 +67,7 @@ export const investorProfiles = {
       ] },
       { id: 'trade', label: ['관세·무역', 'Tariffs and trade'], entries: [
         { date: '2025-02-11', headline: ['관세가 미국 성장에 부담', 'Saw tariffs as a risk to US growth'],
+          reviewedStance: { level: -1, scope: ['미국 경제 성장', 'US economic growth'] },
           text: ['관세로 인한 무역정책 불확실성이 미국 경제 성장에 부담을 줄 수 있다고 경고했습니다.',
             'He warned that uncertainty around tariff policy could weigh on US economic growth.'],
           source: 'Reuters', url: 'https://www.reuters.com/markets/us/citadels-griffin-sees-tariffs-posing-risk-us-growth-2025-02-11/' },

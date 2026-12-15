@@ -81,6 +81,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'sam-altman': [
     {
+      topic: "ai-outlook", date: "2022-09-13",
+      headline: ["멀티모달 AI와 작업을 도와주는 에이전트의 발전", "Expected multimodal AI and agents to broaden what users can do"],
+      text: [
+        "이미지와 언어를 함께 다루는 AI 모델이 머지않아 등장해 새로운 활용법을 열 것으로 전망했습니다. 자연어로 지시하면 프로그램을 다룰 수 있는 에이전트도 초기 단계에 들어섰다고 설명했습니다.",
+        "Altman expected multimodal models to arrive before long and unlock new applications. He also saw early progress on agents that could use programs in response to ordinary language.",
+      ],
+      source: "Greylock · Reid Hoffman 인터뷰",
+      url: "https://greylock.com/blog/sam-altman-ai-for-the-next-era/",
+      reviewedStance: { level: 1, scope: ["멀티모달 AI 활용", "Applications of multimodal AI"] },
+    },
+    {
       topic: "ai-outlook", date: "2024-09-23",
       headline: ["개인용 AI가 전문가의 도움을 더 널리 제공할 전망", "Expected personal AI to broaden access to expert help"],
       text: [
@@ -538,6 +549,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'howard-marks': [
     {
+      topic: "market", date: "2021-07-29",
+      headline: ["이연 소비가 줄어들면 성장세가 둔화할 전망", "Expected economic growth to slow as pent-up demand faded"],
+      text: [
+        "팬데믹으로 미뤄졌던 소비의 효과가 약해지면 2021년이나 2022년 이후 경제성장률이 둔화할 것으로 전망했습니다.",
+        "Marks expected economic growth to slow after 2021 or 2022 as the boost from pent-up consumer demand faded.",
+      ],
+      source: "Oaktree · Thinking About Macro",
+      url: "https://www.oaktreecapital.com/insights/memo/thinking-about-macro",
+      reviewedStance: { level: -1, scope: ["미국 경제성장률", "US economic growth"] },
+    },
+    {
       topic: "credit", date: "2024-12-10",
       headline: ["우량 신용채권으로 주식에 견줄 수익을 얻을 가능성", "Saw competitive returns available from credit"],
       text: [
@@ -901,6 +923,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'bill-ackman': [
+    {
+      topic: "rates", date: "2021-11-18",
+      headline: ["자산 가격 과열 속 연준의 긴축 가속 가능성", "Expected the Fed to tighten faster amid overheated asset prices"],
+      text: [
+        "부동산과 주식 등의 가격 상승을 초완화 정책이 만든 과열 신호로 봤습니다. 인플레이션에 대응하기 위해 연준이 긴축 속도를 더 높여야 할 것으로 전망했습니다.",
+        "Ackman pointed to rising real estate and stock prices as signs of a bubble fueled by easy money and expected the Fed to tighten faster to fight inflation.",
+      ],
+      source: "Reuters · S&P Global Ratings 행사 인용",
+      url: "https://www.investing.com/news/economy/investor-ackman-says-us-facing-classic-bubble-fueled-by-feds-easy-money-policy-2684399",
+      reviewedStance: { level: -1, scope: ["미국 자산 과열과 긴축", "US asset overheating and Fed tightening"] },
+    },
     {
       topic: "rates", date: "2024-01-12",
       headline: ["연준이 일찍 움직이고 세 차례 넘게 인하할 가능성", "Saw scope for earlier and more than three Fed cuts"],

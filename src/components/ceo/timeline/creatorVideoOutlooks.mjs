@@ -216,6 +216,15 @@ const historicalVideos = {
   ],
   hsacademy: [
     {
+      videoId: "Kjh-qI-aLeM", seconds: 548, date: "2023-01-08",
+      headline: ["물가 둔화세가 끊길 시점에 유의", "Warned that easing inflation might stall"],
+      text: [
+        "이효석은 2023년 초 물가와 임금 상승세가 둔화되는 점을 긍정적으로 봤습니다. 둔화가 계속될 것이라고 단정하기보다 물가가 다시 오르는 시점에 유의할 필요가 있다고 판단했습니다.",
+        "Lee Hyo-seok welcomed the slowdown in prices and wage growth but warned that disinflation could stall and said its timing mattered.",
+      ],
+      reviewedStance: { level: 0, scope: ["미국 인플레이션", "US inflation"] },
+    },
+    {
       videoId: 'cZ0XBDcFGGQ', seconds: 187, date: '2021-06-02',
       headline: ['기업 실적 개선에 코스피 중장기 전망 긍정', 'Earnings growth supported a positive KOSPI outlook'],
       text: [
@@ -289,6 +298,15 @@ const historicalVideos = {
     },
   ],
   wsaj: [
+    {
+      videoId: "Kn-p3VHXVuQ", seconds: 191, date: "2022-01-23",
+      headline: ["유동성이 줄면 투기성 종목과 장기 성장주가 더 흔들릴 전망", "Expected tightening liquidity to increase volatility in speculative stocks"],
+      text: [
+        "월가아재는 긴축으로 유동성이 회수되면 밈주와 먼 미래 이익에 의존하는 성장주의 변동성이 더 커질 수 있다고 봤습니다.",
+        "The host expected meme stocks and growth shares whose valuations rely on distant earnings to become more volatile as monetary tightening drained liquidity.",
+      ],
+      reviewedStance: { level: -1, scope: ["미국 투기성·성장주 변동성", "Volatility in US speculative and growth shares"] },
+    },
     {
       videoId: 'Gy0pdnibaSI', seconds: 63, date: '2021-09-14',
       headline: ["9월 FOMC 전까지 미국 증시 방향 탐색","US equities could lack direction ahead of the Fed"],
@@ -478,6 +496,15 @@ const historicalVideos = {
   ],
   jeoningu: [
     {
+      videoId: "xAGEkO8j9FI", seconds: 137, date: "2024-12-15",
+      headline: ["한국 증시 반등은 국내 수급과 미국·일본 금리 결정이 관건", "Saw Korean stock-market direction depending on flows and rate decisions"],
+      text: [
+        "전인구는 탄핵 표결 이후 한국 증시가 얼마나 반등할지는 국내 개인 투자자의 매수 전환 여부에 달렸다고 봤습니다. 미국·일본의 금리 결정 전에는 강한 방향을 내다보기 어렵다고 설명했습니다.",
+        "Jeon said Korea’s equity rebound could depend on local retail flows and expected it to be difficult to take a strong directional view before US and Japanese rate decisions.",
+      ],
+      reviewedStance: { level: 0, scope: ["한국 증시 단기 방향", "Short-term direction of Korean equities"] },
+    },
+    {
       videoId: 'A77IxhohPZs', seconds: 98, date: '2020-01-05',
       headline: ["경기 둔화 신호와 증시 강세가 엇갈려 신중","Cautious as stocks and economic signals diverged"],
       text: [
@@ -515,6 +542,15 @@ const historicalVideos = {
     },
   ],
   kimdante: [
+    {
+      videoId: "tBpIJ9rJaa8", seconds: 862, date: "2021-11-24",
+      headline: ["기술 혁신의 방향은 긍정적으로 보되 시점은 불확실", "Expected technological progress but saw the timing as uncertain"],
+      text: [
+        "김단테는 새로운 산업 혁명이 올 것으로 봤습니다. 닷컴 버블 때도 기술 확산에 오랜 시간이 걸린 만큼 이번에도 혁신이 실현될 시기는 확신하기 어렵다고 설명했습니다.",
+        "Kim expected a new wave of technological transformation but was unsure when it would arrive, drawing on the long lag after the dot-com boom.",
+      ],
+      reviewedStance: { level: 0, scope: ["기술 혁신의 실현 시점", "Timing of technological transformation"] },
+    },
     {
       videoId: 'o11rNsqQbPM', seconds: 449, date: '2020-03-14',
       headline: ["시장 충격기에는 분산 자산도 동반 하락 가능","Diversified assets could fall together in a crisis"],

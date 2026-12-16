@@ -18,9 +18,9 @@ test('the outlook timeline shows the latest assessment first and filters unrelat
   const { CeoTimeline } = await tsImport('./CeoTimelineCandidate.tsx', import.meta.url);
   const personId = 'fixture-person';
   const statements = [
-    ['notice', '2026-12-14', 'Tesla Christmas/Holiday Update'],
-    ['latest', '2026-12-13', 'We launched a new app. Tesla expects revenue to rise next quarter.'],
-    ['older', '2026-12-12', 'Tesla expects revenue to decline next quarter.'],
+    ['notice', '2026-12-30', 'Tesla Christmas/Holiday Update'],
+    ['latest', '2026-12-29', 'We launched a new app. Tesla expects revenue to rise next quarter.'],
+    ['older', '2026-12-28', 'Tesla expects revenue to decline next quarter.'],
   ].map(([statementId, day, quoteText]) => ({
     statementId, personId, kind: 'social_post', quoteText, quoteLanguage: 'en',
     referenceDate: { value: day, precision: 'day', basis: 'written' },
@@ -30,6 +30,7 @@ test('the outlook timeline shows the latest assessment first and filters unrelat
     persons: [{ personId, displayName: 'Forecast fixture' }],
     roles: [{ personId, companyName: 'Tesla' }], statements,
   } }));
+  assert.match(markup, /data-person="fixture-person"[^>]*aria-pressed="true"/);
   assert.match(markup, /aria-label="최근 전망".*aria-label="전망 발언".*판단 근거.*Tesla expects revenue to rise next quarter\..*부정/s);
   assert.equal(markup.match(/Tesla expects revenue to rise next quarter\./g)?.length, 1);
   assert.match(markup, /role="meter"[^>]*aria-valuemin="-2"[^>]*aria-valuemax="2"[^>]*aria-valuenow="1"[^>]*aria-valuetext="긍정"[^>]*>.*left:75%/s);

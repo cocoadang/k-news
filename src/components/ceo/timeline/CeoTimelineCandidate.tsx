@@ -10,7 +10,7 @@ import { investorArchive, type InvestorEntry } from './investorArchive';
 import type { CeoDataset, CeoStatement } from '../../../ceo/types';
 import { leopoldProfile } from './filingProfiles';
 import { useLang, tr, getLang } from '../../../i18n';
-import { assessStatementStance, sortStatementTimeline } from './statementStance.mjs';
+import { assessStatementStance, sortStatementTimeline, sortPeopleByLatestStatement } from './statementStance.mjs';
 import { creatorProfiles, creatorOutlookEntries } from './creatorVideoOutlooks.mjs';
 import { reviewedCollectedOutlook } from './collectedOutlookReviews';
 
@@ -279,13 +279,12 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
       add({ key: `${personId}:${statement.statementId}`, personId, date: dateBasis.value, publishedAt, statement, dateBasis });
     }
     const rank = (personId: string) => creatorProfiles.has(personId) ? 3 : personId === 'donald-trump' ? 2 : financePeople.has(personId) ? 1 : 0;
-    return {
-      people: [...peopleById].map(([id, person]) => ({
+    const timeline = sortStatementTimeline([...entries.values()]);
+    const fallbackOrder = [...peopleById].map(([id, person]) => ({
         id, name: person.name, company: [...person.companies].join('·'), hasStatements: counts.has(id),
         hasProfile: !creatorProfiles.has(id),
-      })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0)),
-      timeline: sortStatementTimeline([...entries.values()]),
-    };
+      })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
+    return { people: sortPeopleByLatestStatement(fallbackOrder, timeline), timeline };
   }, [dataset, lang, t]);
   const selected = people.find(person => person.id === selectedId)
     ?? people.find(person => person.hasStatements)

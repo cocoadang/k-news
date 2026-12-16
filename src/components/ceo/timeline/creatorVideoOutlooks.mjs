@@ -11,6 +11,10 @@ const reviewedVideos = {
     headline: ['물가가 안정되면 시장 상승 사이클이 이어질 수 있다', 'A cooling of inflation could extend the market cycle'],
     text: ['미과장은 큰 충격 없이 물가가 안정되면 연준의 정책 전환까지 시장이 버티고 상승 사이클이 이어질 수 있다고 봤습니다.', 'Migwajang argued that if inflation eases without a major shock, markets could hold up until a Fed pivot and the expansion could continue.'],
     reviewedStance: { level: 1, scope: ['물가 안정이 전제된 시장 사이클', 'Market cycle if inflation eases'] },
+  }, { videoId: 'bcnEUQQQ4LI', seconds: 241, date: '2026-12-15',
+    headline: ['빠른 반등보다 완만한 시장 회복을 전망', 'Expected a more gradual market recovery'],
+    text: ['미과장은 연준의 점진적 긴축이 이어져 과거처럼 빠른 반등을 기대하기는 어렵다고 봤습니다. 다만 이를 대규모 신용위기로 보지는 않았고, 물가가 안정되면 시장이 다시 균형을 잡을 수 있다고 설명했습니다.', 'Migwajang expected gradual Fed tightening to make a fast rebound less likely. He did not see the adjustment as a broad credit crisis and said markets could regain balance if inflation cooled.'],
+    reviewedStance: { level: -1, scope: ['단기 시장 반등 속도', 'Pace of the near-term market rebound'] },
   }],
   wisdomtooth: [{
     videoId: '521isRnb1wU', seconds: 616, date: '2026-12-15',

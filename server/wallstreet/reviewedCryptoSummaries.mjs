@@ -83,7 +83,37 @@ const episodes = [
   ...november2026,
 ];
 
-const reviewedEpisodes = [...episodes, ...investingChannelEpisodes];
+const reviewedEpisodes = [...episodes, ...investingChannelEpisodes,
+{
+  "id": "yDlCMKndOHQ",
+  "programme": "bullbear",
+  "title": "JP모건, 반도체 목표주가 하향... 보고서 속에 숨겨진 '이 단어'",
+  "publishedAt": Date.parse('2026-12-13T00:00:00+09:00'),
+  "publishedDateOnly": true,
+  "topics": [
+    [
+      90,
+      "JP모건이 본 메모리 수급",
+      "진행자는 2027년 공급 부족 이후 2028년에는 수급이 균형에 가까워질 수 있다는 JP모건 보고서를 소개했다. 이 전망은 진행자의 독자적인 가격 예측이 아니다."
+    ],
+    [
+      195,
+      "목표주가 하향과 투자의견 유지",
+      "보고서는 SK하이닉스의 목표주가를 낮췄지만 비중 확대 의견은 유지했다. 방송은 목표주가 조정과 매도 의견을 구분했다."
+    ],
+    [
+      421,
+      "이익에서 장부가치로 바뀐 평가 기준",
+      "진행자는 목표주가보다 JP모건이 메모리 업체의 평가 기준을 PER에서 PBR로 되돌린 점이 중요하다고 해석했다."
+    ],
+    [
+      495,
+      "구조적 상승 가정에는 신중",
+      "진행자는 보고서만 놓고 보면 구조적 상승을 전제하기보다 매매 관점에서 볼 시점이라고 말했다. 증권사 전망을 확정으로 받아들이지 말고 가격 정점과 장기 계약 이행을 지켜보자고 덧붙였다."
+    ]
+  ]
+},
+];
 export const reviewedVideoIds = Object.freeze(reviewedEpisodes.map(episode => episode.id));
 
 export function reviewedCryptoSummaries() {

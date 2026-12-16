@@ -1,7 +1,13 @@
-import {deepStrictEqual, equal, ok} from 'node:assert/strict';
+import {deepStrictEqual, equal, match, ok} from 'node:assert/strict';
 import {test} from 'node:test';
-import {holdingKey, holdingQuantityChange, holdingSymbol, latestHoldings, portfolios, sortHoldings} from './holdings13f';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {holdingKey, holdingQuantityChange, holdingSymbol, latestHoldings, portfolios, sortHoldings, type Holding} from './holdings13f';
 import {leopoldProfile, portfolioIdByPerson} from './timeline/filingProfiles';
+import ProfileHoldings from './timeline/ProfileHoldings';
+import {getQuarterlyComparison} from './timeline/quarterlyComparisons';
+
+const quantities = (row: Holding) => ({prior: row[4], latest: row[5]});
 
 test('every 13F dataset is reachable from a distinct person profile', () => {
   deepStrictEqual(Object.values(portfolioIdByPerson).sort(), portfolios.map(p => p.id).sort());
@@ -30,12 +36,12 @@ test('quarterly changes distinguish new holdings, reductions, increases and unch
   const portfolio = portfolios.find(p => p.id === 'duquesne')!;
   const shares = portfolio.holdings.find(row => holdingKey(row) === '632307104:share')!;
   const calls = portfolio.holdings.find(row => holdingKey(row) === 'G7997R103:call')!;
-  deepStrictEqual(holdingQuantityChange(shares), {amount: -25640, rate: -25640 / 3186306});
-  deepStrictEqual(holdingQuantityChange(calls), {amount: 98000, rate: null});
+  deepStrictEqual(holdingQuantityChange(quantities(shares)), {amount: -25640, rate: -25640 / 3186306});
+  deepStrictEqual(holdingQuantityChange(quantities(calls)), {amount: 98000, rate: null});
   const unchanged = portfolios.flatMap(latestHoldings).find(row => row[4] === row[5])!;
-  deepStrictEqual(holdingQuantityChange(unchanged), {amount: 0, rate: 0});
+  deepStrictEqual(holdingQuantityChange(quantities(unchanged)), {amount: 0, rate: 0});
   const increased = portfolio.holdings.find(row => holdingKey(row) === '023135106:share')!;
-  deepStrictEqual(holdingQuantityChange(increased), {amount: 231000, rate: 231000 / 541600});
+  deepStrictEqual(holdingQuantityChange(quantities(increased)), {amount: 231000, rate: 231000 / 541600});
 });
 
 test('tickers identify the exact 13F security and do not substitute the filing class', () => {
@@ -58,18 +64,35 @@ test('tickers identify the exact 13F security and do not substitute the filing c
 
 test('profile sorting uses numeric quantities and signed quantity changes without reordering the input', () => {
   const portfolio = portfolios.find(p => p.id === 'duquesne')!;
-  const rows = latestHoldings(portfolio);
-  const originalKeys = rows.map(holdingKey);
-  for (const column of ['quantity', 'change'] as const) {
-    const value = column === 'quantity'
-      ? (row: typeof rows[number]) => row[5]
-      : (row: typeof rows[number]) => row[5] - row[4];
-    for (const direction of ['ascending', 'descending'] as const) {
-      const ordered = sortHoldings(rows, {column, direction});
-      const sign = direction === 'ascending' ? 1 : -1;
-      deepStrictEqual(ordered.map(value), rows.map(value).sort((a, b) => sign * (a - b)));
-      deepStrictEqual(ordered.map(holdingKey).sort(), [...originalKeys].sort());
+  const duquesne = latestHoldings(portfolio).map(row => ({key: holdingKey(row), ...quantities(row)}));
+  const jpmorgan = getQuarterlyComparison('jamie-dimon')!.rows.map(row => ({key: row.name, ...row}));
+  for (const rows of [duquesne, jpmorgan]) {
+    const originalKeys = rows.map(row => row.key);
+    for (const column of ['quantity', 'change'] as const) {
+      const value = column === 'quantity'
+        ? (row: typeof duquesne[number]) => row.latest
+        : (row: typeof duquesne[number]) => row.latest - row.prior;
+      for (const direction of ['ascending', 'descending'] as const) {
+        const ordered = sortHoldings(rows, {column, direction});
+        const sign = direction === 'ascending' ? 1 : -1;
+        deepStrictEqual(ordered.map(value), rows.map(value).sort((a, b) => sign * (a - b)));
+        deepStrictEqual(ordered.map(row => row.key).sort(), [...originalKeys].sort());
+      }
     }
+    deepStrictEqual(rows.map(row => row.key), originalKeys);
   }
-  deepStrictEqual(rows.map(holdingKey), originalKeys);
+});
+
+test('selected filings and complete portfolios display the same sortable holdings columns', () => {
+  const jpmorgan = renderToStaticMarkup(createElement(ProfileHoldings, {comparison: getQuarterlyComparison('jamie-dimon')!}));
+  const duquesne = renderToStaticMarkup(createElement(ProfileHoldings, {portfolioId: 'duquesne'}));
+  for (const markup of [jpmorgan, duquesne]) {
+    match(markup, /<th[^>]*>종목<\/th>.*보유 수량<\/button>.*증감<\/button>/);
+  }
+  match(jpmorgan, /13F 주요 종목.*2026-06-30.*2026-09-30/);
+  match(jpmorgan, /NVIDIA.*NVDA.*462,163,595.*\+12,759,017.*\+2\.84%/);
+  match(jpmorgan, /Tesla.*TSLA.*33,111,574.*-8,860,713.*-21\.11%/);
+  const scion = renderToStaticMarkup(createElement(ProfileHoldings, {comparison: getQuarterlyComparison('michael-burry')!}));
+  match(scion, /Molina Healthcare.*125,000.*신규/);
+  match(scion, /Estée Lauder Class A.*>0<\/td>.*-150,000.*-100%/);
 });

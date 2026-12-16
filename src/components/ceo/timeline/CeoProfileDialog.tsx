@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useRef, type MouseEvent } from 'react';
 import { X } from 'lucide-react';
 import { useLang } from '../../../i18n';
-import { getQuarterlyComparison, QuarterlyFilings } from './QuarterlyFilings';
+import { getQuarterlyComparison } from './quarterlyComparisons';
 import { CompanyEarnings, getCompanyEarnings } from './CompanyEarnings';
 import { leopoldProfile, portfolioIdByPerson } from './filingProfiles';
 
@@ -83,11 +83,12 @@ export function CeoProfileDialog({person, onClose}: {
         {description ? t(...description) : t('등록된 회사 소개가 없습니다.', 'No company overview is available.')}
       </p>
       {earnings.length > 0 && <CompanyEarnings reports={earnings}/>}
-      {portfolioId ? <Suspense fallback={<p role="status" className="text-sm text-slate-400">
+      {(portfolioId || comparison) && <Suspense fallback={<p role="status" className="text-sm text-slate-400">
         {t('보유 종목을 불러오는 중…', 'Loading holdings…')}
       </p>}>
-        <ProfileHoldings portfolioId={portfolioId}/>
-      </Suspense> : comparison && <QuarterlyFilings comparison={comparison}/>}
+        {portfolioId ? <ProfileHoldings portfolioId={portfolioId}/>
+          : comparison && <ProfileHoldings comparison={comparison}/>}
+      </Suspense>}
     </div>
   </dialog>;
 }

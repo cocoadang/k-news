@@ -42,15 +42,17 @@ export function latestHoldings(portfolio: Portfolio) {
   return portfolio.holdings.filter(row => row[5] > 0).sort((a, b) => b[7] - a[7]);
 }
 
-export function holdingQuantityChange([, , , , priorQuantity, latestQuantity]: Holding) {
-  const amount = latestQuantity - priorQuantity;
-  return {amount, rate: priorQuantity > 0 ? amount / priorQuantity : null};
+type HoldingQuantities = {prior: number; latest: number};
+
+export function holdingQuantityChange({prior, latest}: HoldingQuantities) {
+  const amount = latest - prior;
+  return {amount, rate: prior > 0 ? amount / prior : null};
 }
 
-export function sortHoldings(holdings: readonly Holding[], {column, direction}: HoldingSort) {
+export function sortHoldings<T extends HoldingQuantities>(holdings: readonly T[], {column, direction}: HoldingSort) {
   const value = column === 'quantity'
-    ? (row: Holding) => row[5]
-    : (row: Holding) => holdingQuantityChange(row).amount;
+    ? (row: T) => row.latest
+    : (row: T) => holdingQuantityChange(row).amount;
   const sign = direction === 'ascending' ? 1 : -1;
   return [...holdings].sort((a, b) => sign * (value(a) - value(b)));
 }

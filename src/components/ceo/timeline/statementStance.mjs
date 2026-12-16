@@ -140,3 +140,25 @@ export function sortStatementTimeline(entries) {
     return (publishedTime(b) ?? -Infinity) - (publishedTime(a) ?? -Infinity) || 0;
   });
 }
+
+/**
+ * Rank by the most recent dated entry already accepted by the timeline.
+ * Retain the existing picker order for equal dates/times and people without dates.
+ * @template {{id:string}} P
+ * @param {P[]} people
+ * @param {{personId:string,date:string|null,publishedAt?:string|null}[]} sortedTimeline
+ */
+export function sortPeopleByLatestStatement(people, sortedTimeline) {
+  /** @type {Map<string, {date:string, time:number}>} */
+  const latest = new Map();
+  for (const entry of sortedTimeline) {
+    if (entry.date && !latest.has(entry.personId)) {
+      latest.set(entry.personId, {date:entry.date,time:publishedTime(entry) ?? -Infinity});
+    }
+  }
+  return [...people].sort((a,b) => {
+    const left = latest.get(a.id), right = latest.get(b.id);
+    return (right?.date ?? '').localeCompare(left?.date ?? '')
+      || ((right?.time ?? -Infinity) - (left?.time ?? -Infinity)) || 0;
+  });
+}

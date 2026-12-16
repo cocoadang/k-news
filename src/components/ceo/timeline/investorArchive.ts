@@ -16,6 +16,17 @@ type ArchiveEntry = InvestorEntry & { topic: string };
 export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   'leopold-aschenbrenner': [
     {
+      topic: 'ai-outlook', date: '2023-03-29',
+      headline: ['안전성 입증이 고성능 AI 배포의 병목이 될 수 있다고 전망', 'Saw demonstrable safety as a possible bottleneck for advanced AI deployment'],
+      text: [
+        '고성능 AI를 개발하더라도 의도에 맞게 동작한다는 점을 납득시킬 수 없다면 실제 배포가 어려울 수 있다고 봤습니다. 당시 연구 진척으로는 부족하지만 해결 가능한 문제라는 조건을 달았습니다.',
+        'He argued that even after advanced AI is developed, deployment could be constrained by whether developers can demonstrate that it behaves as intended. He considered the problem solvable but research progress insufficient at the time.',
+      ],
+      source: 'For Our Posterity · Leopold Aschenbrenner 기고',
+      url: 'https://www.forourposterity.com/want-to-win-the-agi-race-solve-alignment/',
+      reviewedStance: { level: -1, scope: ['고성능 AI의 안전성과 배포', 'Safety and deployment of advanced AI'] },
+    },
+    {
       topic: "ai-outlook", date: "2025-01",
       headline: ["강화학습 확산이 AI 메모리 기업의 성장 기회가 될 전망", "Expected reinforcement learning to create a growth opportunity for an AI memory supplier"],
       text: [
@@ -80,6 +91,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'sam-altman': [
+    {
+      topic: 'ai-outlook', date: '2020-10-07',
+      headline: ['AI 역량은 단번에 뛰기보다 여러 해에 걸쳐 빠르게 발전할 전망', 'Expected AI capabilities to improve rapidly over many years'],
+      text: [
+        'GPT-3 공개 이후 진행한 인터뷰에서 범용 인공지능으로 가는 과정이 한 번의 도약보다 여러 해에 걸친 꾸준하고 기하급수적인 발전에 가까울 것으로 봤습니다. 범용 인공지능이 등장할 날짜를 확정한 발언은 아닙니다.',
+        'Discussing GPT-3 and the path to general intelligence, Altman expected a smooth, exponential progression over many years rather than a single leap. He did not give a fixed date for AGI.',
+      ],
+      source: 'Harvard Business Review · Azeem Azhar 인터뷰',
+      url: 'https://hbr.org/podcast/2020/10/how-gpt-3-is-shaping-our-ai-future',
+      reviewedStance: { level: 1, scope: ['AI 역량 발전', 'Progress in AI capabilities'] },
+    },
     {
       topic: "ai-outlook", date: "2022-09-13",
       headline: ["멀티모달 AI와 작업을 도와주는 에이전트의 발전", "Expected multimodal AI and agents to broaden what users can do"],
@@ -488,6 +510,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
     },
   ],
   'ken-griffin': [
+    {
+      topic: 'rates', date: '2020-02-06',
+      headline: ['물가가 오를 경우 시장이 대비하지 못했다고 경고', 'Warned that markets were unprepared if inflation returned'],
+      text: [
+        '뉴욕 이코노믹클럽 대담에서 물가가 상승할 경우 시장이 이에 대비하지 못한 상태라고 지적했습니다. 물가 상승을 단정한 것이 아니라, 상승할 때의 시장 위험을 경고한 발언입니다.',
+        'At the Economic Club of New York, Griffin warned that markets were unprepared if inflation returned. He identified a conditional market risk rather than predicting an inflation surge.',
+      ],
+      source: 'Economic Club of New York · 공식 대담 기록',
+      url: 'https://www.econclubny.org/documents/10184/109144/2020GriffinTranscript.pdf#page=21',
+      reviewedStance: { level: -1, scope: ['물가 상승 시 시장 위험', 'Market risk if inflation returns'] },
+    },
     {
       topic: 'market', date: '2021-10-04',
       headline: ['원격근무가 신입 인력의 장기 성장에 미칠 영향 우려', 'Warned remote work could hurt early-career development'],

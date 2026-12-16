@@ -8,6 +8,14 @@ export const creatorProfiles = new Map(INVESTING_CHANNELS.map(channel => [`youtu
 /** @type {Record<string, ReviewedVideo[]>} */
 const reviewedVideos = {
   wisdomtooth: [{
+    videoId: '521isRnb1wU', seconds: 616, date: '2026-12-15',
+    headline: ['2027년 AI 인프라 수요는 강할 전망', 'Expected strong AI infrastructure demand in 2027'],
+    text: [
+      '2027년에도 AI 인프라 수요가 견조하다고 봤습니다. 다만 데이터센터 공사 완료와 매출 인식 시점은 기업마다 다르고, 경기 둔화 우려로 증시가 추가 조정을 받을 수 있다고 덧붙였습니다.',
+      'The host expected AI infrastructure demand to stay strong in 2027, but noted that construction completion and revenue timing would vary by company. Concerns about slower growth could still put pressure on equities.',
+    ],
+    reviewedStance: { level: 1, scope: ['2027년 AI 인프라 수요', '2027 AI infrastructure demand'] },
+  }, {
     videoId: 'OG8pWEBaeGI', seconds: 865, date: '2026-12-14',
     headline: ['미국 증시 반등에 필요한 조건', 'Conditions for a US market rebound'],
     text: [

@@ -7,6 +7,11 @@ export const creatorProfiles = new Map(INVESTING_CHANNELS.map(channel => [`youtu
 // Reviewed passages from public captions. A guest or a historical example does not supply a host rating.
 /** @type {Record<string, ReviewedVideo[]>} */
 const reviewedVideos = {
+  migwajang: [{ videoId: 'QW1zCVFDtcM', seconds: 2, date: '2026-12-16',
+    headline: ['물가가 안정되면 시장 상승 사이클이 이어질 수 있다', 'A cooling of inflation could extend the market cycle'],
+    text: ['미과장은 큰 충격 없이 물가가 안정되면 연준의 정책 전환까지 시장이 버티고 상승 사이클이 이어질 수 있다고 봤습니다.', 'Migwajang argued that if inflation eases without a major shock, markets could hold up until a Fed pivot and the expansion could continue.'],
+    reviewedStance: { level: 1, scope: ['물가 안정이 전제된 시장 사이클', 'Market cycle if inflation eases'] },
+  }],
   wisdomtooth: [{
     videoId: '521isRnb1wU', seconds: 616, date: '2026-12-15',
     headline: ['2027년 AI 인프라 수요는 강할 전망', 'Expected strong AI infrastructure demand in 2027'],

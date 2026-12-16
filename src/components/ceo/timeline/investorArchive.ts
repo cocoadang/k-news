@@ -16,6 +16,17 @@ type ArchiveEntry = InvestorEntry & { topic: string };
 export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   'leopold-aschenbrenner': [
     {
+      topic: 'ai-outlook', date: '2023-03-29',
+      headline: ['안전성 입증이 고성능 AI 배포의 병목이 될 수 있다고 전망', 'Saw demonstrable safety as a possible bottleneck for advanced AI deployment'],
+      text: [
+        '고성능 AI를 개발하더라도 의도에 맞게 동작한다는 점을 납득시킬 수 없다면 실제 배포가 어려울 수 있다고 봤습니다. 당시 연구 진척으로는 부족하지만 해결 가능한 문제라는 조건을 달았습니다.',
+        'He argued that even after advanced AI is developed, deployment could be constrained by whether developers can demonstrate that it behaves as intended. He considered the problem solvable but research progress insufficient at the time.',
+      ],
+      source: 'For Our Posterity · Leopold Aschenbrenner 기고',
+      url: 'https://www.forourposterity.com/want-to-win-the-agi-race-solve-alignment/',
+      reviewedStance: { level: -1, scope: ['고성능 AI의 안전성과 배포', 'Safety and deployment of advanced AI'] },
+    },
+    {
       topic: "ai-outlook", date: "2025-01",
       headline: ["강화학습 확산이 AI 메모리 기업의 성장 기회가 될 전망", "Expected reinforcement learning to create a growth opportunity for an AI memory supplier"],
       text: [

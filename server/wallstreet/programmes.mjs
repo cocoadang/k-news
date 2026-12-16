@@ -7,6 +7,7 @@ export const INVESTING_CHANNELS=Object.freeze([
   Object.freeze({id:'economyreader',name:'경제읽어주는남자',nameEn:'EconomyReader',channelId:'UC3pfEoxaRDT6hvZZjpHu7Tg'}),
   Object.freeze({id:'jeoningu',name:'전인구경제연구소',nameEn:'Jun’s Economy Lab',channelId:'UCznImSIaxZR7fdLCICLdgaQ'}),
   Object.freeze({id:'kimdante',name:'김단테',nameEn:'Kim Dante',channelId:'UCKTMvIu9a4VGSrpWy-8bUrQ'}),
+  Object.freeze({id:'migwajang',name:'미과장',nameEn:'Migwajang',channelId:'UC7JriZyW6E5phUSKfjoaEPA'}),
 ]);
 
 export const PROGRAMMES=Object.freeze([

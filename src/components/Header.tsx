@@ -1,23 +1,8 @@
-import React from 'react';
-import { Activity, Send, Settings } from 'lucide-react';
-import { AuthStatus } from '../types';
+import { Activity, Send } from 'lucide-react';
 import { LangToggle, useLang } from '../i18n';
 
-interface HeaderProps {
-  authStatus: AuthStatus | null;
-  onOpenSettings: () => void;
-  onOpenLogin: () => void;
-  onLogout: () => void;
-}
-
-export const Header: React.FC<HeaderProps> = ({
-  authStatus,
-  onOpenSettings,
-  onOpenLogin,
-  onLogout,
-}) => {
+export function Header() {
   const { t } = useLang();
-  const showAdminSettings = authStatus?.isAuthenticated || new URLSearchParams(window.location.search).get('admin') === '1';
   return (
     <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-slate-900/95 backdrop-blur-md border-b border-slate-800 text-white">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5">
@@ -47,22 +32,10 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Send className="h-4 w-4" aria-hidden="true" />
             </a>
-            {showAdminSettings && (
-              <button
-                onClick={authStatus?.isAuthenticated ? onOpenSettings : onOpenLogin}
-                className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
-                title={t('관리자 설정', 'Admin settings')}
-                aria-label={t('설정', 'Settings')}
-              >
-                <Settings className="w-4 h-4" />
-              </button>
-            )}
           </div>
 
         </div>
       </div>
     </header>
   );
-};
-
-
+}

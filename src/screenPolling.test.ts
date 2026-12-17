@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startVisiblePolling } from './screenPolling';
+import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import App from './App';
+import { EventDetailModal } from './components/EventDetailModal';
+import type { NewsEvent } from './types';
 
 test('visible screen refreshes each minute, pauses hidden, resumes immediately, and cleans up', t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
@@ -41,4 +47,48 @@ test('market polling uses its own three-minute interval', t => {
   t.mock.timers.tick(1);
   assert.equal(calls, 2);
   stop();
+});
+
+test('public app keeps five navigation destinations and ignores the former admin URL flag', () => {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true, value: { location: { search: '?admin=1' } },
+  });
+  try {
+    const markup = renderToStaticMarkup(createElement(App));
+    for (const publicLabel of ['CEO 발언', '유튜브 요약', '뉴스 피드', '나스닥 전략', '미국 시스템']) {
+      assert.match(markup, new RegExp(publicLabel));
+    }
+    assert.match(markup, /https:\/\/t\.me\/dsoom_news/);
+    assert.doesNotMatch(markup, /관리자|Admin settings|로그인|Manual poll|aria-label="설정"/i);
+  } finally {
+    if (prior) Object.defineProperty(globalThis, 'window', prior);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+});
+
+test('public news detail retains summary and sources without disclosing operational diagnostics', () => {
+  const event = {
+    id: 'visible-1', title: '공개 뉴스 제목', originalTitle: 'Public article', category: '기타',
+    importance: 0, primarySource: { name: '공개 출처', url: 'https://example.com/story' },
+    relatedSources: [], relatedCompanies: [], summaryBulletPoints: ['공개 뉴스 요약'],
+    impact: 'neutral', firstSeenAt: '2026-12-17T10:00:00Z', analysisStatus: 'failed',
+    analysisError: 'private-diagnostic-sentinel', skipReason: 'private-skip-sentinel',
+    analysisDeferredReason: 'private-retry-sentinel', analysisRetryCount: 2,
+    isSentToTelegram: true,
+  } as NewsEvent;
+  const markup = renderToStaticMarkup(createElement(EventDetailModal, { event, onClose: () => {} }));
+  assert.match(markup, /공개 뉴스 요약/);
+  assert.match(markup, /https:\/\/example\.com\/story/);
+  assert.doesNotMatch(markup, /private-.*?-sentinel|Telegram|관리자|재분석|재시도 횟수/i);
+});
+
+test('the public entry and menu modules do not reference admin controls or diagnostics', () => {
+  const modules = ['./App.tsx', './components/Header.tsx', './components/EventDetailModal.tsx',
+    './components/YoutubeMenu.tsx', './components/ceo/CeoMenu.tsx',
+    './components/StrategyMenu.tsx', './components/SystemHealthMenu.tsx'];
+  for (const module of modules) {
+    const source = readFileSync(new URL(module, import.meta.url), 'utf-8');
+    assert.doesNotMatch(source, /\/api\/(?:admin|auth|settings|ops\/health)|AdminLoginModal|AdminSettings|AdminOperations|CeoKoAdmin|requestCeoRefresh/, module);
+  }
 });

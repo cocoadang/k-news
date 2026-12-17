@@ -74,8 +74,8 @@ test('the source-reviewed 2020 Griffin warning displays as conditional inflation
   );
   assert.equal(outlook?.date, '2020-02-06');
   assert.equal(outlook.stance.level, -1);
-  assert.equal(outlook.stance.scope[1], 'Market risk if inflation returns');
-  assert.match(outlook.entry.text[1], /could catch markets unprepared/);
+  assert.equal(outlook.stance.scope[1], 'Market risk if inflation occurs');
+  assert.match(outlook.entry.text[1], /could catch markets entirely unprepared/);
   assert.equal(outlook.entry.url, 'https://www.econclubny.org/documents/10184/109144/2020GriffinTranscript.pdf#page=21');
 });
 

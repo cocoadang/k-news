@@ -2,7 +2,6 @@ import React, {useEffect,useState} from 'react';
 import {CollectButton,RefreshButton,buttonClass} from './ui';
 import {WallstreetRunButton} from './WallstreetRunButton';
 import {CryptoTranscriptImport} from './CryptoTranscriptImport';
-import {CeoMenu} from './ceo/CeoMenu';
 import {XConnectPanel} from './XConnectPanel';
 import {NewsEvent} from '../types';
 
@@ -19,7 +18,6 @@ export function AdminOperations({onPoll,polling,onRefresh,onLogout,events,onSend
     <section className="admin-card"><h3>유튜브 요약</h3><p>새 영상 수집과 요약은 정기적으로 실행됩니다.</p><WallstreetRunButton onStatus={setMessage} onDone={onRefresh}/><details className="mt-4"><summary className="cursor-pointer text-sm text-slate-400">텔레그램 테스트 발송</summary><label className="mt-3 block text-sm">저장된 요약<select aria-label="테스트할 유튜브 요약" value={selected} onChange={e=>setSelected(e.target.value)} className="admin-input mt-2">{videos.map(v=><option key={v.id} value={v.id}>{v.title}</option>)}</select></label><button className={buttonClass.secondary+' mt-3'} disabled={busy||!selected} onClick={send}>새 채널로 테스트 발송</button></details></section>
     <section className="admin-card"><CryptoTranscriptImport/></section>
     {message&&<p role="status" className="text-sm text-cyan-300">{message}</p>}
-    <section className="admin-card"><h3>CEO 발언</h3><CeoMenu isAdmin adminToolsOnly/></section>
     <details className="admin-card"><summary className="cursor-pointer text-sm font-semibold text-slate-200">외부 서비스 연결</summary><div className="mt-3"><XConnectPanel/></div></details>
     <button className={buttonClass.secondary} onClick={onLogout}>관리자 로그아웃</button>
   </div>;

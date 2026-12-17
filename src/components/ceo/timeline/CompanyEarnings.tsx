@@ -75,7 +75,7 @@ export function CompanyEarnings({reports}: {reports: readonly Comparison[]}) {
   const percentChange = new Intl.NumberFormat(locale, {style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero'});
 
   return <section className="space-y-2 border-t border-slate-800 pt-3" aria-labelledby={headingId}>
-    <h3 id={headingId}>{t('분기 실적', 'Quarterly earnings')}</h3>
+    <h3 id={headingId}>{t('분기 실적 · 미국 달러', 'Quarterly earnings · US dollars')}</h3>
     {reports.map(({company, prior, latest, fiscalYear, netIncome}) => {
       const formatEarnings = (value: number) => netIncome ? compact.format(value * 1e6) : perShare.format(value);
       const difference = latest.earnings - prior.earnings;
@@ -99,21 +99,30 @@ export function CompanyEarnings({reports}: {reports: readonly Comparison[]}) {
         </thead>
         <tbody className="divide-y divide-slate-800 tabular-nums">
           <tr>
-            <th scope="row" className="py-2 pr-1 text-left font-medium">{t('매출', 'Revenue')}</th>
+            <th scope="row" className="py-2 pr-1 text-left font-medium">
+              {t('매출', 'Revenue')}
+              <span className="block text-[10px] text-slate-400">USD</span>
+            </th>
             <td className="py-2 pl-1 text-right">{compact.format(prior.revenueMillions * 1e6)}</td>
             <td className="py-2 pl-1 text-right font-semibold text-white">{compact.format(latest.revenueMillions * 1e6)}</td>
             <td className="py-2 pl-1 text-right">
               {prior.revenueMillions ? percentChange.format((latest.revenueMillions - prior.revenueMillions) / prior.revenueMillions) : '—'}
+              <span className="block text-[10px] text-slate-400">{t('증감률', 'Percent change')}</span>
             </td>
           </tr>
           <tr>
             <th scope="row" className="py-2 pr-1 text-left font-medium">
               {netIncome ? t('순이익', 'Net income') : t('희석 EPS', 'Diluted EPS')}
-              <span className="block text-[10px] text-slate-400">GAAP</span>
+              <span className="block text-[10px] text-slate-400">
+                {netIncome ? 'GAAP · USD' : t('GAAP · USD/주', 'GAAP · USD/share')}
+              </span>
             </th>
             <td className="py-2 pl-1 text-right">{formatEarnings(prior.earnings)}</td>
             <td className="py-2 pl-1 text-right font-semibold text-white">{formatEarnings(latest.earnings)}</td>
-            <td className="py-2 pl-1 text-right">{netIncome ? compactChange.format(difference * 1e6) : perShareChange.format(difference)}</td>
+            <td className="py-2 pl-1 text-right">
+              {netIncome ? compactChange.format(difference * 1e6) : perShareChange.format(difference)}
+              <span className="block text-[10px] text-slate-400">{netIncome ? 'USD' : t('USD/주', 'USD/share')}</span>
+            </td>
           </tr>
         </tbody>
       </table>;

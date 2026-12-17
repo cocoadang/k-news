@@ -57,7 +57,7 @@ const byId = new Map(reviews.map(review => [review[0], review]));
 const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
 
 // December reporting does not establish a new date for the August earnings-call figures.
-export function isSupersededCollectedOutlook(statement: CeoStatement) {
+export function isSupersededCollectedOutlook(statement: Pick<CeoStatement, 'statementId' | 'personId' | 'quoteText'> & { kind?: string }) {
   return statement.statementId === 'rh_e53ea80ee53383b3' &&
     statement.personId === 'jensen-huang' && statement.kind === 'reported_headline' &&
     /will generate \$40 billion in revenue per gigawatt, up from \$25 billion for grace blackwell/i.test(statement.quoteText ?? '');

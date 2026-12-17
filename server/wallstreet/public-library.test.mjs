@@ -162,6 +162,7 @@ test('reviewed Park Jong-hoon, EconomyReader and KimDante videos publish while t
 test('recent verified recovery is independent of worker waiting/expiry and includes exact source links',()=>{
   const expected = [
     ["rZUIvZlkNd8","wsaj","2026-12-15T18:55:30+09:00","월가아재","text_waiting",[300,376,668,781]],
+    ["XGjwt92KahA","songteamjang","2026-12-15T18:30:13+09:00","송팀장","text_waiting",[392,940,1001,1226,1295]],
   ];
   const state = {videos:Object.fromEntries(expected.map(([id,programme,date,,stage])=>[id,{
     video:{id,publishedAt:Date.parse(date)},programmes:[programme],stage,

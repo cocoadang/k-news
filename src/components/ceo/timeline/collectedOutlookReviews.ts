@@ -11,8 +11,6 @@ const reviews: readonly Review[] = [
     "디지털 지능의 역량이 인간의 역량을 크게 뛰어넘을 수 있다고 전망한 것으로 보도됐습니다."],
   ["xp_4ff9b418d544e21f", "elon-musk", "everyone can live a better life than any billionaire can today", 1, ["AI·로봇의 생활수준 개선", "AI and robotics impact on living standards"],
     "초지능과 로봇 기술이 생활수준을 크게 높일 가능성을 제시했습니다. 이를 그록과 옵티머스 개발의 목표로 설명했습니다."],
-  ["rh_e53ea80ee53383b3", "jensen-huang", "Will Generate $40 Billion in Revenue Per Gigawatt, Up From $25 Billion for Grace Blackwell", 1, ["차세대 AI 플랫폼 매출", "Next-generation AI platform revenue"],
-    "베라 루빈 플랫폼의 전력 1GW당 매출을 400억 달러로, 그레이스 블랙웰의 250억 달러보다 높게 예상했다고 보도됐습니다."],
   ["st_79b9e91805e04d2b", "jensen-huang", "Vera Rubin will extend that leadership even further", 1, ["AI 연산 수요와 플랫폼 경쟁력", "AI computing demand and platform competitiveness"],
     "에이전트 AI로 연산 수요가 빠르게 늘고 있으며, 베라 루빈 플랫폼에서 추론 경쟁력을 더 높일 것으로 봤습니다."],
   ["st_f758869776121a98", "satya-nadella", "like AI drive step changes in productivity and GDP growth", 1, ["AI 생산성과 경제성장", "AI productivity and GDP growth"],
@@ -57,6 +55,13 @@ const reviews: readonly Review[] = [
 
 const byId = new Map(reviews.map(review => [review[0], review]));
 const normalize = (value: string) => value.replace(/\s+/g, ' ').trim();
+
+// December reporting does not establish a new date for the August earnings-call figures.
+export function isSupersededCollectedOutlook(statement: CeoStatement) {
+  return statement.statementId === 'rh_e53ea80ee53383b3' &&
+    statement.personId === 'jensen-huang' && statement.kind === 'reported_headline' &&
+    /will generate \$40 billion in revenue per gigawatt, up from \$25 billion for grace blackwell/i.test(statement.quoteText ?? '');
+}
 
 export function reviewedCollectedOutlook(statement: CeoStatement) {
   const review = byId.get(statement.statementId);

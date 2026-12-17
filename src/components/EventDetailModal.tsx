@@ -1,15 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { 
   X, 
   ExternalLink, 
-  Send, 
-  RefreshCw, 
+
   Layers, 
   Sparkles, 
-  CheckSquare, 
-  CheckCircle2, 
-  Clock, 
-  AlertTriangle 
+  CheckSquare
 } from 'lucide-react';
 import { NewsEvent } from '../types';
 import { useLang, categoryLabel } from '../i18n';
@@ -17,21 +13,15 @@ import { useLang, categoryLabel } from '../i18n';
 interface EventDetailModalProps {
   event: NewsEvent | null;
   onClose: () => void;
-  onSendTelegram: (id: string) => Promise<void>;
-  onReanalyze: (id: string) => Promise<void>;
-  onPreviewTelegram?: (event: NewsEvent) => void;
+
 }
 
 export const EventDetailModal: React.FC<EventDetailModalProps> = ({
   event,
   onClose,
-  onSendTelegram,
-  onReanalyze,
-  onPreviewTelegram,
+
 }) => {
   const { t, lang, locale } = useLang();
-  const [isSending, setIsSending] = useState(false);
-  const [isReanalyzing, setIsReanalyzing] = useState(false);
 
   useEffect(() => {
     if (!event) return;
@@ -48,51 +38,9 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
   const hasRelatedSources = event.relatedSources.length > 0;
   const sources = [event.primarySource, ...event.relatedSources];
 
-  const handleSend = async () => {
-    setIsSending(true);
-    try {
-      await onSendTelegram(event.id);
-    } finally {
-      setIsSending(false);
-    }
-  };
-
-  const handleReanalyze = async () => {
-    setIsReanalyzing(true);
-    try {
-      await onReanalyze(event.id);
-    } finally {
-      setIsReanalyzing(false);
-    }
-  };
-
   // Importance label with full detail in modal
   const getImportanceBadge = (stars: number, status?: string) => {
     if (event.screening && status === 'screened') return <span className="text-cyan-300 text-xs">{t('간단 평가', 'Quick score')} {event.screening.score}★ {t('완료', '')}</span>;
-    if (status === 'failed') {
-      return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-rose-950/80 text-rose-300 border border-rose-800">
-          <AlertTriangle className="w-3 h-3 mr-1 text-rose-400" />
-          {t('AI 분석 실패 (Failed)', 'AI analysis failed')}
-        </span>
-      );
-    }
-    if (status === 'skipped') {
-      return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
-          <Clock className="w-3 h-3 mr-1 text-slate-400" />
-          {t('AI 분석 제외 (Skipped)', 'AI analysis skipped')}
-        </span>
-      );
-    }
-    if (status === 'pending') {
-      return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-950/80 text-amber-300 border border-amber-800 animate-pulse">
-          <Clock className="w-3 h-3 mr-1 text-amber-400" />
-          {t('AI 분석 대기 (Pending)', 'AI analysis pending')}
-        </span>
-      );
-    }
     if (stars === 0) {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700">
@@ -208,17 +156,6 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
               {/* Source Tier */}
               {getSourceTierBadge(event.sourceTier)}
 
-              {/* Telegram Status */}
-              {event.isSentToTelegram ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-cyan-950 text-cyan-300 border border-cyan-800">
-                  <CheckCircle2 className="w-3 h-3 mr-1 text-cyan-400" />
-                  {t('Telegram 전송완료', 'Sent to Telegram')}
-                </span>
-              ) : (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700">
-                  {t('Telegram 미전송', 'Not sent to Telegram')}
-                </span>
-              )}
             </div>
 
             <h2 id="news-detail-title" className="text-base sm:text-lg font-bold text-white leading-relaxed pt-1 break-words">
@@ -230,46 +167,6 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
         {/* Content Body */}
         <div className="news-detail-sections p-3 sm:p-6 space-y-3 sm:space-y-4 text-sm text-slate-200">
           
-          {/* Analysis Status Details (Failed, Skipped, Pending reasons) */}
-          {event.analysisStatus === 'failed' && (
-            <div className="bg-rose-950/60 p-3.5 sm:p-4 rounded-xl border border-rose-800/80">
-              <div className="text-xs font-bold text-rose-300 mb-1.5 flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-rose-400" />
-                {t('분석 실패 사유', 'Why analysis failed')}
-              </div>
-              <p className="text-xs sm:text-sm text-rose-200 leading-relaxed">
-                {event.analysisError || t('최대 자동 재시도 횟수 초과 또는 모델 분석 실패', 'Retry limit reached or model analysis failed')}
-              </p>
-              <div className="mt-2 text-[11px] text-rose-300/80">
-                {t('하단의 [AI 재분석] 버튼을 통해 관리자 권한으로 수동 재시도할 수 있습니다.', 'An admin can retry with the [AI re-analyze] button below.')}
-              </div>
-            </div>
-          )}
-
-          {event.analysisStatus === 'skipped' && (
-            <div className="bg-slate-950/80 p-3.5 sm:p-4 rounded-xl border border-slate-700">
-              <div className="text-xs font-bold text-slate-300 mb-1.5 flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-slate-400" />
-                {t('분석 제외 사유 (Skipped)', 'Why it was skipped')}
-              </div>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                {event.skipReason || event.analysisError || t('투자 무관 잡음 문서 또는 7일 초과 기사로 자동 분석에서 제외되었습니다.', 'Excluded as non-investment noise or older than 7 days.')}
-              </p>
-            </div>
-          )}
-
-          {event.analysisStatus === 'pending' && (
-            <div className="bg-amber-950/60 p-3.5 sm:p-4 rounded-xl border border-amber-800/80">
-              <div className="text-xs font-bold text-amber-300 mb-1.5 flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-amber-400" />
-                {t('미평가 / 상세 분석 대기', 'Unscored / awaiting analysis')}
-              </div>
-              <p className="text-xs sm:text-sm text-amber-200 leading-relaxed">
-                {event.analysisDeferredReason || t('다음 수집 실행에서 처리할 예정입니다.', 'Will be processed in the next collection run.')} ({t('재시도 횟수', 'retries')}: {event.analysisRetryCount || 0}/3)
-              </p>
-            </div>
-          )}
-
           {/* Factual Summary */}
           {event.summaryBulletPoints && event.summaryBulletPoints.length > 0 && (
             <div className="bg-slate-950/70 p-3.5 sm:p-4 rounded-xl border border-slate-800">

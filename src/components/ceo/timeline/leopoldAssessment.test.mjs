@@ -79,6 +79,28 @@ test('the source-reviewed 2020 Griffin warning displays as conditional inflation
   assert.equal(outlook.entry.url, 'https://www.econclubny.org/documents/10184/109144/2020GriffinTranscript.pdf#page=21');
 });
 
+test('the 2021 Aschenbrenner interview displays as a technology outlook, not a market call', async () => {
+  const [{ investorArchive }, { reviewedStanceForEntry }] = await Promise.all([
+    tsImport('./investorArchive.ts', import.meta.url),
+    tsImport('./InvestorHistory.tsx', import.meta.url),
+  ]);
+  const id = 'leopold-aschenbrenner';
+  const outlook = latestStatementOutlook(
+    investorArchive[id].filter(entry => entry.date === '2021-06-23'),
+    entry => {
+      const reviewed = reviewedStanceForEntry(id, entry);
+      return { original: entry.text[1], translation: entry.text[0], scope: reviewed?.scope, reviewedLevel: reviewed?.level };
+    },
+  );
+  assert.equal(outlook?.date, '2021-06-23');
+  assert.equal(outlook.stance.level, 1);
+  assert.equal(outlook.stance.scope[1], 'Development and use of language models');
+  assert.match(outlook.entry.text[1], /could plausibly arrive within five to ten years/);
+  assert.match(outlook.entry.text[1], /stressed uncertainty/);
+  assert.doesNotMatch(outlook.entry.text[1], /\\bAGI\\b/);
+  assert.equal(new URL(outlook.entry.url).hostname, 'www.thendobetter.com');
+});
+
 test('the timeline uses the newest dated, timed statement before earlier or undated entries', () => {
   const rows = sortStatementTimeline([
     { id: 'undated', date: null },

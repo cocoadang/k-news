@@ -515,7 +515,7 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
       headline: ['물가가 오를 경우 시장이 대비하지 못했다고 경고', 'Warned that markets were unprepared if inflation returned'],
       text: [
         '뉴욕 이코노믹클럽 대담에서 물가가 상승할 경우 시장이 이에 대비하지 못한 상태라고 지적했습니다. 물가 상승을 단정한 것이 아니라, 상승할 때의 시장 위험을 경고한 발언입니다.',
-        'At the Economic Club of New York, Griffin warned that markets were unprepared if inflation returned. He identified a conditional market risk rather than predicting an inflation surge.',
+        'At the Economic Club of New York, Griffin warned that an inflation resurgence could catch markets unprepared. He did not predict that inflation would rise.',
       ],
       source: 'Economic Club of New York · 공식 대담 기록',
       url: 'https://www.econclubny.org/documents/10184/109144/2020GriffinTranscript.pdf#page=21',

@@ -28,7 +28,7 @@ test('reading absent state performs no writes and uses read-only transaction',as
  const db={collection:()=>({doc:id=>id}),runTransaction:async(fn,opts)=>{assert.deepEqual(opts,{readOnly:true});return fn({get:async()=>({exists:false}),set:()=>assert.fail('write'),delete:()=>assert.fail('delete')});}};
  assert.deepEqual((await new FirestoreWallstreetStore(db).read()).videos,{});
 });
-test('menu retains existing views, reads library and allows explicit admin channel test only',()=>{
+test('public menu retains existing views and reads only the published library',()=>{
  const app=readFileSync(new URL('../../src/App.tsx',import.meta.url),'utf8');
  assert.match(app,/\['news',/);assert.match(app,/\['ceo',/);assert.match(app,/\['youtube',/);assert.match(app,/\['strategy',/);
  assert.match(app,/new URLSearchParams\(window\.location\.search\)\.has\('video'\) \? 'youtube' : 'ceo'/);
@@ -38,5 +38,15 @@ test('menu retains existing views, reads library and allows explicit admin chann
  assert.equal((ui.match(/fetch\(/g)||[]).length,1);assert.match(ui,/fetch\('\/api\/youtube\/summaries'/);assert.ok(!ui.includes('channel-test'));
  assert.ok(!/dangerouslySetInnerHTML|line-clamp|truncate|\/run|\/poll/.test(ui));
  assert.ok(!ui.includes('WallstreetRunButton'));assert.match(ui,/crypto:tr\('크립토 PLUS'/);
- const ops=readFileSync(new URL('../../src/components/AdminOperations.tsx',import.meta.url),'utf8');assert.match(ops,/channel-test/);assert.match(app,/isSettingsOpen && authStatus\?\.isAuthenticated/);
+ assert.match(app,/\['system',/);
+ assert.doesNotMatch(app,/AdminOperations|AdminLoginModal|isSettingsOpen|\/api\/auth\//);
+ assert.match(ui,/credentials:'omit'/);
+});
+
+test('the operational channel-test route remains registered behind the injected administrator guard',()=>{
+ const routes=[];const guard=()=>{};
+ registerWallstreetRoutes({get:()=>{},post:(...args)=>routes.push(args)},{verifyAdmin:guard,runtime:{}});
+ const route=routes.find(r=>r[0]==='/api/admin/wallstreet/channel-test');
+ assert.ok(route,'admin route retained');
+ assert.equal(route[1],guard);
 });

@@ -114,7 +114,7 @@ test('the timeline uses the newest dated, timed statement before earlier or unda
 
 test('only a directional outlook on a relevant subject receives a score', () => {
   const evaluate = (original, translation) => assessStatementStance({ original, translation }).level;
-  assert.equal(evaluate('Nvidia’s revenue grew 18% and demand remains strong.'), 1);
+  assert.equal(evaluate('Nvidia’s revenue grew 18% and demand remains strong.'), null);
   assert.equal(evaluate('Nvidia’s revenue grew 18% last quarter.'), null);
   assert.equal(evaluate('Nvidia expects revenue to rise next quarter.'), 1);
   assert.equal(evaluate('Nvidia expects revenue to decline next quarter.'), -1);
@@ -131,6 +131,44 @@ test('only a directional outlook on a relevant subject receives a score', () => 
   assert.equal(evaluate('Tesla will release the software update next month.'), null);
   assert.equal(evaluate('We’re starting to see AI safety bills. It’s too early for us to take a position.'), 0);
   assert.equal(evaluate('6.3 Astra can create complex software systems.'), null);
+});
+
+test('reported positions and observed results are not personal forecasts', async () => {
+  const { investorProfiles, reviewedStanceForEntry } = await tsImport('./InvestorHistory.tsx', import.meta.url);
+  const burry = investorProfiles['michael-burry'].topics.flatMap(topic => topic.entries)
+    .find(entry => entry.date === '2026-11-23' && entry.headline[1] === 'Cut his Nasdaq-100 downside position in half');
+  assert.ok(burry);
+  assert.equal(reviewedStanceForEntry('michael-burry', burry), null);
+  assert.equal(assessStatementStance({ original: burry.text[1], translation: burry.text[0] }).level, null);
+  assert.equal(assessStatementStance({ original: 'He reportedly bought calls, positioning for a stock market rebound.' }).level, null);
+  assert.equal(assessStatementStance({ original: 'Hopper demand remains strong, and the anticipation for Blackwell is incredible.' }).level, null);
+  assert.equal(assessStatementStance({ original: 'Sales in the past quarter were better than expected.' }).level, null);
+  const { reviewedCollectedOutlook } = await tsImport('./collectedOutlookReviews.ts', import.meta.url);
+  assert.equal(reviewedCollectedOutlook({ statementId: 'st_d100a9844f896ee7', personId: 'jensen-huang',
+    quoteText: 'Demand is extraordinary. Capacity is the constraint' }), undefined);
+  assert.equal(assessStatementStance({ original: 'Our 13F reflects a share sale. We remain bullish on Microsoft and believe the stock remains undervalued.' }).level, 1);
+  assert.equal(assessStatementStance({ original: 'Nvidia expects revenue to grow next quarter.' }).level, 1);
+});
+
+test('Rubin economics use the dated source and USD per GW, not the December re-report', async () => {
+  const [{ investorArchive }, { reviewedStanceForEntry }, { isSupersededCollectedOutlook }] = await Promise.all([
+    tsImport('./investorArchive.ts', import.meta.url),
+    tsImport('./InvestorHistory.tsx', import.meta.url),
+    tsImport('./collectedOutlookReviews.ts', import.meta.url),
+  ]);
+  const id = 'jensen-huang';
+  const archived = investorArchive[id].find(row => row.url.endsWith('5_00-PM-ET.pdf#page=10'));
+  assert.ok(archived);
+  const stance = reviewedStanceForEntry(id, archived);
+  assert.equal(archived.date, '2026-08-26');
+  assert.equal(assessStatementStance({ original: archived.text[1], scope: stance?.scope, reviewedLevel: stance?.level }).level, 1);
+  assert.match(archived.text[1], /USD 25 billion per GW.*USD 40 billion per GW/);
+  assert.match(archived.text[1], /not realized sales/);
+  const echo = { statementId: 'rh_e53ea80ee53383b3', personId: id, kind: 'reported_headline',
+    quoteText: 'Will Generate $40 Billion in Revenue Per Gigawatt, Up From $25 Billion for Grace Blackwell' };
+  assert.equal(isSupersededCollectedOutlook(echo), true);
+  assert.equal(isSupersededCollectedOutlook({ ...echo, statementId: 'distinct-source' }), false);
+  assert.equal(isSupersededCollectedOutlook({ ...echo, quoteText: 'New independently dated evidence' }), false);
 });
 
 test('assessment evidence preserves both directions for a mixed outlook', () => {

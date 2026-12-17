@@ -396,6 +396,17 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   ],
   'jensen-huang': [
     {
+      topic: 'ai-outlook', date: '2026-08-26',
+      headline: ['AI 플랫폼의 연산 용량 1GW당 매출 기회를 비교', 'Compared revenue opportunity per gigawatt of AI computing capacity'],
+      text: [
+        '젠슨 황은 엔비디아 실적 대담에서 연산 용량 1GW당 매출 기회를 그레이스 블랙웰은 약 250억 미국 달러, 베라 루빈은 약 400억 미국 달러로 설명했습니다. 기간 매출이나 확정 수주가 아닌 플랫폼별 매출 기회 비교입니다.',
+        'In Nvidia’s earnings call, Huang said Nvidia could capture approximately USD 25 billion per GW of computing capacity with Grace Blackwell and USD 40 billion per GW with Vera Rubin. The figures describe revenue opportunity, not realized sales or firm bookings over a stated period.',
+      ],
+      source: 'NVIDIA · FY2027 Q2 실적 대담 원문',
+      url: 'https://s201.q4cdn.com/141608511/files/content_files/TRANSCRIPT_-NVIDIA-Corp-NVDA-US-Q2-2027-Earnings-Call-26-August-2026-5_00-PM-ET.pdf#page=10',
+      reviewedStance: { level: 1, scope: ['AI 플랫폼의 1GW당 매출 기회', 'AI platform revenue opportunity per GW'] },
+    },
+    {
       topic: "ai-outlook", date: "2022-03-22",
       headline: ["데이터센터가 AI 모델을 학습하고 운영하는 기반으로 발전할 전망", "Expected AI factories to train and run AI models"],
       text: [

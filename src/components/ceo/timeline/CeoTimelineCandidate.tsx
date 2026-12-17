@@ -12,7 +12,7 @@ import { leopoldProfile } from './filingProfiles';
 import { useLang, tr, getLang } from '../../../i18n';
 import { assessStatementStance, sortStatementTimeline, sortPeopleByLatestStatement } from './statementStance.mjs';
 import { creatorProfiles, creatorOutlookEntries } from './creatorVideoOutlooks.mjs';
-import { reviewedCollectedOutlook } from './collectedOutlookReviews';
+import { reviewedCollectedOutlook, isSupersededCollectedOutlook } from './collectedOutlookReviews';
 
 type TimelineEntry = { key: string; personId: string; date: string | null; publishedAt?: string | null } & (
   | { statement: CeoStatement; dateBasis: ReturnType<typeof effectiveDate> }
@@ -272,7 +272,7 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
     }
     for (const statement of dataset.statements || []) {
       const { personId } = statement;
-      if (!peopleById.has(personId) || !isComparableClaim(statement)) continue;
+      if (!peopleById.has(personId) || !isComparableClaim(statement) || isSupersededCollectedOutlook(statement)) continue;
       if (sourcedByPerson.get(personId)?.some(entry => matchesSourcedEntry(statement, entry))) continue;
       const dateBasis = effectiveDate(statement);
       const publishedAt = dateBasis.basis === 'spoken' ? null : statementSource(statement)?.articlePublishedAt;

@@ -6,6 +6,7 @@ import {holdingKey, holdingQuantityChange, holdingSymbol, latestHoldings, portfo
 import {leopoldProfile, portfolioIdByPerson} from './timeline/filingProfiles';
 import ProfileHoldings from './timeline/ProfileHoldings';
 import {getQuarterlyComparison} from './timeline/quarterlyComparisons';
+import {CompanyEarnings, getCompanyEarnings} from './timeline/CompanyEarnings';
 
 const quantities = (row: Holding) => ({prior: row[4], latest: row[5]});
 
@@ -95,4 +96,17 @@ test('selected filings and complete portfolios display the same sortable holding
   const scion = renderToStaticMarkup(createElement(ProfileHoldings, {comparison: getQuarterlyComparison('michael-burry')!}));
   match(scion, /Molina Healthcare.*125,000.*신규/);
   match(scion, /Estée Lauder Class A.*>0<\/td>.*-150,000.*-100%/);
+});
+
+test('profile units distinguish securities, absolute changes, percent changes and earnings per share', () => {
+  const jpmorgan = renderToStaticMarkup(createElement(ProfileHoldings, {comparison: getQuarterlyComparison('jamie-dimon')!}));
+  const duquesne = renderToStaticMarkup(createElement(ProfileHoldings, {portfolioId: 'duquesne'}));
+  match(jpmorgan, /NVDA · 주/);
+  match(jpmorgan, /절대량과 증감률/);
+  match(duquesne, /콜옵션 · 기초주식\(주\)/);
+  const alphabet = renderToStaticMarkup(createElement(CompanyEarnings, {reports: getCompanyEarnings('sundar-pichai')}));
+  const anthropic = renderToStaticMarkup(createElement(CompanyEarnings, {reports: getCompanyEarnings('dario-amodei')}));
+  match(alphabet, /분기 실적 · 미국 달러/);
+  match(alphabet, /매출.*USD.*증감률.*희석 EPS.*GAAP · USD\/주.*USD\/주/s);
+  match(anthropic, /순이익.*GAAP · USD.*USD/s);
 });

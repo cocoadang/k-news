@@ -158,3 +158,27 @@ test('reviewed Park Jong-hoon, EconomyReader and KimDante videos publish while t
   }
   assert.equal(JSON.stringify(state),before);
 });
+
+test('recent verified recovery is independent of worker waiting/expiry and includes exact source links',()=>{
+  const expected = [
+    ["rZUIvZlkNd8","wsaj","2026-12-15T18:55:30+09:00","월가아재","text_waiting",[300,376,668,781]],
+  ];
+  const state = {videos:Object.fromEntries(expected.map(([id,programme,date,,stage])=>[id,{
+    video:{id,publishedAt:Date.parse(date)},programmes:[programme],stage,
+    hold:stage==='text_caption_expired'?'caption_not_obtained_within_48h':'youtube_ui_transcript_pending',
+  }]))};
+  const before = JSON.stringify(state);
+  const {videos} = publicSummaryLibrary(state,reviewedVideoSummaries());
+  for (const [id,programme,date,speaker,,timestamps] of expected){
+    const entries = videos.filter(video=>video.id===id);
+    assert.equal(entries.length,1);
+    const [video] = entries;
+    assert.deepEqual(video.programmes,[programme]);
+    assert.equal(video.source,'transcript_review');
+    assert.equal(video.publishedAt,Date.parse(date));
+    assert(video.summary.includes(speaker));
+    const anchors = [...video.summary.matchAll(/watch\?v=([\w-]+)&t=(\d+)s/g)];
+    assert.deepEqual(anchors.map(([,videoId,seconds])=>[videoId,Number(seconds)]),timestamps.map(seconds=>[id,seconds]));
+  }
+  assert.equal(JSON.stringify(state),before);
+});

@@ -118,3 +118,20 @@ test('all 42 reviewed November episodes publish with distinct IDs and ordered vi
   assert.equal(dailyCounts.size,21);
   assert([...dailyCounts.values()].every(count=>count===2));
 });
+
+test('reviewed Jeon In-gu channel interview publishes without changing expired worker state',()=>{
+  const id = '0Eg7nT_Msm4';
+  const publishedAt = Date.parse('2026-12-15T11:00:25+09:00');
+  const state = {videos:{[id]:{video:{id,publishedAt},programmes:['jeoningu'],stage:'text_caption_expired',hold:'caption_not_obtained_within_48h'}}};
+  const workerBefore = JSON.stringify(state);
+  const matches = publicSummaryLibrary(state,reviewedVideoSummaries()).videos.filter(video=>video.id===id);
+  assert.equal(matches.length,1);
+  const [video] = matches;
+  assert.equal(video.source,'transcript_review');
+  assert.equal(video.publishedAt,publishedAt);
+  assert.deepEqual(video.programmes,['jeoningu']);
+  assert.match(video.summary,/김성호 대표/);
+  const links = [...video.summary.matchAll(/&t=(\d+)s/g)].map(match=>Number(match[1]));
+  assert.deepEqual(links,[167,345,1440,1520,1836]);
+  assert.equal(JSON.stringify(state),workerBefore);
+});

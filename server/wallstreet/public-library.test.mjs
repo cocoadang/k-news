@@ -54,6 +54,7 @@ test('reviewed December episodes publish even while their worker records are awa
     [17, ['tqwlTLE4c30', 'cK5awW_bAiY']],
     [16, ['-V5hj6hWV7M', 'UHUalZ3ozEI']],
     [15, ['dWI5APeYraM', 'DO1GyW-QxP8']],
+    [14, ['8xoCa7Sd5Kg', 'rlcs5EgFFQ0']],
     [11, ['Sv3NCUAmcn4', 'FYtJAVV8_-w']],
     [10, ['KsK4O-wU0-w', 'T50Fi4r_zNo']],
     [9, ['kZSJznMNPJ8', '8qRWlRDjRg0']],

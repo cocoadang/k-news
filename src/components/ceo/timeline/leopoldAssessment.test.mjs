@@ -150,6 +150,27 @@ test('reported positions and observed results are not personal forecasts', async
   assert.equal(assessStatementStance({ original: 'Nvidia expects revenue to grow next quarter.' }).level, 1);
 });
 
+test('Rubin economics use the dated source and USD per GW, not the December re-report', async () => {
+  const [{ investorArchive }, { reviewedStanceForEntry }, { isSupersededCollectedOutlook }] = await Promise.all([
+    tsImport('./investorArchive.ts', import.meta.url),
+    tsImport('./InvestorHistory.tsx', import.meta.url),
+    tsImport('./collectedOutlookReviews.ts', import.meta.url),
+  ]);
+  const id = 'jensen-huang';
+  const archived = investorArchive[id].find(row => row.url.endsWith('5_00-PM-ET.pdf#page=10'));
+  assert.ok(archived);
+  const stance = reviewedStanceForEntry(id, archived);
+  assert.equal(archived.date, '2026-08-26');
+  assert.equal(assessStatementStance({ original: archived.text[1], scope: stance?.scope, reviewedLevel: stance?.level }).level, 1);
+  assert.match(archived.text[1], /USD 25 billion per GW.*USD 40 billion per GW/);
+  assert.match(archived.text[1], /not realized sales/);
+  const echo = { statementId: 'rh_e53ea80ee53383b3', personId: id, kind: 'reported_headline',
+    quoteText: 'Will Generate $40 Billion in Revenue Per Gigawatt, Up From $25 Billion for Grace Blackwell' };
+  assert.equal(isSupersededCollectedOutlook(echo), true);
+  assert.equal(isSupersededCollectedOutlook({ ...echo, statementId: 'distinct-source' }), false);
+  assert.equal(isSupersededCollectedOutlook({ ...echo, quoteText: 'New independently dated evidence' }), false);
+});
+
 test('assessment evidence preserves both directions for a mixed outlook', () => {
   const stance = assessStatementStance({
     original: 'We shipped an app. Stocks have upside potential. The downside risk is meaningful.',

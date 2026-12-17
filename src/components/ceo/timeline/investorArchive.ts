@@ -16,6 +16,17 @@ type ArchiveEntry = InvestorEntry & { topic: string };
 export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   'leopold-aschenbrenner': [
     {
+      topic: 'ai-outlook', date: '2020-09-30',
+      headline: ['경제성장이 재앙 위험을 단기에는 높이고 장기 생존 가능성은 높일 수 있다는 모형', 'A model in which faster growth can raise near-term existential risk yet improve long-run survival'],
+      text: [
+        '아셴브레너는 기술 발전 방향을 포함한 경제 모형에서 일정한 가정이 성립하면 인류의 생존을 위협하는 위험이 먼저 커졌다가 낮아지는 역U자형을 보일 수 있다고 분석했습니다. 위험이 높은 구간에서 성장을 앞당기면 당장은 위험이 커져도 장기 생존 가능성은 높아질 수 있다는 모형 결과입니다. 실제 관측이나 시장 전망은 아닙니다.',
+        'Under moderate parameters in his model of directed technological change, Aschenbrenner found that existential risk can first rise and then fall. During the high-risk transition, faster growth could increase immediate risk while improving humanity’s long-run survival odds. This is a conditional model result, not an observed finding or a market forecast.',
+      ],
+      source: 'Oxford Global Priorities Institute · 작업논문 6-2020, 예비판 0.6',
+      url: 'https://philiptrammell.com/static/ERAG_old.pdf#page=2',
+      reviewedStance: { level: 0, scope: ['경제성장과 인류 생존 위험(조건부 모형)', 'Economic growth and existential risk (conditional model)'] },
+    },
+    {
       topic: 'ai-outlook', date: '2021-06-23',
       headline: ['인간 수준의 언어 모델이 5~10년 안에 등장할 가능성', 'Saw human-level language models as plausible within five to ten years'],
       text: [

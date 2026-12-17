@@ -16,6 +16,17 @@ type ArchiveEntry = InvestorEntry & { topic: string };
 export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   'leopold-aschenbrenner': [
     {
+      topic: 'ai-outlook', date: '2021-06-23',
+      headline: ['인간 수준의 언어 모델이 5~10년 안에 등장할 가능성', 'Saw human-level language models as plausible within five to ten years'],
+      text: [
+        '벤 여(Ben Yeoh)와의 대담에서 인간 수준의 언어 모델이 5~10년 안에 등장할 가능성이 있다고 봤습니다. 문서 초안 등 언어 작업을 돕는 도구가 인터넷에 비견될 변화를 가져올 수 있지만, 경제성장률이 곧바로 크게 뛰리라고 보지는 않았고 불확실성이 크다고 강조했습니다.',
+        'In his interview with Ben Yeoh, he said human-level language models could plausibly arrive within five to ten years. He expected language tools to be potentially as transformative as the internet, but stressed uncertainty and did not expect an abrupt leap in economic growth.',
+      ],
+      source: 'Ben Yeoh · 원본 대담 기록 (1:00:59–1:02:20)',
+      url: 'https://www.thendobetter.com/arts/2021/6/22/leopold-aschenbrenner-on-existential-risk-german-culture-valedictorian-efficiency-podcast',
+      reviewedStance: { level: 1, scope: ['언어 모델의 발전과 활용', 'Development and use of language models'] },
+    },
+    {
       topic: 'ai-outlook', date: '2023-03-29',
       headline: ['안전성 입증이 고성능 AI 배포의 병목이 될 수 있다고 전망', 'Saw demonstrable safety as a possible bottleneck for advanced AI deployment'],
       text: [
@@ -512,14 +523,14 @@ export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   'ken-griffin': [
     {
       topic: 'rates', date: '2020-02-06',
-      headline: ['물가가 오를 경우 시장이 대비하지 못했다고 경고', 'Warned that markets were unprepared if inflation returned'],
+      headline: ['인플레이션이 발생할 경우 시장은 전혀 준비돼 있지 않다고 평가', 'Said markets were entirely unprepared for a possible rise in inflation'],
       text: [
-        '뉴욕 이코노믹클럽 대담에서 물가가 상승할 경우 시장이 이에 대비하지 못한 상태라고 지적했습니다. 물가 상승을 단정한 것이 아니라, 상승할 때의 시장 위험을 경고한 발언입니다.',
-        'At the Economic Club of New York, Griffin warned that markets were unprepared if inflation returned. He identified a conditional market risk rather than predicting an inflation surge.',
+        '뉴욕 이코노믹클럽 대담에서 인플레이션이 발생할 경우 시장은 전혀 준비돼 있지 않다고 말했습니다. 인플레이션 발생 자체를 예측한 것은 아닙니다.',
+        'At the Economic Club of New York, Griffin said that inflation could catch markets entirely unprepared if it occurred. This was a conditional assessment of market preparedness, not a forecast of inflation.',
       ],
       source: 'Economic Club of New York · 공식 대담 기록',
       url: 'https://www.econclubny.org/documents/10184/109144/2020GriffinTranscript.pdf#page=21',
-      reviewedStance: { level: -1, scope: ['물가 상승 시 시장 위험', 'Market risk if inflation returns'] },
+      reviewedStance: { level: -1, scope: ['물가 상승 시 시장 위험', 'Market risk if inflation occurs'] },
     },
     {
       topic: 'market', date: '2021-10-04',

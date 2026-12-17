@@ -24,7 +24,7 @@ function kstDay(timestamp) {
   return Number.isFinite(ms) ? new Date(ms + kstOffsetMs).toISOString().slice(0, 10) : null;
 }
 
-function videoEvidence(row, id, channelId) {
+function videoEvidence(row, id, channelId, observedAt) {
   if (!row) return { id, format: 'unknown', date: null };
   if (row.channelId !== channelId || row.watchUrl !== 'https://www.youtube.com/watch?v=' + id ||
       ![true, false, null].includes(row.isPublic) ||
@@ -37,6 +37,9 @@ function videoEvidence(row, id, channelId) {
   }
   const date = kstDay(row.publishedAt);
   if (row.publishedAt != null && !date) throw new Error('Invalid timestamp for ' + id);
+  if (row.isPublic === true && date && Date.parse(row.publishedAt) > Date.parse(observedAt)) {
+    throw new Error('Public video timestamp is after observed capture for ' + id);
+  }
   if (row.isPublic !== true) return { id, format: 'unknown', date };
   const format = row.inShortsTab === true ? 'short'
     : row.inStreamsTab === true || row.wasOrIsLive === true ? 'live'
@@ -61,12 +64,12 @@ export function verifyInventoryLedger(channel, ledger, through) {
   let terminalObserved = false;
   for (const [index, page] of ledger.pages.entries()) {
     if (!page || page.index !== index + 1 || !captureStates.has(page.after) ||
-        !Array.isArray(page.ids) || (!page.ids.length && !(index === 0 && page.after === 'end')) ||
+        !Array.isArray(page.ids) || (!page.ids.length && !(index === 0 && page.after === 'end' && ledger.emptyTabConfirmed === true)) ||
         (page.after !== 'more' && index !== ledger.pages.length - 1)) {
       throw new Error('Broken Videos-tab page sequence at batch ' + (index + 1));
     }
     for (const id of page.ids) {
-      if (!exactId.test(id ?? '') || ids.has(id)) throw new Error('Invalid or repeated video ID: ' + id);
+      if (typeof id !== 'string' || !exactId.test(id) || ids.has(id)) throw new Error('Invalid or repeated video ID: ' + id);
       ids.add(id);
     }
     terminalObserved = page.after === 'end';
@@ -76,7 +79,7 @@ export function verifyInventoryLedger(channel, ledger, through) {
     if (!ids.has(row?.id) || watch.has(row.id)) throw new Error('Unlisted or repeated watch evidence: ' + row?.id);
     watch.set(row.id, row);
   }
-  const rows = [...ids].map(id => videoEvidence(watch.get(id), id, channel.channelId));
+  const rows = [...ids].map(id => videoEvidence(watch.get(id), id, channel.channelId, ledger.observedAt));
   const pending = rows.filter(row =>
     row.format !== 'short' && row.format !== 'live' &&
     (!row.date || row.date >= firstDay && row.date <= through) &&

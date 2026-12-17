@@ -136,10 +136,11 @@ test('reviewed Jeon In-gu channel interview publishes without changing expired w
   assert.equal(JSON.stringify(state),workerBefore);
 });
 
-test('reviewed Park Jong-hoon and EconomyReader videos publish while their worker records wait',()=>{
+test('reviewed Park Jong-hoon, EconomyReader and KimDante videos publish while their worker records wait',()=>{
   const expected = [
     ['k4KLQTgj63A','kpunch','2026-12-16T19:30:18+09:00','박종훈',[430,787,890,1315]],
     ['FPxIp82oknU','economyreader','2026-12-17T06:05:21+09:00','김광석',[169,204,284,608,718]],
+    ['x8W1R60Wl7Q','kimdante','2026-12-17T03:31:53+09:00','김단테',[489,1045,1111,1240]],
   ];
   const state = {videos:Object.fromEntries(expected.map(([id,programme,date])=>[id,{video:{id,publishedAt:Date.parse(date)},programmes:[programme],stage:'text_waiting',hold:'youtube_ui_transcript_pending'}]))};
   const before = JSON.stringify(state);

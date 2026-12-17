@@ -158,3 +158,35 @@ test('reviewed Park Jong-hoon, EconomyReader and KimDante videos publish while t
   }
   assert.equal(JSON.stringify(state),before);
 });
+
+test('recent verified recovery is independent of worker waiting/expiry and includes exact source links',()=>{
+  const expected = [
+    ["rZUIvZlkNd8","wsaj","2026-12-15T18:55:30+09:00","월가아재","text_waiting",[300,376,668,781]],
+    ["zL2sXzBw4Os","hsacademy","2026-12-13T22:31:04+09:00","이효석","text_caption_expired",[130,187,538,619,692]],
+    ["BzZJR87m0Og","hsacademy","2026-12-13T09:00:20+09:00","이효석","text_caption_expired",[212,597,682,822]],
+    ["ojAR_JuwORA","jeoningu","2026-12-14T21:59:43+09:00","전인구","text_caption_expired",[186,277,357,519,915]],
+    ["hVEA4I98fk8","hsacademy","2026-12-17T08:45:30+09:00","이효석","text_waiting",[313,509,622,825,1066]],
+    ["Jm6TTvIoFfE","jeoningu","2026-12-13T17:44:41+09:00","전인구","text_caption_expired",[64,240,510,637,668]],
+    ["-ergDCF2gMI","hsacademy","2026-12-16T17:00:10+09:00","노근창","text_waiting",[394,459,939,1002,1071]],
+    ["L2HYXmOPGEw","economyreader","2026-12-16T18:05:02+09:00","김광석","text_waiting",[204,386,562,855,1098]],
+    ["XGjwt92KahA","songteamjang","2026-12-15T18:30:13+09:00","송팀장","text_waiting",[392,940,1001,1226,1295]],
+  ];
+  const state = {videos:Object.fromEntries(expected.map(([id,programme,date,,stage])=>[id,{
+    video:{id,publishedAt:Date.parse(date)},programmes:[programme],stage,
+    hold:stage==='text_caption_expired'?'caption_not_obtained_within_48h':'youtube_ui_transcript_pending',
+  }]))};
+  const before = JSON.stringify(state);
+  const {videos} = publicSummaryLibrary(state,reviewedVideoSummaries());
+  for (const [id,programme,date,speaker,,timestamps] of expected){
+    const entries = videos.filter(video=>video.id===id);
+    assert.equal(entries.length,1);
+    const [video] = entries;
+    assert.deepEqual(video.programmes,[programme]);
+    assert.equal(video.source,'transcript_review');
+    assert.equal(video.publishedAt,Date.parse(date));
+    assert(video.summary.includes(speaker));
+    const anchors = [...video.summary.matchAll(/watch\?v=([\w-]+)&t=(\d+)s/g)];
+    assert.deepEqual(anchors.map(([,videoId,seconds])=>[videoId,Number(seconds)]),timestamps.map(seconds=>[id,seconds]));
+  }
+  assert.equal(JSON.stringify(state),before);
+});

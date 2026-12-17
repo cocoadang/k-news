@@ -194,3 +194,20 @@ test('historical outlooks stay within one subject and use dates when the evidenc
   assert.equal(history.find(group=>group.companyId==='tsla').points.length,1);
   assert.equal(history.find(group=>group.scope[0]==='AI 안전·규제').points[0].level,0);
 });
+
+test('Aschenbrenner’s dated 2020 working paper remains a conditional mixed model result', async () => {
+  const [{ investorArchive }, { reviewedStanceForEntry }] = await Promise.all([
+    tsImport('./investorArchive.ts', import.meta.url),
+    tsImport('./InvestorHistory.tsx', import.meta.url),
+  ]);
+  const id = 'leopold-aschenbrenner';
+  const rows = investorArchive[id].filter(entry => entry.date === '2020-09-30');
+  assert.equal(rows.length, 1);
+  const [entry] = rows;
+  assert.equal(reviewedStanceForEntry(id, entry)?.level, 0);
+  assert.equal(reviewedStanceForEntry(id, entry)?.scope[1], 'Economic growth and existential risk (conditional model)');
+  assert.match(entry.text[1], /Under moderate parameters/);
+  assert.match(entry.text[1], /not an observed finding or a market forecast/);
+  assert.doesNotMatch(entry.text[1], /\bAGI\b/);
+  assert.equal(entry.url, 'https://philiptrammell.com/static/ERAG_old.pdf#page=2');
+});

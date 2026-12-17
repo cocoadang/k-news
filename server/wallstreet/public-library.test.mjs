@@ -162,6 +162,12 @@ test('reviewed Park Jong-hoon, EconomyReader and KimDante videos publish while t
 test('recent verified recovery is independent of worker waiting/expiry and includes exact source links',()=>{
   const expected = [
     ["rZUIvZlkNd8","wsaj","2026-12-15T18:55:30+09:00","월가아재","text_waiting",[300,376,668,781]],
+    ["5pNARDs5ERw","economyreader","2026-12-15T06:05:05+09:00","대담","text_caption_expired",[134,315,449,762,978]],
+    ["wezPwhHLduE","jeoningu","2026-12-17T14:16:12+09:00","윤지해","text_waiting",[236,454,595,1135,1885]],
+    ["SDaRQ2ag2uo","jeoningu","2026-12-15T17:33:58+09:00","전인구","text_waiting",[51,269,366,575,787]],
+    ["jxe1pHwiHus","economyreader","2026-12-14T06:05:36+09:00","김광석","text_caption_expired",[113,273,336,733,1063]],
+    ["1H1t-Hbfnrk","economyreader","2026-12-13T18:05:15+09:00","김덕진","text_caption_expired",[650,1792,2068,2442,2690]],
+    ["uALvxzvNt-8","economyreader","2026-12-13T06:05:22+09:00","대담","text_caption_expired",[429,1364,1812,2242,2557]],
     ["sfalAYBetIU","economyreader","2026-12-15T22:54:04+09:00","김광석","text_waiting",[52,322,558,604,668]],
     ["RpbPVsmUdEo","economyreader","2026-12-14T12:05:27+09:00","박원갑","text_caption_expired",[463,516,688,817,1205]],
     ["UC4VmCUaKsA","economyreader","2026-12-16T06:05:11+09:00","김광석","text_waiting",[321,628,749,893,1008]],

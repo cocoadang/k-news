@@ -18,13 +18,13 @@ export default function ProfileHoldings({portfolioId, comparison}: HoldingsSourc
     style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2,
   });
   const typeLabels = {
-    share: '',
-    call: t('콜옵션 · 기초주식', 'Call · underlying shares'),
-    put: t('풋옵션 · 기초주식', 'Put · underlying shares'),
-    principal: t('채권 원금', 'Debt principal'),
+    share: t('주', 'shares'),
+    call: t('콜옵션 · 기초주식(주)', 'Call · underlying shares'),
+    put: t('풋옵션 · 기초주식(주)', 'Put · underlying shares'),
+    principal: t('채권 · 신고 원금', 'Debt · reported principal'),
   };
   const view = comparison ? {
-    holdings: comparison.rows.map(({name, prior, latest, symbol}) => ({key: name, name, detail: symbol, prior, latest})),
+    holdings: comparison.rows.map(({name, prior, latest, symbol}) => ({key: name, name, detail: [symbol, typeLabels.share].filter(Boolean).join(' · '), prior, latest})),
     periods: [comparison.prior, comparison.latest],
   } : portfolio && {
     holdings: latestHoldings(portfolio).map(row => ({
@@ -62,6 +62,8 @@ export default function ProfileHoldings({portfolioId, comparison}: HoldingsSourc
         </span>)}
       </span>
     </div>
+    <p className="text-xs text-slate-400">{t('종목 아래에 단위를 표시했습니다. 증감은 전분기 대비 절대량과 증감률입니다.',
+      'Units are shown under each security. Change shows the absolute difference and percentage from the previous quarter.')}</p>
     <table className="w-full table-fixed border-collapse text-xs sm:text-sm"
       aria-label={t('13F 보유 수량 및 증감', '13F holdings and changes')}>
       <colgroup><col/><col className="w-[31%] sm:w-[26%]"/><col className="w-[32%] sm:w-[29%]"/></colgroup>

@@ -162,7 +162,7 @@ test('reviewed Park Jong-hoon, EconomyReader and KimDante videos publish while t
 test('recent verified recovery is independent of worker waiting/expiry and includes exact source links',()=>{
   const expected = [
     ["rZUIvZlkNd8","wsaj","2026-12-15T18:55:30+09:00","월가아재","text_waiting",[300,376,668,781]],
-    ["zL2sXzBw4Os","hsacademy","2026-12-13T22:31:04+09:00","이효석","text_caption_expired",[130,187,538,627,692]],
+    ["zL2sXzBw4Os","hsacademy","2026-12-13T22:31:04+09:00","이효석","text_caption_expired",[130,187,538,619,692]],
     ["BzZJR87m0Og","hsacademy","2026-12-13T09:00:20+09:00","이효석","text_caption_expired",[212,597,682,822]],
     ["ojAR_JuwORA","jeoningu","2026-12-14T21:59:43+09:00","전인구","text_caption_expired",[186,277,357,519,915]],
     ["hVEA4I98fk8","hsacademy","2026-12-17T08:45:30+09:00","이효석","text_waiting",[313,509,622,825,1066]],

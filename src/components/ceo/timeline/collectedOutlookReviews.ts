@@ -13,8 +13,6 @@ const reviews: readonly Review[] = [
     "초지능과 로봇 기술이 생활수준을 크게 높일 가능성을 제시했습니다. 이를 그록과 옵티머스 개발의 목표로 설명했습니다."],
   ["rh_e53ea80ee53383b3", "jensen-huang", "Will Generate $40 Billion in Revenue Per Gigawatt, Up From $25 Billion for Grace Blackwell", 1, ["차세대 AI 플랫폼 매출", "Next-generation AI platform revenue"],
     "베라 루빈 플랫폼의 전력 1GW당 매출을 400억 달러로, 그레이스 블랙웰의 250억 달러보다 높게 예상했다고 보도됐습니다."],
-  ["st_d100a9844f896ee7", "jensen-huang", "Demand is extraordinary. Capacity is the constraint", 1, ["AI 인프라 수요", "AI infrastructure demand"],
-    "AI 인프라 수요가 매우 강하고, 공급 능력이 제한 요인이라고 설명했습니다."],
   ["st_79b9e91805e04d2b", "jensen-huang", "Vera Rubin will extend that leadership even further", 1, ["AI 연산 수요와 플랫폼 경쟁력", "AI computing demand and platform competitiveness"],
     "에이전트 AI로 연산 수요가 빠르게 늘고 있으며, 베라 루빈 플랫폼에서 추론 경쟁력을 더 높일 것으로 봤습니다."],
   ["st_f758869776121a98", "satya-nadella", "like AI drive step changes in productivity and GDP growth", 1, ["AI 생산성과 경제성장", "AI productivity and GDP growth"],

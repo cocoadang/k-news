@@ -17,11 +17,12 @@ const fisherOutlook: Entry = {
   url: 'https://www.foxbusiness.com/video/6407909704112',
 };
 
-const burryOutlook: Entry = {
+// This source reports transactions, not a separately stated Nasdaq-100 forecast.
+const burryPositionChange: Entry = {
   date: '2026-11-23',
   headline: ['나스닥100 하락 베팅을 절반으로 축소', 'Cut his Nasdaq-100 downside position in half'],
-  text: ['나스닥100 풋옵션을 절반 줄이고 나머지를 유지했다고 전해졌습니다. 엔비디아 콜옵션도 사들여 개별 종목의 반등에 대비했습니다.',
-    'He reportedly cut his Nasdaq-100 puts in half and kept the remainder. He also bought Nvidia calls, positioning for a rebound in that stock.'],
+  text: ['나스닥100 풋옵션을 절반 줄이고 나머지를 유지했다고 전해졌습니다. 엔비디아 콜옵션도 매수했다고 보도됐습니다.',
+    'He reportedly cut his Nasdaq-100 puts in half and kept the remainder. He was also reported to have bought Nvidia call options.'],
   source: 'Stocktwits · Yahoo Finance',
   url: 'https://finance.yahoo.com/markets/stocks/articles/michael-burry-bought-nvidia-calls-032355083.html',
 };
@@ -140,7 +141,7 @@ export const investorProfiles = {
     company: 'Cassandra Unchained',
     topics: [
       { id: 'market', label: ['시장 전망', 'Market outlook'], entries: [
-        burryOutlook,
+        burryPositionChange,
         { date: '2026-11-12', headline: ['나스닥100 반등 때 풋옵션 확대', 'Increased Nasdaq-100 puts on a rebound'],
           text: ['나스닥100이 반등했을 때 2027년 초 만기 풋옵션 포지션을 두 배로 늘렸다고 공개했습니다.',
             'He disclosed doubling his Nasdaq-100 put position expiring in early 2027 as the index bounced.'],
@@ -150,7 +151,7 @@ export const investorProfiles = {
         { date: '2026-11-23', headline: ['반도체 ETF 풋 청산·엔비디아 콜 매수', 'Exited semiconductor ETF puts and bought Nvidia calls'],
           text: ['반도체 ETF 풋옵션을 모두 팔았고 엔비디아 풋옵션도 줄였습니다. 엔비디아 콜옵션을 사면서도 회사가 젠슨 황 개인에게 과도하게 의존한다고 지적했습니다.',
             'He reportedly exited his semiconductor ETF puts, trimmed Nvidia puts and bought Nvidia calls while criticizing the company’s reliance on Jensen Huang.'],
-          source: burryOutlook.source, url: burryOutlook.url },
+          source: burryPositionChange.source, url: burryPositionChange.url },
         { date: '2026-11-20', headline: ['엔비디아·반도체 ETF 풋 일부 차익 실현', 'Took partial profits on Nvidia and semiconductor ETF puts'],
           text: ['엔비디아와 반도체 ETF 풋옵션을 각각 절반 매도했다고 전해졌습니다.',
             'He reportedly sold half of his put positions in Nvidia and the semiconductor ETF.'],
@@ -221,7 +222,6 @@ const stanceEvidence: Record<string, Stance> = {
       source: 'CNBC · IPO interview', url: 'https://pressroom.versantmedia.com/cnbc/press-releases/cnbc-exclusive-transcript-anthropic-co-founders-dario-and-daniela-amodei-speak' },
   },
   'ken-fisher': { level: 1, scope: ['미국 주식', 'US equities'], evidence: fisherOutlook },
-  'michael-burry': { level: -1, scope: ['나스닥100', 'Nasdaq-100'], evidence: burryOutlook },
   'stanley-druckenmiller': {
     level: 0, scope: ['미국 주식', 'US equities'],
     evidence: { date: '2026-11-18',

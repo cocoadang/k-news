@@ -16,6 +16,17 @@ type ArchiveEntry = InvestorEntry & { topic: string };
 export const investorArchive: Record<string, readonly ArchiveEntry[]> = {
   'leopold-aschenbrenner': [
     {
+      topic: 'ai-outlook', date: '2021-06-23',
+      headline: ['인간 수준의 언어 모델이 5~10년 안에 등장할 가능성', 'Saw human-level language models as plausible within five to ten years'],
+      text: [
+        '벤 여(Ben Yeoh)와의 대담에서 인간 수준의 언어 모델이 5~10년 안에 등장할 가능성이 있다고 봤습니다. 문서 초안 등 언어 작업을 돕는 도구가 인터넷에 비견될 변화를 가져올 수 있지만, 경제성장률이 곧바로 크게 뛰리라고 보지는 않았고 불확실성이 크다고 강조했습니다.',
+        'In his interview with Ben Yeoh, he said human-level language models could plausibly arrive within five to ten years. He expected language tools to be potentially as transformative as the internet, but stressed uncertainty and did not expect an abrupt leap in economic growth.',
+      ],
+      source: 'Ben Yeoh · 원본 대담 기록 (1:00:59–1:02:20)',
+      url: 'https://www.thendobetter.com/arts/2021/6/22/leopold-aschenbrenner-on-existential-risk-german-culture-valedictorian-efficiency-podcast',
+      reviewedStance: { level: 1, scope: ['언어 모델의 발전과 활용', 'Development and use of language models'] },
+    },
+    {
       topic: 'ai-outlook', date: '2023-03-29',
       headline: ['안전성 입증이 고성능 AI 배포의 병목이 될 수 있다고 전망', 'Saw demonstrable safety as a possible bottleneck for advanced AI deployment'],
       text: [

@@ -49,18 +49,30 @@ test('recent Crypto PLUS is public with YouTube UI provenance; legacy entries st
   assert.equal(r.videos.find(x=>x.id==='hdNG9YXXuiQ').publishedDateOnly,true);
 });
 
-test('December 7–11 shows both daily Crypto PLUS broadcasts despite an automatic hold',()=>{
+test('reviewed December episodes publish even while their worker records are awaiting or missing captions',()=>{
   const expectedByDay = [
+    [17, ['tqwlTLE4c30', 'cK5awW_bAiY']],
+    [16, ['-V5hj6hWV7M', 'UHUalZ3ozEI']],
+    [15, ['dWI5APeYraM', 'DO1GyW-QxP8']],
+    [14, ['8xoCa7Sd5Kg', 'rlcs5EgFFQ0']],
     [11, ['Sv3NCUAmcn4', 'FYtJAVV8_-w']],
     [10, ['KsK4O-wU0-w', 'T50Fi4r_zNo']],
     [9, ['kZSJznMNPJ8', '8qRWlRDjRg0']],
     [8, ['CDkpTh7lPtE', 'ngJDfRL-Qo4']],
     [7, ['gCs14LL_TPY', 'JbpPwRbfW44']],
   ];
-  const heldRecord = {video:{id:'Sv3NCUAmcn4',publishedAt:1796960173000},programmes:['crypto'],stage:'text_waiting',hold:'youtube_ui_transcript_pending'};
-  const {videos} = publicSummaryLibrary({videos:{heldRecord}},reviewedCryptoSummaries());
-  const recent = videos.filter(video=>video.publishedAt>=Date.parse('2026-12-07T00:00:00+09:00')
-    && video.publishedAt<Date.parse('2026-12-12T00:00:00+09:00'));
+  const heldRecords = {
+    tqwlTLE4c30: {video:{id:'tqwlTLE4c30',publishedAt:1797478446000},programmes:['crypto'],stage:'text_waiting',hold:'youtube_ui_transcript_pending'},
+    dWI5APeYraM: {video:{id:'dWI5APeYraM',publishedAt:1797307325000},programmes:['crypto'],stage:'text_caption_expired',hold:'caption_not_obtained_within_48h'},
+    '521isRnb1wU': {video:{id:'521isRnb1wU',publishedAt:1797327015000},programmes:['wisdomtooth'],stage:'text_waiting',hold:'youtube_ui_transcript_pending'},
+  };
+  const {videos} = publicSummaryLibrary({videos:heldRecords},reviewedVideoSummaries());
+  const latestWisdom = videos.find(video=>video.programmes.includes('wisdomtooth'));
+  assert.equal(latestWisdom?.id,'521isRnb1wU');
+  assert.match(latestWisdom.summary,/521isRnb1wU&t=616s/);
+  const recent = videos.filter(video=>video.programmes.includes('crypto') &&
+    video.publishedAt>=Date.parse('2026-12-07T00:00:00+09:00') &&
+    video.publishedAt<Date.parse('2026-12-18T00:00:00+09:00'));
   assert.deepEqual(recent.map(video=>video.id),expectedByDay.flatMap(([, ids])=>ids));
   for (const [day, ids] of expectedByDay) {
     const date = `2026-12-${String(day).padStart(2, '0')}`;

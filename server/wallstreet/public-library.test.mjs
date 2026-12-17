@@ -135,3 +135,25 @@ test('reviewed Jeon In-gu channel interview publishes without changing expired w
   assert.deepEqual(links,[167,345,1440,1520,1836]);
   assert.equal(JSON.stringify(state),workerBefore);
 });
+
+test('reviewed Park Jong-hoon and EconomyReader videos publish while their worker records wait',()=>{
+  const expected = [
+    ['k4KLQTgj63A','kpunch','2026-12-16T19:30:18+09:00','박종훈',[430,787,890,1315]],
+    ['FPxIp82oknU','economyreader','2026-12-17T06:05:21+09:00','김광석',[169,204,284,608,718]],
+  ];
+  const state = {videos:Object.fromEntries(expected.map(([id,programme,date])=>[id,{video:{id,publishedAt:Date.parse(date)},programmes:[programme],stage:'text_waiting',hold:'youtube_ui_transcript_pending'}]))};
+  const before = JSON.stringify(state);
+  const {videos} = publicSummaryLibrary(state,reviewedVideoSummaries());
+  for (const [id,programme,date,speaker,timestamps] of expected){
+    const matches = videos.filter(video=>video.id===id);
+    assert.equal(matches.length,1);
+    const [video] = matches;
+    assert.deepEqual(video.programmes,[programme]);
+    assert.equal(video.source,'transcript_review');
+    assert.equal(video.publishedAt,Date.parse(date));
+    assert(video.summary.includes(speaker));
+    const anchors = [...video.summary.matchAll(/watch\?v=([\w-]+)&t=(\d+)s/g)];
+    assert.deepEqual(anchors.map(([,videoId,seconds])=>[videoId,Number(seconds)]),timestamps.map(seconds=>[id,seconds]));
+  }
+  assert.equal(JSON.stringify(state),before);
+});

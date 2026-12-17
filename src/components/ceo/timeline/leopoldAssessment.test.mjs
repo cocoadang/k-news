@@ -59,6 +59,26 @@ test('the reviewed Trump and Leopold outlooks are attached to their existing tim
   }
 });
 
+test('the source-reviewed 2020 Griffin warning displays as conditional inflation risk', async () => {
+  const [{ investorArchive }, { reviewedStanceForEntry }] = await Promise.all([
+    tsImport('./investorArchive.ts', import.meta.url),
+    tsImport('./InvestorHistory.tsx', import.meta.url),
+  ]);
+  const id = 'ken-griffin';
+  const outlook = latestStatementOutlook(
+    investorArchive[id].filter(entry => entry.date === '2020-02-06'),
+    entry => {
+      const reviewed = reviewedStanceForEntry(id, entry);
+      return { original: entry.text[1], translation: entry.text[0], scope: reviewed?.scope, reviewedLevel: reviewed?.level };
+    },
+  );
+  assert.equal(outlook?.date, '2020-02-06');
+  assert.equal(outlook.stance.level, -1);
+  assert.equal(outlook.stance.scope[1], 'Market risk if inflation returns');
+  assert.match(outlook.entry.text[1], /could catch markets unprepared/);
+  assert.equal(outlook.entry.url, 'https://www.econclubny.org/documents/10184/109144/2020GriffinTranscript.pdf#page=21');
+});
+
 test('the timeline uses the newest dated, timed statement before earlier or undated entries', () => {
   const rows = sortStatementTimeline([
     { id: 'undated', date: null },

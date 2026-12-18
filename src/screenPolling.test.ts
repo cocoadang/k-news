@@ -1,3 +1,4 @@
+import { NasdaqNetChart } from './components/NasdaqPositioning';
 import { fetchNasdaqCot, parseNasdaqCot } from '../server/nasdaqCot';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -129,4 +130,20 @@ test('twice-weekly CFTC history keeps all dated observations beyond the old 70-r
   assert.equal(stub.mock.callCount(), 2);
   assert.equal(result.history.length, fixture.length);
   assert.equal(result.history[0].date, fixture[fixture.length - 1].report_date_as_yyyy_mm_dd.slice(0, 10));
+});
+
+test('strategy positioning shows just the open net chart with two labeled series', () => {
+  const row = (date: string) => ({
+    cftc_contract_market_code: '209742', futonly_or_combined: 'FutOnly',
+    report_date_as_yyyy_mm_dd: date, asset_mgr_positions_long: 12, asset_mgr_positions_short: 4,
+    lev_money_positions_long: 6, lev_money_positions_short: 9,
+  });
+  const data = parseNasdaqCot([row('2026-12-08'), row('2026-12-14')]);
+  const markup = renderToStaticMarkup(createElement(NasdaqNetChart, { data }));
+  assert.match(markup, /<svg.*role="img"/);
+  assert.match(markup, /자산운용사·기관/);
+  assert.match(markup, /레버리지 펀드/);
+  assert.match(markup, /CFTC 신고대상 합계/);
+  assert.equal((markup.match(/<circle /g) ?? []).length, 4);
+  assert.doesNotMatch(markup, /<(?:table|dl|details)\b|직전 대비|기준일별 값/);
 });

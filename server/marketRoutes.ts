@@ -1,3 +1,4 @@
+import { fetchNasdaqCot } from './nasdaqCot';
 import { Router } from 'express';
 import { fetchSystemHealth } from './systemHealth';
 import { fetchTripod, fetchTripodPortfolio } from './tripod';
@@ -59,6 +60,16 @@ export function createMarketRouter() {
       sendPacked(req, res, packed);
     } catch {
       res.status(503).set('Cache-Control', 'no-store').json({ error: 'QQQ RSI unavailable' });
+    }
+  });
+  const nasdaqCotCache = packedCache(fetchNasdaqCot, 60 * 60_000);
+  router.get('/api/market/nasdaq-cot', async (req, res) => {
+    try {
+      const { packed } = await nasdaqCotCache.get();
+      res.setHeader('Cache-Control', publicCdnHeader(300, 60));
+      sendPacked(req, res, packed);
+    } catch {
+      res.status(503).set('Cache-Control', 'no-store').json({ error: 'CFTC positions unavailable' });
     }
   });
   return router;

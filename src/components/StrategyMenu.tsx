@@ -1,3 +1,4 @@
+import { NasdaqPositioning } from './NasdaqPositioning';
 import {MarketScheduleCalendar} from './MarketScheduleCalendar';
 import {LineChart, type Line} from './StrategyLineChart';
 import {useStrategyData, type Backtest, type Live, type Strat, type Variant} from './useStrategyData';
@@ -111,10 +112,11 @@ export function StrategyMenu() {
   const [selectedVariant, setVariant] = useState('');
   const variant = selectedVariant || (bt && Object.keys(bt.variants)[0]) || '';
 
-  return <section aria-label={t('나스닥 전략', 'Nasdaq strategy')} className="strategy-menu min-w-0 space-y-4 text-slate-200">
+  return <section aria-label={t('전략', 'Strategy')} className="strategy-menu min-w-0 space-y-4 text-slate-200">
     {status === 'loading' && <p role="status">{t('자료를 불러오는 중입니다.', 'Loading…')}</p>}
     {status === 'error' && <p role="alert">{t('자료를 불러오지 못했습니다. 잠시 후 새로고침해 주세요.', 'Could not load data. Please refresh in a moment.')}</p>}
     <MarketIndicatorCards live={live}/>
+    <NasdaqPositioning />
     <MarketScheduleCalendar/>
     {live && <LiveSection live={live}/>}
     {bt && variant && <BacktestSection key={lang} bt={bt} variant={variant} setVariant={setVariant}/>}

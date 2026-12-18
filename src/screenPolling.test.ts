@@ -1,4 +1,4 @@
-import { parseNasdaqCot } from '../server/nasdaqCot';
+import { fetchNasdaqCot, parseNasdaqCot } from '../server/nasdaqCot';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startVisiblePolling } from './screenPolling';
@@ -110,4 +110,23 @@ test('official CFTC positions preserve report dates and compute net and prior ch
   assert.throws(() => parseNasdaqCot([latest, {...prior, futonly_or_combined:'Combined'}]));
   assert.throws(() => parseNasdaqCot([latest, {...prior, lev_money_positions_short:''}]));
   assert.throws(() => parseNasdaqCot([latest, latest]));
+});
+
+test('twice-weekly CFTC history keeps all dated observations beyond the old 70-row cap', async t => {
+  const fixture = Array.from({ length: 104 }, (_, index) => ({
+    cftc_contract_market_code: '209742', futonly_or_combined: 'FutOnly',
+    report_date_as_yyyy_mm_dd: new Date(Date.UTC(2026, 11, 14 - Math.floor(index / 2) * 7 - (index % 2) * 3)).toISOString().slice(0, 23),
+    asset_mgr_positions_long: '7', asset_mgr_positions_short: '3', lev_money_positions_long: '5', lev_money_positions_short: '6',
+  }));
+  const stub = t.mock.method(globalThis, 'fetch', async (request: URL) => {
+    assert.equal(request.searchParams.get('futonly_or_combined'), 'FutOnly');
+    const limit = Number(request.searchParams.get('$limit'));
+    if (limit > 1) assert.equal(request.searchParams.get('$where'),
+      "report_date_as_yyyy_mm_dd between '2025-12-14T00:00:00.000' and '2026-12-14T00:00:00.000'");
+    return Response.json(fixture.slice(0, limit));
+  });
+  const result = await fetchNasdaqCot();
+  assert.equal(stub.mock.callCount(), 2);
+  assert.equal(result.history.length, fixture.length);
+  assert.equal(result.history[0].date, fixture[fixture.length - 1].report_date_as_yyyy_mm_dd.slice(0, 10));
 });

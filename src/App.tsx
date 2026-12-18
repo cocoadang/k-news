@@ -103,7 +103,7 @@ export default function App() {
             ['ceo', t('CEO 발언', 'CEO Quotes'), MessagesSquare],
             ['youtube', t('유튜브 요약', 'YouTube'), PlaySquare],
             ['news', t('뉴스 피드', 'News'), Newspaper],
-            ['strategy', t('나스닥 전략', 'Nasdaq Strategy'), TrendingUp],
+            ['strategy', t('전략', 'Strategy'), TrendingUp],
             ['system', t('미국 시스템', 'US System'), Landmark],
           ] as const).map(([key, label, Icon]) => (
             <button

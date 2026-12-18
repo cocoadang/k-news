@@ -1,3 +1,4 @@
+import { parseNasdaqCot } from '../server/nasdaqCot';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startVisiblePolling } from './screenPolling';
@@ -56,7 +57,7 @@ test('public app keeps five navigation destinations and ignores the former admin
   });
   try {
     const markup = renderToStaticMarkup(createElement(App));
-    for (const publicLabel of ['CEO 발언', '유튜브 요약', '뉴스 피드', '나스닥 전략', '미국 시스템']) {
+    for (const publicLabel of ['CEO 발언', '유튜브 요약', '뉴스 피드', '전략', '미국 시스템']) {
       assert.match(markup, new RegExp(publicLabel));
     }
     assert.match(markup, /https:\/\/t\.me\/dsoom_news/);
@@ -91,4 +92,22 @@ test('the public entry and menu modules do not reference admin controls or diagn
     const source = readFileSync(new URL(module, import.meta.url), 'utf-8');
     assert.doesNotMatch(source, /\/api\/(?:admin|auth|settings|ops\/health)|AdminLoginModal|AdminSettings|AdminOperations|CeoKoAdmin|requestCeoRefresh/, module);
   }
+});
+
+test('official CFTC positions preserve report dates and compute net and prior change', () => {
+  const row = (date: string, a: number, b: number, c: number, d: number) => ({
+    cftc_contract_market_code: '209742', futonly_or_combined: 'FutOnly', report_date_as_yyyy_mm_dd: date,
+    asset_mgr_positions_long: a, asset_mgr_positions_short: b, lev_money_positions_long: c, lev_money_positions_short: d,
+  });
+  const latest = row('2026-12-14T00:00:00.000',112414,33554,51381,54554);
+  const prior = row('2026-12-08T00:00:00.000',114430,32786,49340,50170);
+  const result = parseNasdaqCot([prior, latest]);
+  assert.deepEqual(result.history.map(row => row.date), ['2026-12-08', '2026-12-14']);
+  assert.equal(result.latest.assetManagers.net, 78860);
+  assert.equal(result.latest.leveragedFunds.net, -3173);
+  assert.deepEqual(result.change, { assetManagers: -2784, leveragedFunds: -2343 });
+  assert.throws(() => parseNasdaqCot([latest, {...prior, cftc_contract_market_code:'209747'}]));
+  assert.throws(() => parseNasdaqCot([latest, {...prior, futonly_or_combined:'Combined'}]));
+  assert.throws(() => parseNasdaqCot([latest, {...prior, lev_money_positions_short:''}]));
+  assert.throws(() => parseNasdaqCot([latest, latest]));
 });

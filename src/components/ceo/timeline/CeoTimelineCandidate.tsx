@@ -10,7 +10,7 @@ import { investorArchive, type InvestorEntry } from './investorArchive';
 import type { CeoDataset, CeoStatement } from '../../../ceo/types';
 import { leopoldProfile } from './filingProfiles';
 import { useLang, tr, getLang } from '../../../i18n';
-import { assessStatementStance, sortStatementTimeline, sortPeopleByLatestStatement } from './statementStance.mjs';
+import { assessStatementStance, sortStatementTimeline, sortPeopleByLatestOutlookUpdate } from './statementStance.mjs';
 import { creatorProfiles, creatorOutlookEntries } from './creatorVideoOutlooks.mjs';
 import { reviewedCollectedOutlook, isSupersededCollectedOutlook } from './collectedOutlookReviews';
 
@@ -211,7 +211,7 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
   const { t, lang } = useLang();
   const [selectedId, setSelectedId] = useState('');
   const [profilePersonId, setProfilePersonId] = useState('');
-  const { people, timeline } = useMemo(() => {
+  const { people, outlookByPerson } = useMemo(() => {
     const profiles = new Map((dataset.persons || []).map(person => [person.personId, person]));
     const peopleById = new Map<string, { name: string; companies: Set<string> }>();
     for (const role of dataset.roles || []) {
@@ -279,25 +279,30 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
       add({ key: `${personId}:${statement.statementId}`, personId, date: dateBasis.value, publishedAt, statement, dateBasis });
     }
     const rank = (personId: string) => creatorProfiles.has(personId) ? 3 : personId === 'donald-trump' ? 2 : financePeople.has(personId) ? 1 : 0;
-    const timeline = sortStatementTimeline([...entries.values()]);
+    const outlookByPerson = new Map<string, OutlookEntry[]>();
+    const visibleUpdates: Parameters<typeof sortPeopleByLatestOutlookUpdate>[1] = [];
+    for (const entry of sortStatementTimeline([...entries.values()])) {
+      const reviewed = 'statement' in entry ? reviewedCollectedOutlook(entry.statement) : undefined;
+      const assessment = reviewed ?? assessStatementStance(stanceEvidenceFor(entry));
+      if (assessment.level === null || !assessment.scope) continue;
+      const personOutlooks = outlookByPerson.get(entry.personId) ?? [];
+      personOutlooks.push({entry, assessment: {...assessment, level: assessment.level, scope: assessment.scope}});
+      outlookByPerson.set(entry.personId, personOutlooks);
+      visibleUpdates.push({personId: entry.personId, date: entry.date, publishedAt: entry.publishedAt,
+        firstVerifiedAt: 'statement' in entry ? entry.statement.verification?.firstVerifiedAt : undefined});
+    }
     const fallbackOrder = [...peopleById].map(([id, person]) => ({
-        id, name: person.name, company: [...person.companies].join('·'), hasStatements: counts.has(id),
+        id, name: person.name, company: [...person.companies].join('·'), hasStatements: outlookByPerson.has(id),
         hasProfile: !creatorProfiles.has(id),
       })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
-    return { people: sortPeopleByLatestStatement(fallbackOrder, timeline), timeline };
+    return { people: sortPeopleByLatestOutlookUpdate(fallbackOrder, visibleUpdates), outlookByPerson };
   }, [dataset, lang, t]);
   const selected = people.find(person => person.id === selectedId)
     ?? people.find(person => person.hasStatements)
     ?? people[0];
   const scopeKey = selected?.id ?? '';
   const profilePerson = people.find(person => person.id === profilePersonId && person.hasProfile);
-  const entries = useMemo<OutlookEntry[]>(() => timeline.flatMap(entry => {
-    if (entry.personId !== scopeKey) return [];
-    const reviewed = 'statement' in entry ? reviewedCollectedOutlook(entry.statement) : undefined;
-    const assessment = reviewed ?? assessStatementStance(stanceEvidenceFor(entry));
-    if (assessment.level === null || !assessment.scope) return [];
-    return [{ entry, assessment: { ...assessment, level: assessment.level, scope: assessment.scope } }];
-  }), [timeline, scopeKey]);
+  const entries = outlookByPerson.get(scopeKey) ?? [];
   const latest = entries.find(({ entry }) => entry.date);
 
   return <section className="ceo-tl">

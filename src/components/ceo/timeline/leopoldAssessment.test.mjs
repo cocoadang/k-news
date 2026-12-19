@@ -249,3 +249,28 @@ test('Aschenbrenner’s dated 2020 working paper remains a conditional mixed mod
   assert.doesNotMatch(entry.text[1], /\bAGI\b/);
   assert.equal(entry.url, 'https://philiptrammell.com/static/ERAG_old.pdf#page=2');
 });
+
+test('the top person order reacts only to updates on visible outlooks, not hidden newer notices', async () => {
+  const { CeoTimeline } = await tsImport('./CeoTimelineCandidate.tsx', import.meta.url);
+  const ids = ['newly-verified-forecast','recent-source-forecast','hidden-notice'];
+  const make = (personId, statementId, date, quoteText, firstVerifiedAt) => ({
+    personId, statementId, kind:'social_post', quoteText, quoteLanguage:'en',
+    referenceDate:{value:date,precision:'day',basis:'written'},
+    evidence:[{url:`https://example.com/${statementId}`,sourceName:'Fixture'}],
+    verification:firstVerifiedAt ? {status:'verified',firstVerifiedAt,lastVerifiedAt:firstVerifiedAt} : undefined,
+  });
+  const markup = renderToStaticMarkup(createElement(CeoTimeline, {dataset:{
+    persons:ids.map(personId=>({personId,displayName:personId})),
+    roles:ids.map(personId=>({personId,companyName:'Fixture'})),
+    statements:[
+      make(ids[0],'old-backfill','2022-12-01','Tesla expects revenue to rise next quarter.','2026-12-27T10:00:00Z'),
+      make(ids[0],'recent-visible','2026-12-23','Tesla expects revenue to decline next quarter.'),
+      make(ids[1],'latest-source','2026-12-26','Tesla expects revenue to rise next quarter.'),
+      make(ids[2],'latest-hidden','2026-12-29','Tesla Christmas/Holiday Update','2026-12-30T10:00:00Z'),
+    ],
+  }}));
+  assert.deepEqual([...markup.matchAll(/data-person="([^"]+)"/g)].map(m=>m[1]).filter(id=>ids.includes(id)), ids);
+  assert.match(markup, /data-person="newly-verified-forecast"[^>]*aria-pressed="true"/);
+  assert.ok(markup.indexOf('2026.12.23') < markup.indexOf('2022.12.01'));
+  assert.doesNotMatch(markup, /Christmas/);
+});

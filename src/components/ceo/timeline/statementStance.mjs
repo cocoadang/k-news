@@ -142,23 +142,26 @@ export function sortStatementTimeline(entries) {
 }
 
 /**
- * Rank by the most recent dated entry already accepted by the timeline.
- * Retain the existing picker order for equal dates/times and people without dates.
+ * Rank the picker by new visible content, not routine source rechecks. Where
+ * the original ingestion timestamp is unavailable, use the dated content.
  * @template {{id:string}} P
  * @param {P[]} people
- * @param {{personId:string,date:string|null,publishedAt?:string|null}[]} sortedTimeline
+ * @param {{personId:string,date:string|null,publishedAt?:string|null,firstVerifiedAt?:string|null}[]} entries
  */
-export function sortPeopleByLatestStatement(people, sortedTimeline) {
-  /** @type {Map<string, {date:string, time:number}>} */
+export function sortPeopleByLatestOutlookUpdate(people, entries) {
+  /** @type {Map<string, number>} */
   const latest = new Map();
-  for (const entry of sortedTimeline) {
-    if (entry.date && !latest.has(entry.personId)) {
-      latest.set(entry.personId, {date:entry.date,time:publishedTime(entry) ?? -Infinity});
-    }
+  for (const entry of entries) {
+    if (!entry.date) continue;
+    const day = Date.parse(entry.date);
+    if (!Number.isFinite(day)) continue;
+    const firstVerifiedAt = entry.firstVerifiedAt && /T.*(?:Z|[+-]\d{2}:\d{2})$/.test(entry.firstVerifiedAt)
+      ? Date.parse(entry.firstVerifiedAt) : NaN;
+    const sourceTime = publishedTime(entry);
+    const timestamp = Math.max(day, sourceTime ?? -Infinity,
+      Number.isFinite(firstVerifiedAt) ? firstVerifiedAt : -Infinity);
+    latest.set(entry.personId, Math.max(timestamp, latest.get(entry.personId) ?? -Infinity));
   }
-  return [...people].sort((a,b) => {
-    const left = latest.get(a.id), right = latest.get(b.id);
-    return (right?.date ?? '').localeCompare(left?.date ?? '')
-      || ((right?.time ?? -Infinity) - (left?.time ?? -Infinity)) || 0;
-  });
+  return [...people].sort((a,b) =>
+    (latest.get(b.id) ?? -Infinity) - (latest.get(a.id) ?? -Infinity) || 0);
 }

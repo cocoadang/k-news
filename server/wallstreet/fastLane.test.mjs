@@ -4,6 +4,7 @@ import {PROGRAMMES} from './programmes.mjs';
 import {wallstreetConfig} from './config.mjs';
 import {emptyState} from './core.mjs';
 import {lunaSummarizer} from './lunaSummary.mjs';
+import {verifyDiscoveredVideo} from './uploadsDiscovery.mjs';
 import {registerWallstreetRoutes} from './runtime.mjs';
 import {createTextRuntime} from './textRuntime.mjs';
 
@@ -37,6 +38,7 @@ test('fast lane preserves the normal slot, retains caption-pending rows, rejects
  state.videos[ids.archive]=row(ids.archive,now-4*86400000);
  const dependencies={clock:()=>now,config:c,
   store:{exclusive:async fn=>fn(state,async()=>{confirms++;})},
+  verifyDiscoveredVideo:async (video,at,recovery,strict)=>{assert.equal(at,now);assert.equal(recovery,false);assert.equal(strict,true);return video.id==='testMetaBad'?null:video;},
   reconciliationDiscovery:{list:async()=>{throw Error('fast mode must not run reconciliation');}},
   telegram:{send:async()=>{throw Error('fast UI lane must not send Telegram');}},
   discovery:{list:async channel=>{fetches++;return channel===p.channelId?[makeVideo(ids.pending,now-1000),
@@ -55,8 +57,12 @@ test('fast lane preserves the normal slot, retains caption-pending rows, rejects
  for(const id of [ids.short,ids.members,ids.wrong])assert.equal(state.videos[id],undefined);
  assert.equal(first.status,'fast_lane_processed');
  const before=fetches;assert.equal((await runtime().run({fastLane:true})).status,'fast_lane_throttled');assert.equal(fetches,before);
+ state.videos.testMetaBad=row('testMetaBad',now-90000);
  now+=15*60_000;
- const second=await runtime().run({fastLane:true});assert.equal(second.discovered,0);
+ const second=await runtime().run({fastLane:true});assert.equal(second.discovered,0);assert.equal(second.metadataHeld,1);assert.equal(second.published,0);
+ now+=15*60_000;
+ const third=await runtime().run({fastLane:true});assert.equal(third.published,1);
+ assert.equal(state.videos.testMetaBad.stage,'text_summary');assert.equal(state.videos.testMetaBad.fastMetadata.status,'held');
  assert.deepEqual(summaries,[ids.newer,ids.older]);assert.equal(state.videos[ids.pending].stage,'text_waiting');
  assert.equal((await createTextRuntime({...dependencies,config:{...c,fastLaneEnabled:false}}).run({fastLane:true})).status,'fast_lane_disabled');
 });
@@ -70,4 +76,16 @@ test('expired fast worker deadline does not call the paid provider or reserve a 
  const checkpoint={};
  await assert.rejects(adapter.summarize({segments,video:{title:'시험 영상'},maxCostMicros:30_000,checkpoint,deadlineAt:Date.now()-1}),/luna_fast_deadline/);
  assert.equal(attempts,0);assert.deepEqual(checkpoint.entries,{});
+});
+
+test('independent regular check rejects completed YouTube livestream archives',async()=>{
+ const video=makeVideo('testLiveArc',now0-180000);
+ const item={id:video.id,snippet:{channelId:video.channelId,title:video.title,publishedAt:new Date(video.publishedAt).toISOString(),liveBroadcastContent:'none'},
+   contentDetails:{duration:'PT10M'},status:{privacyStatus:'public'},
+   liveStreamingDetails:{actualStartTime:new Date(now0-1000000).toISOString(),actualEndTime:new Date(now0-300000).toISOString()}};
+ const deps={now:now0,apiKey:'test-only',fetcher:async()=>Response.json({items:[item]})};
+ assert.ok(await verifyDiscoveredVideo(video,deps));
+ assert.equal(await verifyDiscoveredVideo(video,{...deps,strictRegular:true}),null);
+ delete item.liveStreamingDetails;
+ assert.equal((await verifyDiscoveredVideo(video,{...deps,strictRegular:true})).id,video.id);
 });

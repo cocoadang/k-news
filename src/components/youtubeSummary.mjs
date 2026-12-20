@@ -54,6 +54,10 @@ export function parseSummary(text, videoId) {
   let legacyTopic = 0;
   for(const raw of text.split(/\r?\n/)) {
     const line=raw.trim(); if(!line) continue;
+    if (/^https:\/\/egloos\.com\/dante_kim\/\d+$/.test(line)) {
+      blocks.push({kind:'link', text:'제작자 연계 글', url:line});
+      continue;
+    }
     const url=line.match(/^https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})(?:&t=(\d+)s)?$/);
     if(url && url[1]===videoId) {
       const prior=blocks.at(-1);

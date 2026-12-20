@@ -1,5 +1,21 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {parseSummary,programmesByLatestVideo,summaryPreview,summaryTopics} from './youtubeSummary.mjs';
+
+test('a video companion article has a source link without creating a chapter timestamp', () => {
+  const text = [
+    '요약 근거 · 제작자 채널이 공개한 영상 연계 글',
+    'https://egloos.com/dante_kim/33881',
+    '1. 시장 동향',
+    '해당 영상이 다룬 시장 동향입니다.',
+    'https://www.youtube.com/watch?v=HiAmrG6nek0',
+  ].join('\n');
+  const blocks = parseSummary(text,'HiAmrG6nek0');
+  assert.deepEqual(blocks.filter(block=>block.kind==='link').map(block=>block.url), [
+    'https://egloos.com/dante_kim/33881',
+    'https://www.youtube.com/watch?v=HiAmrG6nek0',
+  ]);
+  assert.equal(summaryTopics(blocks,'HiAmrG6nek0')[0].time,null);
+});
 const id='4eaJ4HserCg',u=t=>`https://www.youtube.com/watch?v=${id}${t===undefined?'':`&t=${t}s`}`;
 test('automatic summaries render like reviewed ones: numbered topics, text, timestamp links; header lines dropped',()=>{
  const text=['[1/1]','[홍장원의 불앤베어] 구글',u(),'자동 자막 기반 · 방송의 주장과 해석이며 독립적으로 확인된 사실이 아닙니다.','• [방송에서 소개한 내용] 구글은 검색 광고 성장률 둔화와 함께 마이너스 프리캐시플로우를 기록했습니다. 다만 클라우드는 성장했습니다.',u(129),'• [출연자의 해석·전망] 반도체 투심이 흔들릴 수 있다고 봤습니다.',u(310)].join('\n');

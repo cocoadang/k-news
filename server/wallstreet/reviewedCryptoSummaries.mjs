@@ -123,11 +123,12 @@ export function reviewedVideoSummaries() {
   return reviewedEpisodes.map(renderReviewedEpisode);
 }
 
-export function renderReviewedEpisode({id,title,publishedAt,publishedDateOnly,programme='crypto',source='transcript_review',topics}) {
+export function renderReviewedEpisode({id,title,publishedAt,publishedDateOnly,programme='crypto',source='transcript_review',sourceUrl,topics}) {
   const url = `https://www.youtube.com/watch?v=${id}`;
   const descriptionOnly = source === 'creator_description_review';
+  const article = source === 'creator_article_review';
   const notes = topics.flatMap(([seconds,heading,text],index)=>[
-    `${index+1}. ${heading}`, text, descriptionOnly ? url : `${url}&t=${seconds}s`, '',
+    `${index+1}. ${heading}`, text, ...(article ? [] : [descriptionOnly ? url : `${url}&t=${seconds}s`]), '',
   ]);
   if (source === 'creator_materials_review') {
     notes.unshift('요약 근거 · 채널이 공개한 영상 설명과 챕터', '');
@@ -135,6 +136,9 @@ export function renderReviewedEpisode({id,title,publishedAt,publishedDateOnly,pr
     notes.unshift('요약 근거 · 채널이 공개한 영상 설명', '');
   } else if (source === 'transcript_excerpt_review') {
     notes.unshift('요약 근거 · 공개 스크립트에서 확인한 구간', '');
+  } else if (article) {
+    notes.unshift('요약 근거 · 제작자 채널이 공개한 영상 연계 글', sourceUrl, '');
+    notes.push(url);
   }
   const summary = notes.join('\n').trim();
   return {id,title,publishedAt,...(publishedDateOnly?{publishedDateOnly:true}:{}),

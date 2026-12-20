@@ -210,6 +210,18 @@ test('Song Teamjang archive uses original video links for description reviews an
   assert.ok(reviewedVideoIds.includes('9EZBBv1Z6Rw'));
 });
 
+test('the other creator archive publishes approved episodes without replacing the recent fallback', () => {
+  const {videos} = publicSummaryLibrary({}, reviewedVideoSummaries());
+  const article = videos.find(video => video.id === 'HiAmrG6nek0');
+  assert.deepEqual(article.programmes, ['kimdante']);
+  assert.equal(article.source, 'creator_article_review');
+  assert.match(article.summary, /https:\/\/egloos\.com\/dante_kim\/33881/);
+  assert.match(article.summary, /https:\/\/www\.youtube\.com\/watch\?v=HiAmrG6nek0/);
+  assert.doesNotMatch(article.summary, /&t=\d+s/);
+  assert.ok(reviewedVideoIds.includes(article.id));
+  assert.equal(new Set(reviewedVideoIds).size, reviewedVideoIds.length);
+});
+
 test('recent verified recovery is independent of worker waiting/expiry and includes exact source links',()=>{
   const expected = [
     ["rZUIvZlkNd8","wsaj","2026-12-15T18:55:30+09:00","월가아재","text_waiting",[300,376,668,781]],

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { NewsEvent } from '../types';
 import { useLang, categoryLabel } from '../i18n';
+import { newsCompanyDisplayName } from '../newsFeed';
 
 interface EventDetailModalProps {
   event: NewsEvent | null;
@@ -126,7 +127,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
               {/* Companies */}
               {event.relatedCompanies && event.relatedCompanies.map((c, idx) => (
                 <span key={idx} className="px-2 py-0.5 rounded text-xs font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
-                  #{c}
+                  #{newsCompanyDisplayName(c)}
                 </span>
               ))}
 
@@ -202,7 +203,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                     return (
                       <div key={idx} className="p-3 rounded-lg bg-slate-900 border border-slate-800">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="font-bold text-white text-xs">{ci.companyName} {ci.ticker && `(${ci.ticker})`}</span>
+                          <span className="font-bold text-white text-xs">{newsCompanyDisplayName(ci.companyName)} {ci.ticker && `(${ci.ticker})`}</span>
                           <span className={`text-xs font-semibold ${badgeColor}`}>{badgeText}</span>
                         </div>
                         <p className="text-xs text-slate-300 leading-relaxed">→ {ci.rationale}</p>

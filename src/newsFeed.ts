@@ -5,6 +5,10 @@ const windowMs = 72 * 60 * 60 * 1000;
 const newsTime = (event: NewsEvent) =>
   Date.parse(event.primarySource?.publishedAt || event.firstSeenAt) || Date.parse(event.updatedAt || '') || 0;
 
+export function newsCompanyDisplayName(name: string): string {
+  return /^Alphabet\s*\/\s*Google$/i.test(name.trim()) ? 'Google' : name;
+}
+
 export function groupNewsFeed(events: NewsEvent[]): NewsEvent[] {
   const sorted = [...events].sort((a, b) => newsTime(b) - newsTime(a));
   const groups = new Map<string, NewsEvent>();

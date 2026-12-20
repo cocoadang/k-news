@@ -2,6 +2,7 @@ import { chipClass, ChipRow } from './ui';
 import React from 'react';
 import { CompanyProfile } from '../types';
 import { useLang } from '../i18n';
+import { newsCompanyDisplayName } from '../newsFeed';
 
 const companyLogos = new Map([
   ['spacex', 'spacex'],
@@ -52,7 +53,7 @@ export const CompanyTabs: React.FC<CompanyTabsProps> = ({
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: comp.color }}
             />}
-            <span>{comp.name}</span>
+            <span>{newsCompanyDisplayName(comp.name)}</span>
           </button>
         );
       })}

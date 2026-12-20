@@ -7,9 +7,11 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import App from './App';
+import { EventCard } from './components/EventCard';
 import { EventDetailModal } from './components/EventDetailModal';
 import { CompanyTabs } from './components/CompanyTabs';
 import { MarketScheduleCalendar } from './components/MarketScheduleCalendar';
+import { SystemHealthMenu } from './components/SystemHealthMenu';
 import { INVESTING_CHANNELS } from '../server/wallstreet/programmes.mjs';
 import type { CompanyProfile, NewsEvent } from './types';
 
@@ -17,12 +19,15 @@ test('company and programme filters show labeled logos and use a no-wrap scroll 
   const companies = [
     { id: 'spacex', name: 'SpaceX', enabled: true, color: '#fff' },
     { id: 'tsla', name: 'Tesla', enabled: true, color: '#c33' },
+    { id: 'googl', name: 'Alphabet / Google', enabled: true, color: '#38bdf8' },
   ] as CompanyProfile[];
   const news = renderToStaticMarkup(createElement(CompanyTabs, {
     companies, selectedCompany: 'tsla', onSelectCompany: () => {},
   }));
   assert.match(news, /<button[^>]*aria-pressed="false"[^>]*><img[^>]*src="\/company-logos\/spacex.webp"[^>]*\/><span>SpaceX<\/span><\/button>/);
   assert.match(news, /<button[^>]*aria-pressed="true"[^>]*><img[^>]*src="\/company-logos\/tesla.webp"[^>]*\/><span>Tesla<\/span><\/button>/);
+  assert.match(news, /src="\/company-logos\/google.webp"[^>]*\/><span>Google<\/span>/);
+  assert.doesNotMatch(news, /Alphabet \/ Google/);
   assert.doesNotMatch(news, />\s*\d+\s*</);
   assert.match(news, /overflow-x-auto/);
   assert.match(news, /flex-nowrap/);
@@ -116,9 +121,9 @@ test('public app keeps five navigation destinations and ignores the former admin
 
 test('public news detail retains summary and sources without disclosing operational diagnostics', () => {
   const event = {
-    id: 'visible-1', title: '공개 뉴스 제목', originalTitle: 'Public article', category: '기타',
+    id: 'visible-1', title: '공개 뉴스 제목: Alphabet / Google', originalTitle: 'Public article', category: '기타',
     importance: 0, primarySource: { name: '공개 출처', url: 'https://example.com/story' },
-    relatedSources: [], relatedCompanies: [], summaryBulletPoints: ['공개 뉴스 요약'],
+    relatedSources: [], relatedCompanies: ['Alphabet / Google'], summaryBulletPoints: ['공개 뉴스 요약'],
     impact: 'neutral', firstSeenAt: '2026-12-17T10:00:00Z', analysisStatus: 'failed',
     analysisError: 'private-diagnostic-sentinel', skipReason: 'private-skip-sentinel',
     analysisDeferredReason: 'private-retry-sentinel', analysisRetryCount: 2,
@@ -126,8 +131,21 @@ test('public news detail retains summary and sources without disclosing operatio
   } as NewsEvent;
   const markup = renderToStaticMarkup(createElement(EventDetailModal, { event, onClose: () => {} }));
   assert.match(markup, /공개 뉴스 요약/);
+  assert.match(markup, />#Google<\/span>/);
+  assert.match(markup, />공개 뉴스 제목: Alphabet \/ Google<\/h2>/);
+  const card = renderToStaticMarkup(createElement(EventCard, { event, onOpenDetail: () => {} }));
+  assert.match(card, />Google<\/p>/);
+  assert.match(card, />공개 뉴스 제목: Alphabet \/ Google<\/h2>/);
   assert.match(markup, /https:\/\/example\.com\/story/);
   assert.doesNotMatch(markup, /private-.*?-sentinel|Telegram|관리자|재분석|재시도 횟수/i);
+});
+
+test('system source rows explain their links and identify the actual provider of saved previews', () => {
+  const markup = renderToStaticMarkup(createElement(SystemHealthMenu));
+  assert.match(markup, /미국 세후 기업 이익 4\.42조 달러[\s\S]*?BEA\(FRED\) · 저장값/);
+  assert.match(markup, /세계 명목 GDP 비중 26%[\s\S]*?미국 · 2025년 · 세계은행 · 저장값[\s\S]*?IMF WEO 원문/);
+  assert.match(markup, /세계 외환보유액에서 달러 등 각 통화가 차지하는 비중입니다\.<\/p><\/div><a[^>]*>IMF COFER 원문/);
+  assert.match(markup, /미국 머니마켓펀드의 자산 규모와 주간 변화를 확인할 수 있습니다\.<\/p><\/div><a[^>]*>ICI 원문/);
 });
 
 test('the public entry and menu modules do not reference admin controls or diagnostics', () => {

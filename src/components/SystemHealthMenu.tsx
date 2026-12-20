@@ -65,25 +65,28 @@ function UsMetrics({ snapshot }: { snapshot?: SystemHealth }) {
     </section>}
   </section>;
 }
-const sections = [
+type SourcePreview = 'profits' | 'gdp' | 'productivity' | 'fdi';
+type SourceRow = readonly [metric: string, provider: string, url: string, description: string, preview?: SourcePreview];
+
+const sections: readonly { title: string; rows: readonly SourceRow[] }[] = [
   { title: 'A. 미국 내부 시스템 건전성', rows: [
-    ['기업 이익·생산성', 'BEA', 'https://www.bea.gov/'],
-    ['주주환원·자본시장', 'SEC EDGAR', 'https://www.sec.gov/edgar/search/'],
-    ['재정·국채 신뢰', 'Fiscal Data', 'https://fiscaldata.treasury.gov/'],
-    ['달러·통화 신뢰', 'IMF COFER', 'https://data.imf.org/'],
-    ['금융시장 스트레스', 'OFR', 'https://www.financialresearch.gov/financial-stress-index/'],
+    ['기업 이익·생산성', 'BEA', 'https://www.bea.gov/', '미국 기업의 분기별 이익과 생산 통계를 확인할 수 있습니다.', 'profits'],
+    ['주주환원·자본시장', 'SEC EDGAR', 'https://www.sec.gov/edgar/search/', '기업 공시에서 배당과 자사주 매입을 확인할 수 있습니다.'],
+    ['재정·국채 신뢰', 'Fiscal Data', 'https://fiscaldata.treasury.gov/', '미국 정부 부채와 국채 발행 자료를 확인할 수 있습니다.'],
+    ['달러·통화 신뢰', 'IMF COFER', 'https://data.imf.org/', '세계 외환보유액에서 달러 등 각 통화가 차지하는 비중입니다.'],
+    ['금융시장 스트레스', 'OFR', 'https://www.financialresearch.gov/financial-stress-index/', '금융시장 변동성과 자금 조달 압박을 추적하는 지수입니다.'],
   ] },
   { title: 'B. 국가별 상대 경쟁력', rows: [
-    ['실질 GDP 성장률·명목 GDP 점유율', 'IMF WEO', 'https://www.imf.org/en/Publications/WEO/weo-database'],
-    ['노동생산성·R&D', 'OECD', 'https://data-explorer.oecd.org/'],
-    ['FDI 및 국제수지', 'IMF', 'https://data.imf.org/'],
+    ['실질 GDP 성장률·명목 GDP 점유율', 'IMF WEO', 'https://www.imf.org/en/Publications/WEO/weo-database', '국가별 경제 성장률, 경제 규모와 전망을 비교합니다.', 'gdp'],
+    ['노동생산성·R&D', 'OECD', 'https://data-explorer.oecd.org/', '노동생산성과 연구개발 투자 규모를 확인할 수 있습니다.', 'productivity'],
+    ['FDI 및 국제수지', 'IMF', 'https://data.imf.org/', '외국인 직접투자와 국가 간 거래 흐름을 확인할 수 있습니다.', 'fdi'],
   ] },
   { title: 'C. 글로벌 자본 이동', rows: [
-    ['외국인의 미국 주식·채권 거래', '미국 재무부 TIC', 'https://home.treasury.gov/data/treasury-international-capital-tic-system'],
-    ['국가 간 증권 보유잔액', 'IMF PIP', 'https://data.imf.org/'],
-    ['미국 MMF 잔액', 'ICI', 'https://www.ici.org/research/stats/mmf'],
+    ['외국인의 미국 주식·채권 거래', '미국 재무부 TIC', 'https://home.treasury.gov/data/treasury-international-capital-tic-system', '외국인의 미국 주식·채권 순매수와 보유 동향을 확인할 수 있습니다.'],
+    ['국가 간 증권 보유잔액', 'IMF PIP', 'https://data.imf.org/', '국가별 해외 주식·채권 보유잔액을 비교합니다.'],
+    ['미국 MMF 잔액', 'ICI', 'https://www.ici.org/research/stats/mmf', '미국 머니마켓펀드의 자산 규모와 주간 변화를 확인할 수 있습니다.'],
   ] },
-] as const;
+];
 
 export function SystemHealthMenu() {
   const [selected, setSelected] = useState<Region>('USA');
@@ -125,10 +128,11 @@ export function SystemHealthMenu() {
   const index = years.indexOf(year);
   const [gdp, growth, productivity, fdi, equity] = worldBank[selected][index];
   const worldGdp = worldBank.WLD[index][0];
+  const gdpShare = gdp !== null && worldGdp ? gdp / worldGdp * 100 : null;
   const metrics = [
     ['실질 GDP 성장률', format(growth, '%', 2), 'NY.GDP.MKTP.KD.ZG'],
     ['명목 GDP', format(scaled(gdp, 1e12), '조 달러', 2), 'NY.GDP.MKTP.CD'],
-    ['세계 명목 GDP 비중', format(gdp !== null && worldGdp ? gdp / worldGdp * 100 : null, '%', 2), 'NY.GDP.MKTP.CD'],
+    ['세계 명목 GDP 비중', format(gdpShare, '%', 2), 'NY.GDP.MKTP.CD'],
     ['취업자 1인당 GDP', format(productivity, ' 국제달러', 0), 'SL.GDP.PCAP.EM.KD'],
     ['외국인 직접투자 순유입', format(scaled(fdi, 1e9), '십억 달러'), 'BX.KLT.DINV.CD.WD'],
     ['포트폴리오 주식 순유입', format(scaled(equity, 1e9), '십억 달러'), 'BX.PEF.TOTL.CD.WD'],
@@ -137,6 +141,20 @@ export function SystemHealthMenu() {
     .map(region => ({region, value: worldBank[region][index][column]}))
     .filter((row): row is {region: Region; value: number} => row.value !== null)
     .sort((a, b) => b.value - a.value);
+  const profits = snapshot ? snapshot.us.profits : usMetricInfo.profits;
+  const worldBankBasis = `${regions[selected]} · ${year}년 · 세계은행${snapshot ? '' : ' · 저장값'}`;
+  const previews = {
+    profits: profits && {
+      value: `미국 세후 기업 이익 ${format(scaled(profits.value, usMetricInfo.profits.scale), usMetricInfo.profits.unit, usMetricInfo.profits.digits)}`,
+      basis: `${observationPeriod('profits', profits.date)} · BEA(FRED)${snapshot ? '' : ' · 저장값'}`,
+    },
+    gdp: (growth !== null || gdpShare !== null) && {
+      value: [growth !== null && `실질 GDP 성장률 ${format(growth, '%', 2)}`, gdpShare !== null && `세계 명목 GDP 비중 ${format(gdpShare, '%', 2)}`].filter(Boolean).join(' · '),
+      basis: worldBankBasis,
+    },
+    productivity: productivity !== null && { value: `취업자 1인당 GDP ${format(productivity, ' 국제달러', 0)}`, basis: worldBankBasis },
+    fdi: fdi !== null && { value: `외국인 직접투자 순유입 ${format(scaled(fdi, 1e9), '십억 달러')}`, basis: worldBankBasis },
+  };
   return (
     <section className="space-y-5 text-slate-100" aria-label="미국 시스템">
       {refreshFailed && <p role="status" className="text-xs text-slate-400">갱신 지연</p>}
@@ -177,10 +195,20 @@ export function SystemHealthMenu() {
       {sections.map(section => <section key={section.title} className="rounded-xl border border-slate-700 bg-slate-900 p-4">
         <h2 className="mb-3 font-semibold">{section.title}</h2>
         <div className="divide-y divide-slate-800">
-          {section.rows.map(([metric, provider, url]) => <div key={metric} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-            <span>{metric}</span>
-            <a href={url} target="_blank" rel="noopener noreferrer" className="text-cyan-300 underline underline-offset-2">{provider} 원문</a>
-          </div>)}
+          {section.rows.map(([metric, provider, url, description, previewKey]) => {
+            const preview = previewKey && previews[previewKey];
+            return <div key={metric} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-3 text-sm">
+              <div className="min-w-0 flex-1 basis-40">
+                <h3 className="font-medium">{metric}</h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-400">{description}</p>
+                {preview && <p className="mt-1 text-xs leading-relaxed">
+                  <strong className="font-semibold tabular-nums text-slate-100">{preview.value}</strong>
+                  <span className="ml-2 inline-block text-slate-400">{preview.basis}</span>
+                </p>}
+              </div>
+              <a href={url} target="_blank" rel="noopener noreferrer" className={sourceLink}>{provider} 원문</a>
+            </div>;
+          })}
         </div>
       </section>)}
     </section>

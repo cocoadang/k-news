@@ -15,11 +15,10 @@ export function MarketScheduleCalendar() {
   const {t, lang, locale} = useLang();
   const [today, setToday] = useState(() => koreanMarketDateTime(Date.now()).date);
   const todayMonth = today.slice(0, 7);
-  const [date, setDate] = useState(() =>
-    schedule.find(event => event.date.startsWith(todayMonth) && event.date >= today)?.date ??
-    schedule.filter(event => event.date.startsWith(todayMonth)).at(-1)?.date ?? today);
+  const [selectedDate, setSelectedDate] = useState<string>();
   const [viewedMonth, setViewedMonth] = useState<string>();
   const month = viewedMonth ?? todayMonth;
+  const date = selectedDate ?? (month === todayMonth ? today : undefined);
   const months = [...new Set([...scheduleMonths, todayMonth, month])].sort();
   useEffect(() => {
     let timer: number;
@@ -49,14 +48,11 @@ export function MarketScheduleCalendar() {
   const weekdayLabels = lang === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['일', '월', '화', '수', '목', '금', '토'];
   const monthLabel = new Intl.DateTimeFormat(locale, {timeZone: 'UTC', year: 'numeric', month: 'long'}).format(new Date(`${month}-01T00:00:00Z`));
 
-  const todayLabel = t('오늘', 'Today');
-  const todayBadge = <span aria-hidden="true" className="text-[10px] leading-none text-amber-200">{todayLabel}</span>;
-
   function moveMonth(change: number) {
     const target = months[monthIndex + change];
     if (!target) return;
     setViewedMonth(target);
-    setDate(schedule.find(event => event.date.startsWith(target))?.date ?? `${target}-01`);
+    setSelectedDate(undefined);
   }
 
   return <section aria-label={t('주요 발표 달력', 'Major releases calendar')} className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4">
@@ -81,17 +77,17 @@ export function MarketScheduleCalendar() {
         const candidate = `${month}-${String(day).padStart(2, '0')}`;
         const events = schedule.filter(event => event.date === candidate);
         const isToday = candidate === today;
-        const todayRing = isToday ? 'ring-1 ring-inset ring-amber-300' : '';
+        const todayHighlight = 'bg-cyan-950 font-semibold text-cyan-100 ring-1 ring-inset ring-cyan-500/70';
         if (!events.length) return <span key={i} aria-current={isToday ? 'date' : undefined}
-          className={`flex min-h-11 flex-col items-center justify-center gap-0.5 bg-slate-900/85 text-xs ${isToday ? 'font-semibold text-amber-100' : 'text-slate-400'} ${todayRing}`}>
-          {day}{isToday && todayBadge}
+          className={`flex min-h-11 items-center justify-center text-xs ${isToday ? todayHighlight : 'bg-slate-900/85 text-slate-400'}`}>
+          {day}
         </span>;
         const label = events.map(event => event.names[nameIndex]).join(' · ');
         const dayCategories = categories.filter(([category]) => events.some(event => event.category === category));
         return <button type="button" key={i} aria-label={`${candidate} · ${label}`} aria-pressed={date === candidate} aria-current={isToday ? 'date' : undefined}
-          className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1 text-xs font-semibold focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-cyan-400 ${date === candidate ? 'bg-cyan-950 text-cyan-100' : 'bg-slate-900 text-cyan-200 hover:bg-slate-800'} ${todayRing}`}
-          onClick={() => setDate(candidate)}>
-          {day}{isToday && todayBadge}
+          className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1 text-xs font-semibold focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-cyan-400 ${isToday ? todayHighlight : date === candidate ? 'bg-slate-800 text-cyan-100 ring-1 ring-inset ring-slate-500' : 'bg-slate-900 text-cyan-200 hover:bg-slate-800'}`}
+          onClick={() => setSelectedDate(candidate)}>
+          {day}
           <span className="flex gap-0.5" aria-hidden="true">
             {dayCategories.map(([category]) => <span key={category} className={`size-1 rounded-full ${categoryDots[category]}`}/>)}
           </span>

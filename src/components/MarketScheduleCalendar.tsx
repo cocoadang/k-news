@@ -1,9 +1,9 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
 import {useLang} from '../i18n';
 import {calendarMonth, koreanMarketDateTime, koreanMarketSchedule as schedule} from '../marketCalendar';
 
-const months = [...new Set(schedule.map(event => event.date.slice(0, 7)))];
+const scheduleMonths = [...new Set(schedule.map(event => event.date.slice(0, 7)))];
 const categoryDots = {
   macro: 'bg-cyan-300',
   earnings: 'bg-violet-300',
@@ -13,9 +13,31 @@ const buttonClass = 'inline-flex size-11 items-center justify-center rounded-lg 
 
 export function MarketScheduleCalendar() {
   const {t, lang, locale} = useLang();
-  const today = koreanMarketDateTime(Date.now()).date;
-  const [date, setDate] = useState(() => schedule.find(event => event.date >= today)?.date ?? schedule.at(-1)!.date);
-  const [month, setMonth] = useState(date.slice(0, 7));
+  const [today, setToday] = useState(() => koreanMarketDateTime(Date.now()).date);
+  const todayMonth = today.slice(0, 7);
+  const [date, setDate] = useState(() =>
+    schedule.find(event => event.date.startsWith(todayMonth) && event.date >= today)?.date ??
+    schedule.filter(event => event.date.startsWith(todayMonth)).at(-1)?.date ?? today);
+  const [viewedMonth, setViewedMonth] = useState<string>();
+  const month = viewedMonth ?? todayMonth;
+  const months = [...new Set([...scheduleMonths, todayMonth, month])].sort();
+  useEffect(() => {
+    let timer: number;
+    const syncToday = () => {
+      window.clearTimeout(timer);
+      const now = Date.now();
+      const currentDate = koreanMarketDateTime(now).date;
+      setToday(currentDate);
+      const nextMidnight = Date.parse(`${currentDate}T00:00:00+09:00`) + 86_400_000;
+      timer = window.setTimeout(syncToday, nextMidnight - now);
+    };
+    syncToday();
+    document.addEventListener('visibilitychange', syncToday);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', syncToday);
+    };
+  }, []);
   const monthIndex = months.indexOf(month);
   const {firstWeekday, days} = calendarMonth(month);
   const nameIndex = lang === 'en' ? 1 : 0;
@@ -27,10 +49,13 @@ export function MarketScheduleCalendar() {
   const weekdayLabels = lang === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['일', '월', '화', '수', '목', '금', '토'];
   const monthLabel = new Intl.DateTimeFormat(locale, {timeZone: 'UTC', year: 'numeric', month: 'long'}).format(new Date(`${month}-01T00:00:00Z`));
 
+  const todayLabel = t('오늘', 'Today');
+  const todayBadge = <span aria-hidden="true" className="text-[10px] leading-none text-amber-200">{todayLabel}</span>;
+
   function moveMonth(change: number) {
     const target = months[monthIndex + change];
     if (!target) return;
-    setMonth(target);
+    setViewedMonth(target);
     setDate(schedule.find(event => event.date.startsWith(target))?.date ?? `${target}-01`);
   }
 
@@ -55,13 +80,18 @@ export function MarketScheduleCalendar() {
         if (day < 1 || day > days) return <span key={i} className="bg-slate-950/60" aria-hidden="true"/>;
         const candidate = `${month}-${String(day).padStart(2, '0')}`;
         const events = schedule.filter(event => event.date === candidate);
-        if (!events.length) return <span key={i} aria-current={candidate === today ? 'date' : undefined} className="flex min-h-11 items-center justify-center bg-slate-900/85 text-xs text-slate-400">{day}</span>;
+        const isToday = candidate === today;
+        const todayRing = isToday ? 'ring-1 ring-inset ring-amber-300' : '';
+        if (!events.length) return <span key={i} aria-current={isToday ? 'date' : undefined}
+          className={`flex min-h-11 flex-col items-center justify-center gap-0.5 bg-slate-900/85 text-xs ${isToday ? 'font-semibold text-amber-100' : 'text-slate-400'} ${todayRing}`}>
+          {day}{isToday && todayBadge}
+        </span>;
         const label = events.map(event => event.names[nameIndex]).join(' · ');
         const dayCategories = categories.filter(([category]) => events.some(event => event.category === category));
-        return <button type="button" key={i} aria-label={`${candidate} · ${label}`} aria-pressed={date === candidate} aria-current={candidate === today ? 'date' : undefined}
-          className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1 text-xs font-semibold focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-cyan-400 ${date === candidate ? 'bg-cyan-950 text-cyan-100' : 'bg-slate-900 text-cyan-200 hover:bg-slate-800'}`}
+        return <button type="button" key={i} aria-label={`${candidate} · ${label}`} aria-pressed={date === candidate} aria-current={isToday ? 'date' : undefined}
+          className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 px-1 py-1 text-xs font-semibold focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-cyan-400 ${date === candidate ? 'bg-cyan-950 text-cyan-100' : 'bg-slate-900 text-cyan-200 hover:bg-slate-800'} ${todayRing}`}
           onClick={() => setDate(candidate)}>
-          {day}
+          {day}{isToday && todayBadge}
           <span className="flex gap-0.5" aria-hidden="true">
             {dayCategories.map(([category]) => <span key={category} className={`size-1 rounded-full ${categoryDots[category]}`}/>)}
           </span>

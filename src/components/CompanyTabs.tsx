@@ -3,6 +3,14 @@ import React from 'react';
 import { CompanyProfile } from '../types';
 import { useLang } from '../i18n';
 
+const companyLogos = new Map([
+  ['spacex', 'spacex'],
+  ['tsla', 'tesla'],
+  ['nvda', 'nvidia'],
+  ['googl', 'google'],
+  ['msft', 'microsoft'],
+]);
+
 interface CompanyTabsProps {
   companies: CompanyProfile[];
   selectedCompany: string; // 'all' or company id
@@ -23,6 +31,7 @@ export const CompanyTabs: React.FC<CompanyTabsProps> = ({
         className={chipClass(selectedCompany === 'all')}>{t('전체', 'All')}</button>
       {enabledCompanies.map(comp => {
         const isSelected = selectedCompany === comp.id;
+        const logo = companyLogos.get(comp.id);
 
         return (
           <button
@@ -32,11 +41,17 @@ export const CompanyTabs: React.FC<CompanyTabsProps> = ({
             onClick={() => onSelectCompany(isSelected ? 'all' : comp.id)}
             className={chipClass(isSelected)}
           >
-            <span
+            {logo ? <img
+              src={`/company-logos/${logo}.webp`}
+              alt=""
+              width={22}
+              height={22}
+              className="size-[22px] shrink-0 object-contain"
+            /> : <span
               aria-hidden="true"
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: comp.color }}
-            />
+            />}
             <span>{comp.name}</span>
           </button>
         );

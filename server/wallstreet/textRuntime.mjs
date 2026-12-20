@@ -165,7 +165,8 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           }
         }
         if(discovery&&(!s.text.lastCollectionAt||now-s.text.lastCollectionAt>=600000)){
-          for(const channel of [...new Set(PROGRAMMES.map(p=>p.channelId))])try{const batch=await discovery.list(channel);
+          const channels=[...new Set(PROGRAMMES.map(p=>p.channelId))];
+          const collectChannel=async channel=>{try{const batch=await discovery.list(channel);
             for(const video of batch){
               if(video.channelId!==channel||c.excludedVideoIds?.includes(video.id)||reviewedVideoIds.includes(video.id))continue;
               const programmes=matchProgrammes(video,{activatedAt:c.activatedAt,now,maxAgeMs:c.maxAgeMs,allowProviderVerification:true,cryptoEpisodeOnly:true});
@@ -175,7 +176,10 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
               discovered.push(video.id);
             }
             s.text.coverage[channel]={at:now,complete:batch.coverageComplete===true,...(batch.coverage?{details:batch.coverage}:{})};
-          }catch(error){s.text.coverage[channel]={at:now,complete:false,failure:safeDiscoveryFailure(error)};}
+          }catch(error){s.text.coverage[channel]={at:now,complete:false,failure:safeDiscoveryFailure(error)};}};
+          if(fastLane){
+            for(let i=0;i<channels.length;i+=3)await Promise.all(channels.slice(i,i+3).map(collectChannel));
+          }else for(const channel of channels)await collectChannel(channel);
           s.text.lastCollectionAt=now;
         }await save();
         // Once per Seoul calendar day: reconcile exact official uploads without
@@ -202,11 +206,11 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         }
         let supadataLimitReached=false, vidiqLimitReached=false;
         const allRows=Object.values(s.videos);
-        const rows=fastLane?allRows.filter(r=>r.stage==='text_summary'&&r.source?.method==='youtube_ui'&&
+        const rows=fastLane?(clock()-now>45_000?[]:allRows.filter(r=>r.stage==='text_summary'&&r.source?.method==='youtube_ui'&&
           r.recipient===c.recipient&&r.programmes?.some(usesYouTubeUiCaptions)&&!r.programmes.some(p=>c.disabledProgrammes?.includes(p))&&
           !c.excludedVideoIds?.includes(r.video?.id)&&!reviewedVideoIds.includes(r.video?.id)&&r.hold!=='text_budget'&&
           Number.isFinite(r.video?.publishedAt)&&r.video.publishedAt<=now&&now-r.video.publishedAt<CAPTION_WAIT_MS)
-          .sort((a,b)=>b.video.publishedAt-a.video.publishedAt||a.video.id.localeCompare(b.video.id)).slice(0,1):allRows;
+          .sort((a,b)=>b.video.publishedAt-a.video.publishedAt||a.video.id.localeCompare(b.video.id)).slice(0,1)):allRows;
         for(const r of rows){
           if(!r.video?.id||c.excludedVideoIds?.includes(r.video.id)||reviewedVideoIds.includes(r.video.id))continue;
           if(r.recipient!==c.recipient)continue;

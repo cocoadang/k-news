@@ -22,7 +22,7 @@ const isPublished = (value: unknown): value is Video => {
   if (!value || typeof value !== 'object') return false;
   const row = value as Partial<Video>;
   return row.status === 'ready' && typeof row.id === 'string' && /^[\w-]{11}$/.test(row.id) &&
-    typeof row.title === 'string' && (row.publishedAt === null || Number.isFinite(row.publishedAt)) &&
+    typeof row.title === 'string' && (row.publishedAt === null || (typeof row.publishedAt === 'number' && Number.isFinite(row.publishedAt) && Math.abs(row.publishedAt) <= 8.64e15)) &&
     Array.isArray(row.programmes) && row.programmes.every(p => typeof p === 'string') &&
     typeof row.summary === 'string' && Boolean(row.summary.trim());
 };

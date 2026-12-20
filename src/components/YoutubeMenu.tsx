@@ -1,6 +1,7 @@
 import React, {useEffect,useId,useState,useRef,type MouseEvent} from 'react';
 import {X} from 'lucide-react';
 import {YoutubeSummaryBody} from './YoutubeSummaryBody';
+import {programmesByLatestVideo} from './youtubeSummary.mjs';
 import {ProfileFilters} from './ui';
 import {useLang,tr,getLang} from '../i18n';
 import {INVESTING_CHANNELS} from '../../server/wallstreet/programmes.mjs';
@@ -43,7 +44,10 @@ function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
   return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
 }
 
-export function YoutubeMenu(){
+export function YoutubeMenu({ linkedVideoId, onCloseLinkedVideo }: {
+  linkedVideoId: string | null;
+  onCloseLinkedVideo: () => void;
+}) {
   const {t}=useLang();const programmes=programmesOf();
   const [videos,setVideos]=useState<Video[]>(initialVideos),[selected,setSelected]=useState<string|null>(null),[filter,setFilter]=useState('all');
   const [status,setStatus]=useState<'loading'|'ready'|'error'>('loading');
@@ -52,18 +56,12 @@ export function YoutubeMenu(){
   const pressedBackdrop = useRef(false);
   const closeVideo = () => {
     setSelected(null);
-    const url = new URL(window.location.href);
-    if (url.searchParams.has('video')) {
-      url.searchParams.delete('video');
-      window.history.replaceState(window.history.state, '', url);
-    }
+    if (linkedVideoId) onCloseLinkedVideo();
   };
   useEffect(()=>{
     const controller=new AbortController();
     let active=true;
     const timeout=window.setTimeout(()=>controller.abort(),10000);
-    const linked = new URLSearchParams(window.location.search).get('video');
-    if (linked && initialVideos().some(v => v.id === linked)) setSelected(linked);
     fetch('/api/youtube/summaries',{credentials:'omit',signal:controller.signal}).then(async r=>{
       if(!r.ok)throw Error('read_failed');
       const body = await r.json();
@@ -74,25 +72,23 @@ export function YoutubeMenu(){
       if(!active || controller.signal.aborted)return;
       lastPublished={videos:published,verifiedAt:Date.now()};
       setVideos(published);
-      if(linked && new URLSearchParams(window.location.search).get('video')===linked && published.some(v=>v.id===linked)) {
-        setSelected(current=>current ?? linked);
-      }
       setStatus('ready');
     }).catch(()=>{if(active)setStatus('error');}).finally(()=>window.clearTimeout(timeout));
     return ()=>{active=false;window.clearTimeout(timeout);controller.abort();};
   },[]);
-  const video=videos.find(v=>v.id===selected);
+  const activeVideoId = linkedVideoId ?? selected;
+  const video = videos.find(row => row.id === activeVideoId);
   useEffect(() => {
     const element = dialog.current;
     if (element && !element.open) element.showModal();
-  }, [video]);
+  }, [activeVideoId]);
 
   return <section aria-label={t('유튜브 요약','YouTube summaries')} className="min-w-0 space-y-4 text-slate-200">
     {status==='loading' && <p role="status">{t('저장된 요약을 표시 중입니다. 최신 목록을 확인하고 있습니다.','Showing saved summaries. Checking for updates…')}</p>}
     {status==='error' && <p role="status">{t('최신 목록을 확인하지 못했습니다. 저장된 공개 요약을 표시합니다.','Could not check for updates. Showing saved public summaries.')}</p>}
     <>
        <ProfileFilters label={t('프로그램 필터','Programme filter')} selected={filter} onSelect={setFilter}
-         options={Object.entries({all:t('전체','All'),...programmes}).map(([id,label]) => ({
+         options={[['all',t('전체','All')],...programmesByLatestVideo(programmes,videos)].map(([id,label]) => ({
            id, label, image: programmeProfiles[id] ? `/ceo-portraits/youtube-${programmeProfiles[id]}.webp` : undefined,
          }))} />
        <div className="grid min-w-0 gap-3 md:grid-cols-2">{videos.filter(v=>filter==='all'||v.programmes.includes(filter)).map(v=><button type="button" key={v.id} id={`video-${v.id}`} aria-haspopup="dialog" onClick={()=>setSelected(v.id)} className="min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 p-5 text-left hover:border-cyan-700 focus-visible:ring-2 focus-visible:ring-cyan-400">
@@ -100,7 +96,7 @@ export function YoutubeMenu(){
        </button>)}</div>
        {!videos.some(v=>filter==='all'||v.programmes.includes(filter)) && <p className="rounded-xl border border-dashed border-slate-700 p-6 text-slate-400">{status==='ready' ? t('이 코너에 저장된 영상이 없습니다. 새 결과가 저장되면 여기에 표시됩니다.','No saved videos for this programme yet.') : t('이 코너의 최신 요약 목록은 아직 확인하지 못했습니다.','The latest summary list for this programme has not been confirmed.')}</p>}
     </>
-    {video && <dialog ref={dialog} aria-labelledby={titleId} onClose={closeVideo}
+    {activeVideoId && <dialog ref={dialog} aria-labelledby={titleId} onClose={closeVideo}
       className="youtube-detail rounded-2xl border border-slate-700 bg-slate-900 text-slate-200 shadow-2xl"
       onPointerDown={event => { pressedBackdrop.current = isBackdrop(event); }}
       onClick={event => {
@@ -116,10 +112,22 @@ export function YoutubeMenu(){
         </form>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
-        <p className="text-sm text-cyan-300">{video.programmes.map(p=>programmes[p]).join(' · ')||t('코너 정보 없음','No programme info')}</p>
-        <h2 id={titleId} className="mt-2 break-words text-lg font-bold leading-relaxed text-white sm:text-xl">{video.title}</h2>
-        <p className="mt-2 text-sm text-slate-400">{date(video.publishedAt,video.publishedDateOnly)}</p>
-        {video.summary && <YoutubeSummaryBody text={video.summary} videoId={video.id} />}
+        {video ? <>
+          <p className="text-sm text-cyan-300">{video.programmes.map(p=>programmes[p]).join(' · ')||t('코너 정보 없음','No programme info')}</p>
+          <h2 id={titleId} className="mt-2 break-words text-lg font-bold leading-relaxed text-white sm:text-xl">{video.title}</h2>
+          <p className="mt-2 text-sm text-slate-400">{date(video.publishedAt,video.publishedDateOnly)}</p>
+          {video.summary && <YoutubeSummaryBody text={video.summary} videoId={video.id} />}
+        </> : <>
+          <h2 id={titleId} aria-live="polite" className="text-lg font-bold leading-relaxed text-white">{status === 'loading'
+            ? t('이 영상의 공개 요약을 확인하고 있습니다.', 'Checking for this video’s public summary…')
+            : status === 'error'
+              ? t('이 영상의 공개 요약을 확인하지 못했습니다.', 'Could not check this video’s public summary.')
+              : t('이 영상은 아직 공개 요약이 없습니다.', 'This video does not have a public summary yet.')}</h2>
+          {status !== 'loading' && <a className="mt-3 inline-flex min-h-11 items-center text-cyan-300 hover:underline"
+            href={`https://www.youtube.com/watch?v=${activeVideoId}`} target="_blank" rel="noreferrer">
+            {t('유튜브 원본 보기', 'Watch on YouTube')} ↗
+          </a>}
+        </>}
       </div>
     </dialog>}
   </section>;

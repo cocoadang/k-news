@@ -1,7 +1,9 @@
-// Editorial summaries checked against the complete Korean YouTube captions.
+import { reviewedSongTeamjangEpisodes } from './reviewedSongTeamjangEpisodes.mjs';
+
 const publishedAt = Date.parse('2026-12-14T00:00:00+09:00');
 
 export const investingChannelEpisodes = [
+  ...reviewedSongTeamjangEpisodes,
   {
     id: "6rKc6cHjZvI",
     programme: "hsacademy",

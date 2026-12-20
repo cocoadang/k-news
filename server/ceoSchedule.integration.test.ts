@@ -88,7 +88,7 @@ async function runCeoScheduleAndAdminRegressionTests() {
 
   // The public menu no longer renders operations, even with former admin props.
   for (const formerProps of [{}, { isAdmin: false }, { isAdmin: true, adminToolsOnly: true }]) {
-    const menuHtml = renderToString(React.createElement(CeoMenu, formerProps));
+    const menuHtml = renderToString(React.createElement(CeoMenu, { ...formerProps, onVideoClick: undefined }));
     assert.match(menuHtml, /발언 이력을 불러오는 중/);
     for (const control of ['ceo-admin-panel', '공식 원문 수집', '한국어 번역 관리', 'ko-budget', 'source-detail']) {
       assert.strictEqual(menuHtml.includes(control), false, `public menu does not display ${control}`);

@@ -1,10 +1,10 @@
 import { startVisiblePolling } from './screenPolling';
-import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, type MouseEvent } from 'react';
 import { Header } from './components/Header';
 import { CompanyTabs } from './components/CompanyTabs';
 import { FilterBar } from './components/FilterBar';
 import { EventCard } from './components/EventCard';
-import { groupNewsFeed } from './newsFeed';
+import { groupNewsFeed, isNewsForCompany, orderNewsCompanies } from './newsFeed';
 import { EventDetailModal } from './components/EventDetailModal';
 import { CeoMenu } from './components/ceo/CeoMenu';
 import { useLang } from './i18n';
@@ -14,6 +14,11 @@ import { Newspaper, PlaySquare, MessagesSquare, TrendingUp, Landmark } from 'luc
 const YoutubeMenu = lazy(() => import('./components/YoutubeMenu').then(module => ({ default: module.YoutubeMenu })));
 const StrategyMenu = lazy(() => import('./components/StrategyMenu').then(module => ({ default: module.StrategyMenu })));
 const SystemHealthMenu = lazy(() => import('./components/SystemHealthMenu').then(module => ({ default: module.SystemHealthMenu })));
+
+function videoFromSearch(search: string) {
+  const id = new URLSearchParams(search).get('video');
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
 
 export default function App() {
   const { t } = useLang();
@@ -29,9 +34,42 @@ export default function App() {
   // Modals
   const [detailEvent, setDetailEvent] = useState<NewsEvent | null>(null);
 
-  const [mainView, setMainView] = useState<'news' | 'ceo' | 'youtube' | 'strategy' | 'system'>(
-    () => new URLSearchParams(window.location.search).has('video') ? 'youtube' : 'ceo'
-  );
+  const [linkedVideoId, setLinkedVideoId] = useState(() => videoFromSearch(window.location.search));
+  const [mainView, setMainView] = useState<'news' | 'ceo' | 'youtube' | 'strategy' | 'system'>(linkedVideoId ? 'youtube' : 'ceo');
+  const [ceoPersonId, setCeoPersonId] = useState('');
+
+  useEffect(() => {
+    const restoreView = () => {
+      const videoId = videoFromSearch(window.location.search);
+      const view = videoId ? 'youtube' : window.history.state?.kNewsView;
+      setLinkedVideoId(videoId);
+      if (view === 'ceo' || view === 'youtube') setMainView(view);
+    };
+    window.addEventListener('popstate', restoreView);
+    return () => window.removeEventListener('popstate', restoreView);
+  }, []);
+
+  const openCreatorSummary = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const url = new URL(event.currentTarget.href);
+    const videoId = videoFromSearch(url.search);
+    if (!videoId) return;
+    event.preventDefault();
+    window.history.replaceState({ ...window.history.state, kNewsView: 'ceo' }, '');
+    window.history.pushState({ kNewsView: 'youtube' }, '', url);
+    setLinkedVideoId(videoId);
+    setMainView('youtube');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const closeLinkedVideo = () => {
+    if (!linkedVideoId) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('video');
+    if (url.hash.startsWith(`#topic-${linkedVideoId}-`)) url.hash = '';
+    window.history.replaceState({ ...window.history.state, kNewsView: 'youtube' }, '', url);
+    setLinkedVideoId(null);
+  };
 
   const fetchEvents = useCallback(async () => {
     const data = await fetchPublicList<NewsEvent>('/api/events');
@@ -54,25 +92,9 @@ export default function App() {
 
   // Filtered Events
   const newsFeed = useMemo(() => groupNewsFeed(events), [events]);
+  const orderedNewsCompanies = useMemo(() => orderNewsCompanies(companies, newsFeed), [companies, newsFeed]);
   const filteredEvents = newsFeed.filter((e) => {
-    // 1. Company Filter
-    if (selectedCompany !== 'all') {
-      const target = selectedCompany.toLowerCase();
-      const inRelated = e.relatedCompanies?.some((c) =>
-        c.toLowerCase().includes(target) ||
-        (target === 'googl' && c.toLowerCase().includes('google')) ||
-        (target === 'tsla' && c.toLowerCase().includes('tesla')) ||
-        (target === 'msft' && c.toLowerCase().includes('microsoft')) ||
-        (target === 'nvda' && c.toLowerCase().includes('nvidia')) ||
-        (target === 'spacex' && c.toLowerCase().includes('spacex'))
-      );
-      const inImpacts = e.companyImpacts?.some((ci) =>
-        ci.companyId.toLowerCase() === target || ci.companyName.toLowerCase().includes(target)
-      );
-      if (!inRelated && !inImpacts) {
-        return false;
-      }
-    }
+    if (selectedCompany !== 'all' && !isNewsForCompany(e, selectedCompany)) return false;
 
     // Search query
     if (searchQuery.trim() !== '') {
@@ -112,6 +134,7 @@ export default function App() {
               aria-current={mainView === key ? 'page' : undefined}
               onClick={() => {
                 if (key === mainView) return;
+                closeLinkedVideo();
                 setMainView(key);
                 window.scrollTo({top: 0, behavior: 'instant'});
               }}
@@ -128,15 +151,15 @@ export default function App() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-6">
         <ScreenBoundary key={mainView} message={t('화면을 불러오지 못했습니다. 새로고침해 주세요.', 'Could not load this screen. Please refresh.')}>
         <Suspense fallback={<p role="status" className="text-sm text-slate-400">{t('화면을 불러오는 중…', 'Loading…')}</p>}>
-        {mainView === 'youtube' ? (<YoutubeMenu />) : mainView === 'ceo' ? (
-          <CeoMenu />
+        {mainView === 'youtube' ? (<YoutubeMenu linkedVideoId={linkedVideoId} onCloseLinkedVideo={closeLinkedVideo} />) : mainView === 'ceo' ? (
+          <CeoMenu onVideoClick={openCreatorSummary} selectedId={ceoPersonId} onSelect={setCeoPersonId} />
         ) : mainView === 'strategy' ? (
           <StrategyMenu />
         ) : mainView === 'system' ? (
           <SystemHealthMenu />
         ) : (<>
         <div className="news-filters mb-3 flex min-w-0 flex-col gap-2 sm:mb-4 sm:flex-row sm:items-center sm:gap-3">
-          <CompanyTabs companies={companies} selectedCompany={selectedCompany} onSelectCompany={setSelectedCompany} />
+          <CompanyTabs companies={orderedNewsCompanies} selectedCompany={selectedCompany} onSelectCompany={setSelectedCompany} />
           <FilterBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
         </div>
 

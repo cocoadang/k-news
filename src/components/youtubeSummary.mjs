@@ -1,5 +1,24 @@
 // Presentation only: retain source text; never infer or generate a summary.
 const KINDS=[[/^•\s*\[방송에서 소개한 내용\]\s*/,'방송에서 소개'],[/^•\s*\[출연자의 해석·전망\]\s*/,'출연자 해석·전망']];
+
+/**
+ * @param {Record<string,string>} programmes
+ * @param {ReadonlyArray<{publishedAt: number | null, programmes: string[]}>} videos
+ */
+export function programmesByLatestVideo(programmes, videos) {
+  const latest = new Map();
+  for (const { publishedAt, programmes: videoProgrammes } of videos) {
+    if (!Number.isFinite(publishedAt)) continue;
+    for (const id of videoProgrammes) {
+      if (!latest.has(id) || publishedAt > latest.get(id)) latest.set(id, publishedAt);
+    }
+  }
+  return Object.entries(programmes).sort(([a], [b]) => {
+    if (!latest.has(a)) return latest.has(b) ? 1 : 0;
+    if (!latest.has(b)) return -1;
+    return latest.get(b) - latest.get(a);
+  });
+}
 // Short topic line for an automatic point: its first clause, so automatic and reviewed summaries read the same way.
 export function shortTitle(text){
   const first=String(text).split(/(?<=[.!?。])\s|(?<=다\.)\s/)[0].replace(/[.。]$/,'');

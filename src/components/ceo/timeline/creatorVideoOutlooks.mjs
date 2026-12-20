@@ -99,6 +99,30 @@ const reviewedVideos = {
     reviewedStance: { level: 1, scope: ["한국 증시 하반기 전망", "Korean equities in the second half"] },
   }],
   songteamjang: [{
+    videoId: 'N4mCisdU_nQ', seconds: 827, date: '2026-12-18',
+    headline: ['나스닥 반등은 AI 투자비 회수와 신용 여건에 달려 있다', 'Nasdaq rebound depends on AI payback and credit conditions'],
+    text: [
+      '송팀장은 2018년과 비슷한 조정 뒤에도 AI 투자비 회수와 기업 신용 여건에 따라 반등 강도가 달라질 수 있다고 봤습니다.',
+      'The host said a Nasdaq rebound after a 2018-like decline could depend on AI investment payback and corporate credit conditions.',
+    ],
+    reviewedStance: { level: 0, scope: ['나스닥 반등 조건', 'Conditions for a Nasdaq rebound'] },
+  }, {
+    videoId: 'NwSs4pGQwmw', seconds: 1041, date: '2026-12-17',
+    headline: ['전력 확보가 2027년 AI 확장의 병목이 될 수 있다', 'Power access could constrain AI expansion in 2027'],
+    text: [
+      '송팀장은 2027년 AI 인프라 확장에서 데이터센터 전력 확보와 가동 시점이 새 병목이 될 수 있다고 전망했습니다.',
+      'The host said access to power and data-center grid connection dates could constrain AI infrastructure growth in 2027.',
+    ],
+    reviewedStance: { level: 0, scope: ['AI 인프라와 전력 수급', 'AI infrastructure and power availability'] },
+  }, {
+    videoId: 'XGjwt92KahA', seconds: 940, date: '2026-12-15',
+    headline: ['자금 조달이 계속 위축되면 AI 설비투자도 줄어들 수 있다', 'Tighter financing could curb AI infrastructure spending'],
+    text: [
+      '송팀장은 자금 조달의 어려움이 기업의 AI 설비투자 축소로 이어질 가능성을 경계했습니다.',
+      'The host warned that persistent funding stress could lead companies to cut AI infrastructure spending.',
+    ],
+    reviewedStance: { level: -1, scope: ['AI 설비투자와 신용 위험', 'AI capital spending and credit risk'] },
+  }, {
     videoId: 'HjV-YjowYfk', seconds: 1099, date: '2026-12-12',
     headline: ['시장 지표를 이용한 레버리지 조절', 'Adjusting leverage using market indicators'],
     text: [
@@ -114,7 +138,7 @@ const reviewedVideos = {
     ],
     reviewedStance: { level: 1, scope: ["나스닥 장기 전망", "Long-term Nasdaq outlook"] },
   }, {
-    videoId: "iOgUc5_l1vA", seconds: 790, date: "2026-12-08",
+    videoId: "iOgUc5_l1vA", seconds: 671, date: "2026-12-08",
     headline: ["대형 기술기업이 2027년 데이터센터 투자를 이어갈 전망", "Big tech could sustain data-center investment"],
     text: [
       "독립 클라우드 업체의 자금 조달이 어려워져도 현금이 많거나 신용등급이 높은 대형 기술기업이 투자를 이어가며 일부 공백을 메울 것으로 봤습니다.",
@@ -665,6 +689,6 @@ export function creatorOutlookEntries(programmeId) {
   const recent = reviewedVideos[programmeId] ?? [];
   const historical = historicalVideos[programmeId] ?? [];
   return [...recent, ...historical].map(({ videoId, seconds, ...entry }) => ({
-    ...entry, url: `https://www.youtube.com/watch?v=${videoId}&t=${seconds}s`,
+    ...entry, videoId, url: `https://www.youtube.com/watch?v=${videoId}&t=${seconds}s`,
   }));
 }

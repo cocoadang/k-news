@@ -1,5 +1,4 @@
-// Editorial entries reviewed against the complete Korean YouTube transcripts.
-// Only paraphrased notes and links are published. The transcripts stay out of the repository.
+// Reviewed video summaries publish paraphrased notes and links to the source.
 import { december2026 } from './reviewedCryptoDecember2026.mjs';
 import { november2026 } from './reviewedCryptoNovember2026.mjs';
 import { investingChannelEpisodes } from './reviewedInvestingChannelEpisodes.mjs';
@@ -124,11 +123,15 @@ export function reviewedVideoSummaries() {
   return reviewedEpisodes.map(renderReviewedEpisode);
 }
 
-function renderReviewedEpisode({id,title,publishedAt,publishedDateOnly,programme='crypto',topics}) {
+function renderReviewedEpisode({id,title,publishedAt,publishedDateOnly,programme='crypto',source='transcript_review',topics}) {
   const url = `https://www.youtube.com/watch?v=${id}`;
-  const summary = topics.flatMap(([seconds,heading,text],index)=>[
+  const notes = topics.flatMap(([seconds,heading,text],index)=>[
     `${index+1}. ${heading}`, text, `${url}&t=${seconds}s`, '',
-  ]).join('\n').trim();
+  ]);
+  if (source === 'creator_materials_review') {
+    notes.unshift('요약 근거 · 채널이 공개한 영상 설명과 챕터', '');
+  }
+  const summary = notes.join('\n').trim();
   return {id,title,publishedAt,...(publishedDateOnly?{publishedDateOnly:true}:{}),
-    programmes:[programme],status:'ready',source:'transcript_review',url,summary};
+    programmes:[programme],status:'ready',source,url,summary};
 }

@@ -1,5 +1,5 @@
 import { useLang } from '../../../i18n';
-import type { ReactNode } from 'react';
+import type { MouseEventHandler, ReactNode } from 'react';
 import { HistoryEntry } from './HistoryPanel';
 import type { InvestorEntry, ReviewedStance } from './investorArchive';
 
@@ -256,19 +256,21 @@ export function stanceHistoryEntry(personId: string) {
   return topic && stance ? { ...stance.evidence, topic, headline: stance.scope, hideHeadline: true } : null;
 }
 
-export function SourcedInvestorEntry({ entry, assessment, summaryOnly = false }: {
+export function SourcedInvestorEntry({ entry, assessment, videoId, onVideoClick }: {
   entry: InvestorEntry & { hideHeadline?: boolean };
   assessment: ReactNode;
-  summaryOnly?: boolean;
+  videoId?: string;
+  onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
 }) {
   const { t } = useLang();
   return <HistoryEntry
     date={entry.date}
     dateLabel={entry.date.replace(/-/g, '.')}
-    source={<a className="tl-source" href={entry.url} target="_blank" rel="noreferrer">{entry.source} ↗</a>}
+    source={!videoId && <a className="tl-source" href={entry.url} target="_blank" rel="noreferrer">{entry.source} ↗</a>}
+    summaryLink={videoId ? { href: `/?video=${videoId}`, onClick: onVideoClick } : undefined}
   >
     {assessment}
-    {(!entry.hideHeadline || summaryOnly) && <h4 className="tl-milestone">{t(...entry.headline)}</h4>}
-    {!summaryOnly && <p className="tl-text">{t(...entry.text)}</p>}
+    {(!entry.hideHeadline || videoId) && <h4 className="tl-milestone">{t(...entry.headline)}</h4>}
+    {!videoId && <p className="tl-text">{t(...entry.text)}</p>}
   </HistoryEntry>;
 }

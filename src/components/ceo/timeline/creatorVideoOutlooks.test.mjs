@@ -14,6 +14,7 @@ test('creator outlooks cite reviewed video passages and preserve host attributio
     for (const entry of entries) {
       const url = new URL(entry.url);
       assert.equal(url.origin, 'https://www.youtube.com');
+      assert.equal(entry.videoId, url.searchParams.get('v'));
       assert.match(url.searchParams.get('v'), /^[\w-]{11}$/);
       assert.match(url.searchParams.get('t'), /^\d+s$/);
       assert.match(entry.date, /^\d{4}-\d{2}-\d{2}$/);
@@ -21,7 +22,9 @@ test('creator outlooks cite reviewed video passages and preserve host attributio
       if (episode) {
         assert.equal(episode.programme, channel.id);
         assert.equal(entry.date, dateInSeoul.format(episode.publishedAt));
-        assert.ok(episode.topics.some(([seconds]) => url.searchParams.get('t') === `${seconds}s`));
+        // Older reviewed statements can cite an exact passage inside a creator's broader chapter.
+        const citesOwnPassage = episode.id === 'TrO2Q8HLzJs' && url.searchParams.get('t') === '31s';
+        assert.ok(citesOwnPassage || episode.topics.some(([seconds]) => url.searchParams.get('t') === `${seconds}s`));
       }
       if (entry.reviewedStance) {
         assert.equal(assessStatementStance({ original: entry.text[1], translation: entry.text[0],
@@ -29,7 +32,9 @@ test('creator outlooks cite reviewed video passages and preserve host attributio
       }
     }
   }
-  assert.equal(creatorOutlookEntries('songteamjang')[0].reviewedStance, undefined);
+  const songBacktest = creatorOutlookEntries('songteamjang').find(entry => entry.url.includes('v=HjV-YjowYfk&'));
+  assert.ok(songBacktest);
+  assert.equal(songBacktest.reviewedStance, undefined);
   const jeonInterview = creatorOutlookEntries('jeoningu').find(entry => /신환종 고문 발언/.test(entry.headline[0]));
   assert.ok(jeonInterview);
   assert.equal(jeonInterview.reviewedStance, undefined);

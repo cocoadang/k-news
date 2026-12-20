@@ -70,6 +70,9 @@
 .tl-date{text-align:right;padding-top:2px}
 .tl-date strong{display:block;font-size:14px;font-weight:600}
 .tl-card{background:var(--tl-card);border:1px solid var(--tl-line);border-radius:12px;padding:14px 16px}
+.ceo-tl .tl-summary-card{color:inherit}
+.ceo-tl .tl-summary-card:hover{border-color:var(--tl-accent);text-decoration:none}
+.ceo-tl .tl-summary-card:hover .tl-milestone,.ceo-tl .tl-summary-card:focus-visible .tl-milestone{color:var(--tl-accent)}
 .tl-list li.on .tl-card{border-color:var(--tl-accent)}
 .tl-text{font-size:16px;line-height:1.7}
 .tl-en{color:#cfd8e6;font-size:15px}

@@ -1,6 +1,6 @@
 import { CeoProfileDialog } from './CeoProfileDialog';
 import { SourcedInvestorEntry, investorProfiles, reviewedStanceForEntry, stanceHistoryEntry } from './InvestorHistory';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEventHandler } from 'react';
 import { druckenmillerEntries, druckenmillerPersonId } from './DruckenmillerHistory';
 import { trumpPolicyEntries } from './TrumpPolicyHistory';
 import { HistoryPanel, HistoryEntry } from './HistoryPanel';
@@ -16,7 +16,7 @@ import { reviewedCollectedOutlook, isSupersededCollectedOutlook } from './collec
 
 type TimelineEntry = { key: string; personId: string; date: string | null; publishedAt?: string | null } & (
   | { statement: CeoStatement; dateBasis: ReturnType<typeof effectiveDate> }
-  | { sourced: InvestorEntry & { hideHeadline?: boolean }; creatorVideo?: true }
+  | { sourced: InvestorEntry & { hideHeadline?: boolean }; creatorVideoId?: string }
 );
 type Assessment = ReturnType<typeof assessStatementStance>;
 type ConfirmedOutlook = Assessment & { level: NonNullable<Assessment['level']>; scope: NonNullable<Assessment['scope']> };
@@ -32,7 +32,7 @@ function statementSource(s: any) {
 function stanceEvidenceFor(entry: TimelineEntry) {
   if ('sourced' in entry) {
     const reviewed = reviewedStanceForEntry(entry.personId, entry.sourced);
-    if (entry.creatorVideo && !reviewed) return { original: '' };
+    if (entry.creatorVideoId && !reviewed) return { original: '' };
     return { original: entry.sourced.text[1], translation: entry.sourced.text[0], scope: reviewed?.scope, reviewedLevel: reviewed?.level };
   }
   const { quoteText, translationKo } = entry.statement;
@@ -134,7 +134,11 @@ const financePeople = new Set(['bill-ackman', 'ray-dalio', druckenmillerPersonId
 const PAGE_SIZE = 40;
 const outlookDirections = [['부정', 'Negative'], ['중립·신중', 'Neutral / cautious'], ['긍정', 'Positive']] as const;
 
-function TimelineList({ entries, latest }: { entries: OutlookEntry[]; latest?: OutlookEntry }) {
+function TimelineList({ entries, latest, onVideoClick }: {
+  entries: OutlookEntry[];
+  latest?: OutlookEntry;
+  onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
+}) {
   const { t, lang } = useLang();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const more = useRef<HTMLButtonElement>(null);
@@ -156,7 +160,8 @@ function TimelineList({ entries, latest }: { entries: OutlookEntry[]; latest?: O
       {entries.slice(0, limit).map(row => {
         const { entry, assessment } = row;
         const badge = <StatementAssessment assessment={assessment}/>;
-        if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced} assessment={badge} summaryOnly={entry.creatorVideo}/>;
+        if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced} assessment={badge}
+          videoId={entry.creatorVideoId} onVideoClick={onVideoClick}/>;
         const { statement, date, dateBasis } = entry;
         return <HistoryEntry key={entry.key} date={date} dateLabel={fmt(date)}
           dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
@@ -207,9 +212,14 @@ function LatestOutlook({ row }: { row?: OutlookEntry }) {
   </section>;
 }
 
-export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
+export function CeoTimeline({ dataset, onVideoClick, selectedId, onSelect }: {
+  dataset: CeoDataset;
+  onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
+  selectedId?: string;
+  onSelect?: (personId: string) => void;
+}) {
   const { t, lang } = useLang();
-  const [selectedId, setSelectedId] = useState('');
+  const [localSelectedId, setLocalSelectedId] = useState('');
   const [profilePersonId, setProfilePersonId] = useState('');
   const { people, outlookByPerson } = useMemo(() => {
     const profiles = new Map((dataset.persons || []).map(person => [person.personId, person]));
@@ -251,8 +261,8 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
       const creator = creatorProfiles.get(personId);
       if (creator) {
         for (const entry of creatorOutlookEntries(creator.id)) {
-          add({ key: `${personId}:${entry.url}`, personId, date: entry.date, creatorVideo: true,
-            sourced: { ...entry, source: t('유튜브 영상', 'YouTube video') } });
+          add({ key: `${personId}:${entry.url}`, personId, date: entry.date, creatorVideoId: entry.videoId,
+            sourced: { ...entry, source: 'YouTube' } });
         }
         continue;
       }
@@ -297,7 +307,7 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
       })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
     return { people: sortPeopleByLatestOutlookUpdate(fallbackOrder, visibleUpdates), outlookByPerson };
   }, [dataset, lang, t]);
-  const selected = people.find(person => person.id === selectedId)
+  const selected = people.find(person => person.id === (selectedId ?? localSelectedId))
     ?? people.find(person => person.hasStatements)
     ?? people[0];
   const scopeKey = selected?.id ?? '';
@@ -306,9 +316,9 @@ export function CeoTimeline({ dataset }: { dataset: CeoDataset }) {
   const latest = entries.find(({ entry }) => entry.date);
 
   return <section className="ceo-tl">
-    <CeoPersonPicker people={people} selected={scopeKey} onSelect={setSelectedId} onOpenProfile={setProfilePersonId}/>
+    <CeoPersonPicker people={people} selected={scopeKey} onSelect={onSelect ?? setLocalSelectedId} onOpenProfile={setProfilePersonId}/>
     <LatestOutlook row={latest}/>
     {profilePerson && <CeoProfileDialog person={profilePerson} onClose={() => setProfilePersonId('')}/>}
-    <TimelineList key={scopeKey} entries={entries} latest={latest}/>
+    <TimelineList key={scopeKey} entries={entries} latest={latest} onVideoClick={onVideoClick}/>
   </section>;
 }

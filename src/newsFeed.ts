@@ -1,5 +1,5 @@
 import { isFingerprintSpecific, spaceDataCenterApprovalFingerprint } from '../shared/eventFingerprint';
-import type { NewsEvent } from './types';
+import type { CompanyProfile, NewsEvent } from './types';
 
 const windowMs = 72 * 60 * 60 * 1000;
 const newsTime = (event: NewsEvent) =>
@@ -7,6 +7,34 @@ const newsTime = (event: NewsEvent) =>
 
 export function newsCompanyDisplayName(name: string): string {
   return /^Alphabet\s*\/\s*Google$/i.test(name.trim()) ? 'Google' : name;
+}
+
+const newsCompanyAliases = new Map([
+  ['googl', 'google'],
+  ['tsla', 'tesla'],
+  ['msft', 'microsoft'],
+  ['nvda', 'nvidia'],
+]);
+
+export function isNewsForCompany(event: NewsEvent, companyId: string): boolean {
+  const target = companyId.toLowerCase();
+  const alias = newsCompanyAliases.get(target);
+  return Boolean(
+    event.relatedCompanies?.some(company => {
+      const name = company.toLowerCase();
+      return name.includes(target) || (alias !== undefined && name.includes(alias));
+    }) || event.companyImpacts?.some(impact =>
+      impact.companyId.toLowerCase() === target || impact.companyName.toLowerCase().includes(target)
+    )
+  );
+}
+
+export function orderNewsCompanies(companies: CompanyProfile[], newsFeed: NewsEvent[]): CompanyProfile[] {
+  return companies.map(company => {
+    // The grouped feed is already newest first.
+    const latest = newsFeed.find(event => isNewsForCompany(event, company.id));
+    return { company, latestAt: latest ? newsTime(latest) : 0 };
+  }).sort((a, b) => b.latestAt - a.latestAt).map(({ company }) => company);
 }
 
 export function groupNewsFeed(events: NewsEvent[]): NewsEvent[] {

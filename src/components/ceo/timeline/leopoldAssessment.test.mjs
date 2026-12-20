@@ -9,7 +9,7 @@ import { assessStatementStance, latestStatementOutlook, outlookAvailabilityDate,
 const source = readFileSync(new URL('./InvestorHistory.tsx', import.meta.url), 'utf8');
 const timeline = readFileSync(new URL('./CeoTimelineCandidate.tsx', import.meta.url), 'utf8');
 
-test('creator summary cards keep the reviewed headline, date, assessment and timestamped video link', async () => {
+test('creator outlook cards open the matching summary and other sourced cards keep their original link', async () => {
   const { SourcedInvestorEntry } = await tsImport('./InvestorHistory.tsx', import.meta.url);
   const entry = {
     date: '2026-12-16',
@@ -19,14 +19,14 @@ test('creator summary cards keep the reviewed headline, date, assessment and tim
     url: 'https://www.youtube.com/watch?v=QW1zCVFDtcM&t=2s',
   };
   const assessment = createElement('strong', null, '긍정');
-  const render = (summaryOnly) => renderToStaticMarkup(createElement(SourcedInvestorEntry, { entry, assessment, summaryOnly }));
-  const compact = render(true);
+  const render = (videoId) => renderToStaticMarkup(createElement(SourcedInvestorEntry, { entry, assessment, videoId }));
+  const compact = render('QW1zCVFDtcM');
   assert.match(compact, /<time dateTime="2026-12-16">2026\.12\.16<\/time>/);
-  assert.match(compact, /긍정/);
-  assert.match(compact, /한 줄 전망/);
-  assert.match(compact, /QW1zCVFDtcM&amp;t=2s/);
-  assert.doesNotMatch(compact, /자세한 설명/);
-  assert.match(render(false), /자세한 설명/);
+  assert.match(compact, /<a class="tl-card tl-summary-card" href="\/\?video=QW1zCVFDtcM">.*긍정.*한 줄 전망.*<\/a>/);
+  assert.doesNotMatch(compact, /자세한 설명|유튜브 영상|www\.youtube\.com/);
+  const sourced = render();
+  assert.match(sourced, /자세한 설명/);
+  assert.match(sourced, /QW1zCVFDtcM&amp;t=2s/);
 });
 
 test('the outlook timeline shows the latest assessment first and filters unrelated statements', async () => {

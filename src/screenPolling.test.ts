@@ -13,6 +13,7 @@ import { CompanyTabs } from './components/CompanyTabs';
 import { MarketScheduleCalendar } from './components/MarketScheduleCalendar';
 import { SystemHealthMenu } from './components/SystemHealthMenu';
 import { INVESTING_CHANNELS } from '../server/wallstreet/programmes.mjs';
+import { groupNewsFeed, isNewsForCompany, orderNewsCompanies } from './newsFeed';
 import type { CompanyProfile, NewsEvent } from './types';
 
 test('company and programme filters show labeled logos and use a no-wrap scroll row', () => {
@@ -36,6 +37,33 @@ test('company and programme filters show labeled logos and use a no-wrap scroll 
   for (const id of ['sampro', 'bullbear', ...INVESTING_CHANNELS.map(channel => channel.id)]) {
     assert.ok(readFileSync(new URL(`../public/ceo-portraits/youtube-${id}.webp`, import.meta.url)).length > 0);
   }
+});
+
+test('company profiles follow their newest visible story and retain their order on ties', () => {
+  const companyIds = ['spacex', 'tsla', 'googl', 'nvda', 'msft'];
+  const companies: CompanyProfile[] = companyIds.map(id => ({
+    id, name: id, color: '', enabled: true, searchKeywords: [], coreBusinesses: [],
+    importantKeywords: [], lowImportanceKeywords: [],
+  }));
+  const story = (publishedAt: string, company: string): NewsEvent => ({
+    id: publishedAt, title: company, category: '기타', importance: 1, impact: 'neutral', impactRationale: '',
+    summaryBulletPoints: [], whyItMatters: '', relatedBusinesses: [], relatedCompanies: [company],
+    primarySource: { name: 'News', url: 'https://example.com', title: company, publishedAt },
+    relatedSources: [], articleCount: 1, firstSeenAt: publishedAt, isSentToTelegram: false,
+  });
+  const older = story('2026-12-19T23:30:00-08:00', 'Alphabet / Google');
+  const newest = story('2026-12-20T16:45:00+09:00', 'NVIDIA');
+  newest.companyImpacts = [{ companyId: 'TSLA', companyName: 'Tesla', impact: 'neutral', rationale: '' }];
+  const feed = groupNewsFeed([older, newest]);
+  const ordered = orderNewsCompanies(companies, feed);
+  const news = renderToStaticMarkup(createElement(CompanyTabs, {
+    companies: ordered, selectedCompany: 'tsla', onSelectCompany: () => {},
+  }));
+
+  const labels = [...news.matchAll(/<span class="tl-person-name">([^<]+)<\/span>/g)].map(([, label]) => label);
+  assert.deepEqual(labels, ['전체', 'tsla', 'nvda', 'googl', 'spacex', 'msft']);
+  assert.deepEqual(companies.map(({ id }) => id), companyIds);
+  assert.deepEqual(feed.filter(event => isNewsForCompany(event, 'googl')), [older]);
 });
 
 test('calendar highlights the current KST date without selecting the next event or adding a badge', t => {

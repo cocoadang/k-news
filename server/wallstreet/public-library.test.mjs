@@ -158,6 +158,39 @@ test('reviewed Park Jong-hoon, EconomyReader and KimDante videos publish while t
   assert.equal(JSON.stringify(state),before);
 });
 
+test('Song Teamjang creator notes can fill December gaps without changing caption records', () => {
+  const expected = [
+    ['N4mCisdU_nQ', [0, 342, 457, 827, 966]],
+    ['NwSs4pGQwmw', [136, 642, 774, 1041, 1279]],
+    ['L4ZwRX585X8', [343, 595, 760, 1203]],
+    ['iOgUc5_l1vA', [0, 100, 446, 671, 1130]],
+    ['TrO2Q8HLzJs', [83, 1008, 1123, 1377]],
+    ['L2RDlBPf1Hc', [120, 316, 436, 631]],
+    ['NKwqgL04SQI', [0, 109, 590, 920, 990]],
+    ['DRoTOnZ3pcI', [69, 485, 707, 867]],
+    ['ZKv-4hXekbM', [0, 295, 551, 926]],
+  ];
+  const state = {videos: {
+    N4mCisdU_nQ: { video: { id: 'N4mCisdU_nQ' }, programmes: ['songteamjang'],
+      stage: 'text_waiting', hold: 'youtube_ui_transcript_pending' },
+  }};
+  const before = JSON.stringify(state);
+  const {videos} = publicSummaryLibrary(state, reviewedVideoSummaries());
+  const december = videos.filter(video => video.programmes.includes('songteamjang')
+    && video.publishedAt >= Date.parse('2026-12-01T00:00:00+09:00')
+    && video.publishedAt < Date.parse('2027-01-01T00:00:00+09:00'));
+  assert.equal(december.length, 11);
+  for (const [id, seconds] of expected) {
+    const matches = december.filter(video => video.id === id);
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].source, 'creator_materials_review');
+    assert.match(matches[0].summary, /^요약 근거 · 채널이 공개한 영상 설명과 챕터/);
+    const chapters = [...matches[0].summary.matchAll(/watch\?v=([\w-]+)&t=(\d+)s/g)];
+    assert.deepEqual(chapters.map(match => [match[1], Number(match[2])]), seconds.map(time => [id, time]));
+  }
+  assert.equal(JSON.stringify(state), before);
+});
+
 test('recent verified recovery is independent of worker waiting/expiry and includes exact source links',()=>{
   const expected = [
     ["rZUIvZlkNd8","wsaj","2026-12-15T18:55:30+09:00","월가아재","text_waiting",[300,376,668,781]],

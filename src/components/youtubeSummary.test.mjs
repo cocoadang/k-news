@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {parseSummary,summaryPreview,summaryTopics} from './youtubeSummary.mjs';
+import {parseSummary,programmesByLatestVideo,summaryPreview,summaryTopics} from './youtubeSummary.mjs';
 const id='4eaJ4HserCg',u=t=>`https://www.youtube.com/watch?v=${id}${t===undefined?'':`&t=${t}s`}`;
 test('automatic summaries render like reviewed ones: numbered topics, text, timestamp links; header lines dropped',()=>{
  const text=['[1/1]','[홍장원의 불앤베어] 구글',u(),'자동 자막 기반 · 방송의 주장과 해석이며 독립적으로 확인된 사실이 아닙니다.','• [방송에서 소개한 내용] 구글은 검색 광고 성장률 둔화와 함께 마이너스 프리캐시플로우를 기록했습니다. 다만 클라우드는 성장했습니다.',u(129),'• [출연자의 해석·전망] 반도체 투심이 흔들릴 수 있다고 봤습니다.',u(310)].join('\n');
@@ -31,4 +31,17 @@ test('supervised trial topics keep source timestamps without previewing their pr
   assert.equal(summaryPreview(saved,id),'나스닥이 1.2% 상승했습니다.');
   const topics = summaryTopics(parseSummary(saved,id),id);
   assert.deepEqual(topics.map(topic=>[topic.text,topic.time?.text]),[['시장','0:00'],['전망',undefined]]);
+});
+
+test('programme profiles rank by their newest published video and preserve ties and empty programmes', () => {
+  const programmes = {empty:'빈 채널', song:'송팀장', wallstreet:'월가', crypto:'크립토', undated:'날짜 없음'};
+  const videos = [
+    {publishedAt:10, programmes:['wallstreet']},
+    {publishedAt:30, programmes:['song']},
+    {publishedAt:20, programmes:['song', 'crypto', 'retired']},
+    {publishedAt:20, programmes:['wallstreet']},
+    {publishedAt:null, programmes:['undated']},
+  ];
+  assert.deepEqual(programmesByLatestVideo(programmes, videos).map(([id]) => id),
+    ['song', 'wallstreet', 'crypto', 'empty', 'undated']);
 });

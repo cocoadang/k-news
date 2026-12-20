@@ -126,7 +126,7 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
         }});
       }catch{delete dependencies.ceoDiscovery;delete dependencies.ceoExtractor;}
     }
-    return createTextRuntime({verifyDiscoveredVideo:(video,now,knownRecovery)=>verifyDiscoveredVideo(video,{apiKey:env.YOUTUBE_API_KEY,fetcher,now,knownRecovery}),
+    return createTextRuntime({verifyDiscoveredVideo:(video,now,knownRecovery,strictRegular)=>verifyDiscoveredVideo(video,{apiKey:env.YOUTUBE_API_KEY,fetcher,now,knownRecovery,strictRegular}),
       ...dependencies,store:new FirestoreWallstreetStore(db),config});
   }
   return {

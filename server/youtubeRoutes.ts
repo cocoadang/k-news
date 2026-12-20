@@ -4,8 +4,14 @@ import { packedCache, publicCdnHeader, sendPacked } from './httpDelivery';
 import { verifyCronAuth } from './security';
 import { createConfiguredWallstreetRuntime } from './wallstreet/providers.mjs';
 import { registerWallstreetRoutes } from './wallstreet/runtime.mjs';
+import { createMigwajangChannelPortrait } from './wallstreet/channelPortrait.mjs';
 
 export function registerYoutubeRoutes(app: express.Express, verifyAdmin: express.RequestHandler) {
+  const channelPortrait = createMigwajangChannelPortrait({apiKey: process.env.YOUTUBE_API_KEY});
+  app.get('/api/youtube/channel-portrait/migwajang', async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({portrait: await channelPortrait()});
+  });
   const wallstreetRuntime = createConfiguredWallstreetRuntime({
     getFirestore: () => getIsFirestoreAvailable() ? initFirestore() : null,
   });

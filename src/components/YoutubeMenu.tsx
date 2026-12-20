@@ -9,7 +9,11 @@ import {reviewedVideoSummaries} from '../../server/wallstreet/reviewedCryptoSumm
 type Video={id:string;title:string;publishedAt:number|null;publishedDateOnly?:boolean;programmes:string[];status:string;source:string;url:string;summary:string|null};
 // Only summaries already shipped as public editorial entries are bundled.
 const reviewed: Video[] = reviewedVideoSummaries().sort((a,b)=>b.publishedAt-a.publishedAt);
-let lastPublished: Video[] | undefined;
+const PUBLIC_RESPONSE_MAX_AGE_MS = 120000;
+let lastPublished: { videos: Video[]; verifiedAt: number } | undefined;
+const initialVideos = () => lastPublished && Date.now()-lastPublished.verifiedAt < PUBLIC_RESPONSE_MAX_AGE_MS
+  ? lastPublished.videos
+  : reviewed;
 const isPublished = (value: unknown): value is Video => {
   if (!value || typeof value !== 'object') return false;
   const row = value as Partial<Video>;
@@ -31,8 +35,8 @@ function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
 
 export function YoutubeMenu(){
   const {t}=useLang();const programmes=programmesOf();
-  const [videos,setVideos]=useState<Video[]>(()=>lastPublished ?? reviewed),[selected,setSelected]=useState<string|null>(null),[filter,setFilter]=useState('all');
-  const [status,setStatus]=useState<'loading'|'ready'|'error'>(lastPublished ? 'ready' : 'loading');
+  const [videos,setVideos]=useState<Video[]>(initialVideos),[selected,setSelected]=useState<string|null>(null),[filter,setFilter]=useState('all');
+  const [status,setStatus]=useState<'loading'|'ready'|'error'>('loading');
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const pressedBackdrop = useRef(false);
@@ -49,15 +53,16 @@ export function YoutubeMenu(){
     let active=true;
     const timeout=window.setTimeout(()=>controller.abort(),10000);
     const linked = new URLSearchParams(window.location.search).get('video');
-    if (linked && (lastPublished ?? reviewed).some(v => v.id === linked)) setSelected(linked);
+    if (linked && initialVideos().some(v => v.id === linked)) setSelected(linked);
     fetch('/api/youtube/summaries',{credentials:'omit',signal:controller.signal}).then(async r=>{
       if(!r.ok)throw Error('read_failed');
       const body = await r.json();
-      if(!Array.isArray(body?.videos))throw Error('invalid_response');
-      const published = (body.videos as unknown[]).filter(isPublished);
-      if(!published.length && reviewed.length)throw Error('missing_published_snapshot');
+      const rows: unknown = body?.videos;
+      if(!Array.isArray(rows)||!rows.every(isPublished))throw Error('invalid_response');
+      const published: Video[] = rows;
+      if(new Set(published.map(v=>v.id)).size!==published.length)throw Error('invalid_response');
       if(!active || controller.signal.aborted)return;
-      lastPublished=published;
+      lastPublished={videos:published,verifiedAt:Date.now()};
       setVideos(published);
       if(linked && new URLSearchParams(window.location.search).get('video')===linked && published.some(v=>v.id===linked)) {
         setSelected(current=>current ?? linked);
@@ -80,7 +85,7 @@ export function YoutubeMenu(){
        <div className="grid min-w-0 gap-3 md:grid-cols-2">{videos.filter(v=>filter==='all'||v.programmes.includes(filter)).map(v=><button type="button" key={v.id} id={`video-${v.id}`} aria-haspopup="dialog" onClick={()=>setSelected(v.id)} className="min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 p-5 text-left hover:border-cyan-700 focus-visible:ring-2 focus-visible:ring-cyan-400">
          <span className="text-sm text-cyan-300">{v.programmes.map(p=>programmes[p]).join(' · ')||t('코너 정보 없음','No programme info')}</span><h2 className="my-2 break-words font-semibold leading-7 text-white">{v.title}</h2><p className="text-sm text-slate-400">{date(v.publishedAt,v.publishedDateOnly)}</p>
        </button>)}</div>
-       {!videos.some(v=>filter==='all'||v.programmes.includes(filter))&&<p className="rounded-xl border border-dashed border-slate-700 p-6 text-slate-400">{t('이 코너에 저장된 영상이 없습니다. 새 결과가 저장되면 여기에 표시됩니다.','No saved videos for this programme yet.')}</p>}
+       {!videos.some(v=>filter==='all'||v.programmes.includes(filter)) && <p className="rounded-xl border border-dashed border-slate-700 p-6 text-slate-400">{status==='ready' ? t('이 코너에 저장된 영상이 없습니다. 새 결과가 저장되면 여기에 표시됩니다.','No saved videos for this programme yet.') : t('이 코너의 최신 요약 목록은 아직 확인하지 못했습니다.','The latest summary list for this programme has not been confirmed.')}</p>}
     </>
     {video && <dialog ref={dialog} aria-labelledby={titleId} onClose={closeVideo}
       className="youtube-detail rounded-2xl border border-slate-700 bg-slate-900 text-slate-200 shadow-2xl"

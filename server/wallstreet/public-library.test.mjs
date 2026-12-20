@@ -1,6 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {publicSummaryLibrary} from './library.mjs';
-import {reviewedCryptoSummaries,reviewedVideoIds,reviewedVideoSummaries} from './reviewedCryptoSummaries.mjs';
+import {reviewedCryptoSummaries} from './reviewedCryptoSummaries.mjs';
+import {reviewedVideoIds,reviewedVideoSummaries} from './reviewedVideoLibrary.mjs';
 import {CRYPTO_PLUS_FROM,INVESTING_CHANNELS} from './programmes.mjs';
 test('public projection includes reviewed publication while preserving automatic hold',()=>{
  const record={video:{id:'LtT_k6wCOek',title:'title',publishedAt:1},programmes:['wallstreet','private'],stage:'text_review_required',transcript:'PRIVATE',recipient:'PRIVATE',cost:'PRIVATE',publication:{source:'transcript_review',reviewStatus:'approved',summary:'Eight detailed topics',reviewHash:'PRIVATE'}};
@@ -189,6 +190,24 @@ test('Song Teamjang creator notes can fill December gaps without changing captio
     assert.deepEqual(chapters.map(match => [match[1], Number(match[2])]), seconds.map(time => [id, time]));
   }
   assert.equal(JSON.stringify(state), before);
+});
+
+test('Song Teamjang archive uses original video links for description reviews and preserves chapter links', () => {
+  const {videos} = publicSummaryLibrary({}, reviewedVideoSummaries());
+  const description = videos.find(video => video.id === '9EZBBv1Z6Rw');
+  const chapters = videos.find(video => video.id === 'L2RDlBPf1Hc');
+  const archived = videos.find(video => video.id === 'HCns0msXJ8Q');
+  const excerpt = videos.find(video => video.id === 'uOfjInz5S_M');
+  assert.equal(description.source, 'creator_description_review');
+  assert.match(description.summary, /^요약 근거 · 채널이 공개한 영상 설명\n/);
+  assert.ok(description.summary.includes(description.url));
+  assert.doesNotMatch(description.summary, /&t=\d+s/);
+  assert.match(chapters.summary, /watch\?v=L2RDlBPf1Hc&t=120s/);
+  assert.deepEqual(archived.programmes, ['songteamjang']);
+  assert.equal(excerpt.source, 'transcript_excerpt_review');
+  assert.match(excerpt.summary, /^요약 근거 · 공개 스크립트에서 확인한 구간/);
+  assert.ok(reviewedVideoIds.includes('HCns0msXJ8Q'));
+  assert.ok(reviewedVideoIds.includes('9EZBBv1Z6Rw'));
 });
 
 test('recent verified recovery is independent of worker waiting/expiry and includes exact source links',()=>{

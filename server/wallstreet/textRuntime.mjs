@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {telegramOutbox} from './telegramDigest.mjs';
 import {isApprovedDeliveryRecipient} from './publicChannel.mjs';
 import {CRYPTO_PLUS_FROM,PROGRAMMES,matchProgrammes,usesYouTubeUiCaptions} from './programmes.mjs';
-import {reviewedVideoIds,reviewedVideoSummaries} from './reviewedCryptoSummaries.mjs';
+import {reviewedVideoIds,reviewedVideoSummaries} from './reviewedVideoLibrary.mjs';
 import {validateTranscript,splitMessage} from './core.mjs';
 import {reserveVidiq,refundVidiq} from './vidiqBudget.mjs';
 import {reserveSupadata,refundSupadata} from './supadata.mjs';

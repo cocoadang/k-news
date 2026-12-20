@@ -1,5 +1,5 @@
 import {summaryLibrary,publicSummaryLibrary} from './library.mjs';
-import {reviewedVideoSummaries} from './reviewedCryptoSummaries.mjs';
+import {reviewedVideoSummaries} from './reviewedVideoLibrary.mjs';
 import {sendStoredChannelTest} from './channelTest.mjs';
 import {isApprovedDeliveryRecipient} from './publicChannel.mjs';
 import {createVidiqMcpClient} from './mcpClient.mjs';

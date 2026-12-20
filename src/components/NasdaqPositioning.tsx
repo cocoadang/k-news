@@ -65,7 +65,7 @@ export function NasdaqPositioning() {
     return () => controller.abort();
   }, []);
   const title = t('나스닥 100 E-mini 선물 순포지션', 'Nasdaq-100 E-mini futures net positions');
-  return <section aria-label={title} className="min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-slate-200 sm:p-4">
+  return <section id="strategy-positions" tabIndex={-1} aria-label={title} className="min-w-0 scroll-mt-24 rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-slate-200 sm:p-4">
     <h2 className="font-semibold text-slate-100">{title}</h2>
     {data ? <NasdaqNetChart data={data} /> : <p className="mt-2 text-sm text-slate-300" role={failed ? 'alert' : 'status'}>{failed ? t('CFTC 자료를 불러오지 못했습니다.', 'CFTC data is unavailable.') : t('CFTC 포지션을 불러오는 중…', 'Loading CFTC positions…')}</p>}
   </section>;

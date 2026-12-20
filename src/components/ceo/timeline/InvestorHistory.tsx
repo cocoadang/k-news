@@ -256,7 +256,8 @@ export function stanceHistoryEntry(personId: string) {
   return topic && stance ? { ...stance.evidence, topic, headline: stance.scope, hideHeadline: true } : null;
 }
 
-export function SourcedInvestorEntry({ entry, assessment, videoId, onVideoClick }: {
+export function SourcedInvestorEntry({ entry, assessment, videoId, onVideoClick, focusId }: {
+  focusId?: string;
   entry: InvestorEntry & { hideHeadline?: boolean };
   assessment: ReactNode;
   videoId?: string;
@@ -264,6 +265,7 @@ export function SourcedInvestorEntry({ entry, assessment, videoId, onVideoClick 
 }) {
   const { t } = useLang();
   return <HistoryEntry
+    focusId={focusId}
     date={entry.date}
     dateLabel={entry.date.replace(/-/g, '.')}
     source={!videoId && <a className="tl-source" href={entry.url} target="_blank" rel="noreferrer">{entry.source} ↗</a>}

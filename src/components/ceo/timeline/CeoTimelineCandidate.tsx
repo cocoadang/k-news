@@ -8,6 +8,7 @@ import { effectiveDate, isComparableClaim, displayText, displaySummary, matchesS
 import { CeoPersonPicker } from './CeoPersonPicker';
 import { investorArchive, type InvestorEntry } from './investorArchive';
 import type { CeoDataset, CeoStatement } from '../../../ceo/types';
+import { archivedOutlookKey } from '../../../ceo/timelineKeys';
 import { leopoldProfile } from './filingProfiles';
 import { useLang, tr, getLang } from '../../../i18n';
 import { assessStatementStance, sortStatementTimeline, sortPeopleByLatestOutlookUpdate } from './statementStance.mjs';
@@ -26,7 +27,7 @@ const fmt = (d: string | null) => (d ? d.replace(/-/g, '.') : tr('날짜 미확�
 const DATE_BASIS_EN: Record<string, string> = { posted: 'Interview published · recording date unknown', spoken: 'Spoken', released: 'Press release', written: 'Posted', reported: 'Reported', video: 'Video posted', unknown: 'Date unconfirmed' };
 
 function statementSource(s: any) {
-  return s?.evidence?.find((item: { url?: string }) => item?.url);
+  return s?.evidence?.find((item: { url?: string }) => /^https?:\/\//i.test(item?.url ?? ''));
 }
 
 function stanceEvidenceFor(entry: TimelineEntry) {
@@ -106,12 +107,13 @@ function Body({ s, basis }: { s: any; basis?: Assessment['basis'] }) {
   const excerpt = shortExcerpt(body);
   const useEvidenceTranslation = Boolean(basis?.translation && (!english || !basis.original));
   const evidence = useEvidenceTranslation ? basis?.translation : basis?.original;
-  const text = evidence || summary || excerpt;
+  const fallbackSummary = !evidence && !summary && !excerpt ? String(s.summaryKo || '').trim() : '';
+  const text = evidence || summary || excerpt || fallbackSummary;
   const showExcerpt = !summary && excerpt !== body.trim();
   const noSource = !statementSource(s);
   const showStoredText = noSource && original && (original.trim() !== text || showExcerpt);
   const lang = evidence ? (useEvidenceTranslation ? 'ko' : s.quoteLanguage || 'en')
-    : english || (!summary && display.kind === 'original') ? (s.quoteLanguage || 'en') : 'ko';
+    : fallbackSummary ? 'ko' : english || (!summary && display.kind === 'original') ? (s.quoteLanguage || 'en') : 'ko';
   return <>
     {text && <p className="tl-text" lang={lang}>
       {evidence && <span className="tl-muted">{s.kind === 'reported_headline'
@@ -134,12 +136,42 @@ const financePeople = new Set(['bill-ackman', 'ray-dalio', druckenmillerPersonId
 const PAGE_SIZE = 40;
 const outlookDirections = [['부정', 'Negative'], ['중립·신중', 'Neutral / cautious'], ['긍정', 'Positive']] as const;
 
-function TimelineList({ entries, latest, onVideoClick }: {
+function StatementHistoryEntry({ statement, dateBasis, assessment, showBasis, focusId }: {
+  statement: CeoStatement;
+  dateBasis: ReturnType<typeof effectiveDate>;
+  assessment?: ConfirmedOutlook;
+  showBasis?: boolean;
+  focusId?: string;
+}) {
+  const { lang } = useLang();
+  return <HistoryEntry date={dateBasis.value} dateLabel={fmt(dateBasis.value)} focusId={focusId}
+    dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
+    source={<Source s={statement}/>}>
+    {assessment && <StatementAssessment assessment={assessment}/>}
+    <Body s={statement} basis={showBasis ? assessment?.basis : undefined}/>
+  </HistoryEntry>;
+}
+
+function OutlookHistoryEntry({ row, latest, onVideoClick, focusId }: {
+  row: OutlookEntry;
+  latest?: OutlookEntry;
+  onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
+  focusId?: string;
+}) {
+  const { entry, assessment } = row;
+  if ('sourced' in entry) return <SourcedInvestorEntry entry={entry.sourced} focusId={focusId}
+    assessment={<StatementAssessment assessment={assessment}/>} videoId={entry.creatorVideoId} onVideoClick={onVideoClick}/>;
+  return <StatementHistoryEntry statement={entry.statement} dateBasis={entry.dateBasis} focusId={focusId}
+    assessment={assessment} showBasis={row === latest}/>;
+}
+
+function TimelineList({ entries, latest, onVideoClick, target }: {
   entries: OutlookEntry[];
   latest?: OutlookEntry;
   onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
+  target?: { key: string; focusId: string };
 }) {
-  const { t, lang } = useLang();
+  const { t } = useLang();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const more = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -157,19 +189,8 @@ function TimelineList({ entries, latest, onVideoClick }: {
   if (!entries.length) return null;
   return <>
     <HistoryPanel title={t('전망 발언', 'Outlook statements')}>
-      {entries.slice(0, limit).map(row => {
-        const { entry, assessment } = row;
-        const badge = <StatementAssessment assessment={assessment}/>;
-        if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced} assessment={badge}
-          videoId={entry.creatorVideoId} onVideoClick={onVideoClick}/>;
-        const { statement, date, dateBasis } = entry;
-        return <HistoryEntry key={entry.key} date={date} dateLabel={fmt(date)}
-          dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
-          source={<Source s={statement}/>}>
-          {badge}
-          <Body s={statement} basis={row === latest ? assessment.basis : undefined}/>
-        </HistoryEntry>;
-      })}
+      {entries.slice(0, limit).map(row => <OutlookHistoryEntry key={row.entry.key} row={row} latest={latest}
+        onVideoClick={onVideoClick} focusId={row.entry.key === target?.key ? target.focusId : undefined}/>)}
     </HistoryPanel>
     {limit < entries.length && <button ref={more} type="button" className="tl-more tl-pick"
       onClick={() => setLimit(previous => previous + PAGE_SIZE)}>
@@ -212,11 +233,16 @@ function LatestOutlook({ row }: { row?: OutlookEntry }) {
   </section>;
 }
 
-export function CeoTimeline({ dataset, onVideoClick, selectedId, onSelect }: {
+export function CeoTimeline({
+  dataset, onVideoClick, selectedId, onSelect, businessLeadersOnly = false, preferredStatementId, preferredOutlookKey,
+}: {
   dataset: CeoDataset;
   onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
   selectedId?: string;
   onSelect?: (personId: string) => void;
+  businessLeadersOnly?: boolean;
+  preferredStatementId?: string;
+  preferredOutlookKey?: string;
 }) {
   const { t, lang } = useLang();
   const [localSelectedId, setLocalSelectedId] = useState('');
@@ -226,6 +252,7 @@ export function CeoTimeline({ dataset, onVideoClick, selectedId, onSelect }: {
     const peopleById = new Map<string, { name: string; companies: Set<string> }>();
     for (const role of dataset.roles || []) {
       const profile = profiles.get(role.personId);
+      if (businessLeadersOnly && (role.personId === 'donald-trump' || profile?.isExample)) continue;
       const person = peopleById.get(role.personId) ?? {
         name: (lang === 'en' ? profile?.nameVariants?.[0] : null) || profile?.displayName || role.personId,
         companies: new Set<string>(),
@@ -245,8 +272,10 @@ export function CeoTimeline({ dataset, onVideoClick, selectedId, onSelect }: {
         name: t(...leopoldProfile.name), companies: new Set([leopoldProfile.company]),
       });
     }
-    for (const [personId, channel] of creatorProfiles) {
-      peopleById.set(personId, { name: t(channel.name, channel.nameEn), companies: new Set(['YouTube']) });
+    if (!businessLeadersOnly) {
+      for (const [personId, channel] of creatorProfiles) {
+        peopleById.set(personId, { name: t(channel.name, channel.nameEn), companies: new Set(['YouTube']) });
+      }
     }
 
     const entries = new Map<string, TimelineEntry>();
@@ -261,7 +290,7 @@ export function CeoTimeline({ dataset, onVideoClick, selectedId, onSelect }: {
       const creator = creatorProfiles.get(personId);
       if (creator) {
         for (const entry of creatorOutlookEntries(creator.id)) {
-          add({ key: `${personId}:${entry.url}`, personId, date: entry.date, creatorVideoId: entry.videoId,
+          add({ key: archivedOutlookKey(personId, entry), personId, date: entry.date, creatorVideoId: entry.videoId,
             sourced: { ...entry, source: 'YouTube' } });
         }
         continue;
@@ -277,7 +306,7 @@ export function CeoTimeline({ dataset, onVideoClick, selectedId, onSelect }: {
       }
       sourcedByPerson.set(personId, sourced);
       for (const entry of sourced) {
-        add({ key: `${personId}:${entry.date}:${entry.url}:${entry.headline[1]}`, personId, date: entry.date, sourced: entry });
+        add({ key: archivedOutlookKey(personId, entry), personId, date: entry.date, sourced: entry });
       }
     }
     for (const statement of dataset.statements || []) {
@@ -306,7 +335,7 @@ export function CeoTimeline({ dataset, onVideoClick, selectedId, onSelect }: {
         hasProfile: !creatorProfiles.has(id),
       })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
     return { people: sortPeopleByLatestOutlookUpdate(fallbackOrder, visibleUpdates), outlookByPerson };
-  }, [dataset, lang, t]);
+  }, [dataset, lang, t, businessLeadersOnly]);
   const selected = people.find(person => person.id === (selectedId ?? localSelectedId))
     ?? people.find(person => person.hasStatements)
     ?? people[0];
@@ -314,11 +343,38 @@ export function CeoTimeline({ dataset, onVideoClick, selectedId, onSelect }: {
   const profilePerson = people.find(person => person.id === profilePersonId && person.hasProfile);
   const entries = outlookByPerson.get(scopeKey) ?? [];
   const latest = entries.find(({ entry }) => entry.date);
+  const preferredStatement = preferredStatementId ? dataset.statements.find(statement =>
+    statement.personId === scopeKey && statement.statementId === preferredStatementId && !statement.isExample && statementSource(statement)
+  ) : undefined;
+  const preferredKey = preferredStatement ? `${scopeKey}:${preferredStatement.statementId}` : preferredOutlookKey;
+  const featuredIndex = preferredKey ? entries.findIndex(({ entry }) => entry.key === preferredKey) : -1;
+  const matchedOutlook = entries[featuredIndex];
+  const showMatchedResult = featuredIndex >= PAGE_SIZE || (!!preferredStatement && !matchedOutlook);
+  const targetId = preferredStatement ? `ceo-statement-${preferredStatement.statementId}`
+    : matchedOutlook ? `ceo-outlook-${encodeURIComponent(matchedOutlook.entry.key)}` : undefined;
+
+  useEffect(() => {
+    if (!targetId) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(targetId);
+      target?.scrollIntoView({block: 'center'});
+      target?.focus({preventScroll: true});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [targetId, showMatchedResult]);
 
   return <section className="ceo-tl">
     <CeoPersonPicker people={people} selected={scopeKey} onSelect={onSelect ?? setLocalSelectedId} onOpenProfile={setProfilePersonId}/>
     <LatestOutlook row={latest}/>
     {profilePerson && <CeoProfileDialog person={profilePerson} onClose={() => setProfilePersonId('')}/>}
-    <TimelineList key={scopeKey} entries={entries} latest={latest} onVideoClick={onVideoClick}/>
+    {showMatchedResult && <HistoryPanel title={t('검색한 발언', 'Matched statement')}>
+      {matchedOutlook ? <OutlookHistoryEntry row={matchedOutlook} latest={latest} onVideoClick={onVideoClick} focusId={targetId}/>
+        : preferredStatement && <StatementHistoryEntry statement={preferredStatement}
+          dateBasis={effectiveDate(preferredStatement)} focusId={targetId}/>}
+    </HistoryPanel>}
+    <TimelineList key={scopeKey}
+      entries={showMatchedResult && matchedOutlook ? entries.filter(row => row !== matchedOutlook) : entries}
+      latest={latest} onVideoClick={onVideoClick}
+      target={!showMatchedResult && matchedOutlook && targetId ? {key: matchedOutlook.entry.key, focusId: targetId} : undefined}/>
   </section>;
 }

@@ -41,9 +41,9 @@ function UsMetrics({ snapshot }: { snapshot?: SystemHealth }) {
       {usKeys.map(key => {
         const info = usMetricInfo[key];
         const reading = snapshot ? snapshot.us[key] : info;
-        return <button key={key} type="button" aria-expanded={selected === key}
+        return <button key={key} id={`system-${key}`} type="button" data-open-from-search aria-expanded={selected === key}
           aria-controls={selected === key ? 'us-metric-detail' : undefined}
-          className={`min-w-0 rounded-lg border bg-slate-800/70 p-2.5 text-left focus-visible:outline-2 focus-visible:outline-cyan-400 ${selected === key ? 'border-cyan-400' : 'border-transparent hover:border-slate-500'}`}
+          className={`min-w-0 scroll-mt-24 rounded-lg border bg-slate-800/70 p-2.5 text-left focus-visible:outline-2 focus-visible:outline-cyan-400 ${selected === key ? 'border-cyan-400' : 'border-transparent hover:border-slate-500'}`}
           onClick={() => setSelected(current => current === key ? null : key)}>
           <span className="block text-xs text-cyan-300">{info.label}</span>
           <strong className="mt-1 block tabular-nums">{format(scaled(reading?.value ?? null, info.scale), info.unit, info.digits)}</strong>
@@ -68,20 +68,20 @@ function UsMetrics({ snapshot }: { snapshot?: SystemHealth }) {
 type SourcePreview = 'profits' | 'gdp' | 'productivity' | 'fdi';
 type SourceRow = readonly [metric: string, provider: string, url: string, description: string, preview?: SourcePreview];
 
-const sections: readonly { title: string; rows: readonly SourceRow[] }[] = [
-  { title: 'A. 미국 내부 시스템 건전성', rows: [
+const sections: readonly { id: string; title: string; rows: readonly SourceRow[] }[] = [
+  { id: 'system-domestic-sources', title: 'A. 미국 내부 시스템 건전성', rows: [
     ['기업 이익·생산성', 'BEA', 'https://www.bea.gov/', '미국 기업의 분기별 이익과 생산 통계를 확인할 수 있습니다.', 'profits'],
     ['주주환원·자본시장', 'SEC EDGAR', 'https://www.sec.gov/edgar/search/', '기업 공시에서 배당과 자사주 매입을 확인할 수 있습니다.'],
     ['재정·국채 신뢰', 'Fiscal Data', 'https://fiscaldata.treasury.gov/', '미국 정부 부채와 국채 발행 자료를 확인할 수 있습니다.'],
     ['달러·통화 신뢰', 'IMF COFER', 'https://data.imf.org/', '세계 외환보유액에서 달러 등 각 통화가 차지하는 비중입니다.'],
     ['금융시장 스트레스', 'OFR', 'https://www.financialresearch.gov/financial-stress-index/', '금융시장 변동성과 자금 조달 압박을 추적하는 지수입니다.'],
   ] },
-  { title: 'B. 국가별 상대 경쟁력', rows: [
+  { id: 'system-competitiveness-sources', title: 'B. 국가별 상대 경쟁력', rows: [
     ['실질 GDP 성장률·명목 GDP 점유율', 'IMF WEO', 'https://www.imf.org/en/Publications/WEO/weo-database', '국가별 경제 성장률, 경제 규모와 전망을 비교합니다.', 'gdp'],
     ['노동생산성·R&D', 'OECD', 'https://data-explorer.oecd.org/', '노동생산성과 연구개발 투자 규모를 확인할 수 있습니다.', 'productivity'],
     ['FDI 및 국제수지', 'IMF', 'https://data.imf.org/', '외국인 직접투자와 국가 간 거래 흐름을 확인할 수 있습니다.', 'fdi'],
   ] },
-  { title: 'C. 글로벌 자본 이동', rows: [
+  { id: 'system-global-capital-sources', title: 'C. 글로벌 자본 이동', rows: [
     ['외국인의 미국 주식·채권 거래', '미국 재무부 TIC', 'https://home.treasury.gov/data/treasury-international-capital-tic-system', '외국인의 미국 주식·채권 순매수와 보유 동향을 확인할 수 있습니다.'],
     ['국가 간 증권 보유잔액', 'IMF PIP', 'https://data.imf.org/', '국가별 해외 주식·채권 보유잔액을 비교합니다.'],
     ['미국 MMF 잔액', 'ICI', 'https://www.ici.org/research/stats/mmf', '미국 머니마켓펀드의 자산 규모와 주간 변화를 확인할 수 있습니다.'],
@@ -92,7 +92,6 @@ export function SystemHealthMenu() {
   const [selected, setSelected] = useState<Region>('USA');
   const [yearChoice, setYear] = useState<number>();
   const [snapshot, setSnapshot] = useState<SystemHealth>();
-  const [refreshFailed, setRefreshFailed] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     let refreshing = false;
@@ -101,14 +100,11 @@ export function SystemHealthMenu() {
       refreshing = true;
       try {
         const response = await fetch('/api/market/system-health', {signal: controller.signal});
-        if (!response.ok) throw new Error('System health data unavailable');
+        if (!response.ok) return;
         const result: SystemHealth = await response.json();
-        if (!controller.signal.aborted) {
-          setSnapshot(result);
-          setRefreshFailed(false);
-        }
+        if (!controller.signal.aborted) setSnapshot(result);
       } catch {
-        if (!controller.signal.aborted) setRefreshFailed(true);
+        // Retain the current snapshot or bundled values until the next refresh.
       } finally {
         refreshing = false;
       }
@@ -157,9 +153,8 @@ export function SystemHealthMenu() {
   };
   return (
     <section className="space-y-5 text-slate-100" aria-label="미국 시스템">
-      {refreshFailed && <p role="status" className="text-xs text-slate-400">갱신 지연</p>}
       <UsMetrics snapshot={snapshot}/>
-      <section className={panel}>
+      <section id="system-country-comparison" tabIndex={-1} className={`${panel} scroll-mt-24`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">국가 비교</h2>
           <select aria-label="기준연도" className="rounded border border-slate-600 bg-slate-900 p-1.5 text-xs text-slate-300" value={year} onChange={event => setYear(Number(event.target.value))}>
@@ -167,9 +162,9 @@ export function SystemHealthMenu() {
           </select>
         </div>
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="국가 선택">
-          {(Object.keys(regions) as Region[]).map(r => <button key={r} type="button" aria-pressed={selected === r}
+          {(Object.keys(regions) as Region[]).map(r => <button key={r} id={`system-country-${r}`} type="button" data-open-from-search aria-pressed={selected === r}
             onClick={() => setSelected(r)}
-            className={`rounded-lg border px-3 py-2 text-sm ${selected === r ? 'border-cyan-400 bg-cyan-900 text-white' : 'border-slate-700 text-slate-300'}`}>{regions[r]}</button>)}
+            className={`scroll-mt-24 rounded-lg border px-3 py-2 text-sm ${selected === r ? 'border-cyan-400 bg-cyan-900 text-white' : 'border-slate-700 text-slate-300'}`}>{regions[r]}</button>)}
         </div>
         <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label={regions[selected] + ' 경제 지표'}>
           {metrics.map(([label, value, id]) => <div key={label} className="min-w-0 rounded-lg bg-slate-800/70 p-2.5">
@@ -178,7 +173,7 @@ export function SystemHealthMenu() {
           </div>)}
         </dl>
       </section>
-      <section className={panel}>
+      <section id="system-capital-rank" tabIndex={-1} className={`${panel} scroll-mt-24`}>
         <h2 className="font-semibold">{year}년 자본 유입 순위</h2>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           {([[3, '외국인 직접투자 순유입'], [4, '포트폴리오 주식 순유입']] as const).map(([column, label]) =>
@@ -192,7 +187,7 @@ export function SystemHealthMenu() {
             </div>)}
         </div>
       </section>
-      {sections.map(section => <section key={section.title} className="rounded-xl border border-slate-700 bg-slate-900 p-4">
+      {sections.map(section => <section key={section.id} id={section.id} tabIndex={-1} className="scroll-mt-24 rounded-xl border border-slate-700 bg-slate-900 p-4">
         <h2 className="mb-3 font-semibold">{section.title}</h2>
         <div className="divide-y divide-slate-800">
           {section.rows.map(([metric, provider, url, description, previewKey]) => {

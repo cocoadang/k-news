@@ -3,7 +3,7 @@ import {MarketScheduleCalendar} from './MarketScheduleCalendar';
 import {LineChart, type Line} from './StrategyLineChart';
 import {useStrategyData, type Backtest, type Live, type Strat, type Variant} from './useStrategyData';
 import React, {useEffect, useId, useMemo, useRef, useState} from 'react';
-import {ChevronRight, X} from 'lucide-react';
+import {X} from 'lucide-react';
 import {chipClass} from './ui';
 import {tripodVariants, tripodLiveSeed} from './tripodBacktest';
 import {useLang, tr, getLang} from '../i18n';
@@ -97,20 +97,19 @@ function ComparisonTable({head, shortHead, rows, historical = false, columnWidth
 
 const card = 'strategy-card min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:p-5';
 
-function Kpi({title, value, average, tone, historyLabel, onOpen}: {
-  title: string; value: string; average: string; tone?: 'ok' | 'warn' | 'bad'; historyLabel: string; onOpen: () => void;
+function Kpi({id, title, value, average, tone, historyLabel, onOpen}: {
+  id: string; title: string; value: string; average: string; tone?: 'ok' | 'warn' | 'bad'; historyLabel: string; onOpen: () => void;
 }) {
   const {t} = useLang();
   const valuesId = useId();
   const color = tone === 'bad' ? 'text-rose-300' : tone === 'warn' ? 'text-amber-300' : tone === 'ok' ? 'text-emerald-300' : 'text-white';
-  return <button type="button" aria-haspopup="dialog" aria-label={historyLabel} aria-describedby={valuesId} onClick={onOpen}
-    className="strategy-kpi relative min-w-0 cursor-pointer rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2.5 text-left hover:border-cyan-400/60 focus-visible:outline focus-visible:outline-cyan-400 sm:px-3.5 sm:py-3">
-    <span className="block pr-4 text-xs leading-4 text-slate-400">{title}</span>
+  return <button id={id} type="button" data-open-from-search aria-haspopup="dialog" aria-label={historyLabel} aria-describedby={valuesId} onClick={onOpen}
+    className="strategy-kpi min-w-0 scroll-mt-24 cursor-pointer rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2.5 text-left hover:border-cyan-400/60 focus-visible:outline focus-visible:outline-cyan-400 sm:px-3.5 sm:py-3">
+    <span className="block text-xs leading-4 text-slate-400">{title}</span>
     <span id={valuesId} className="block">
       <span className={`mt-1 block text-xl font-bold leading-6 tabular-nums ${color}`}>{value}</span>
       <span className="mt-0.5 block text-xs leading-4 tabular-nums text-slate-400">{t('평균', 'Mean')} {average}</span>
     </span>
-    <ChevronRight aria-hidden="true" className="absolute right-2 top-2.5 size-3.5 text-slate-400"/>
   </button>;
 }
 
@@ -329,18 +328,18 @@ function MarketIndicatorCards({live}: {live: Live | null}) {
   };
   return <>
     <div className="grid grid-cols-2 gap-2.5">
-      <Kpi title={t('나스닥100 하락폭', 'Nasdaq-100 drawdown')}
+      <Kpi id="strategy-drawdown" title={t('나스닥100 하락폭', 'Nasdaq-100 drawdown')}
         value={dd === null ? '—' : dd === 0 ? '0.00%' : `−${dd.toFixed(2)}%`}
         average={drawdownAverage ? `−${drawdownAverage.mean.toFixed(2)}%` : '—'}
         tone={dd === null ? undefined : dd < 10 ? 'ok' : dd < 20 ? 'warn' : 'bad'}
         historyLabel={historyLabels.drawdown} onOpen={() => setActiveIndicator('drawdown')}/>
-      <Kpi title="VIX" value={vix === null ? '—' : vix.toFixed(2)} average={indicatorHistory.vix.mean.toFixed(2)}
+      <Kpi id="strategy-vix" title="VIX" value={vix === null ? '—' : vix.toFixed(2)} average={indicatorHistory.vix.mean.toFixed(2)}
         tone={vix === null ? undefined : vix < 20 ? 'ok' : vix < 30 ? 'warn' : 'bad'}
         historyLabel={historyLabels.vix} onOpen={() => setActiveIndicator('vix')}/>
-      <Kpi title="Fear & Greed" value={fg === null ? '—' : fg.toFixed(1)} average={indicatorHistory.fear.mean.toFixed(2)}
+      <Kpi id="strategy-fear" title="Fear & Greed" value={fg === null ? '—' : fg.toFixed(1)} average={indicatorHistory.fear.mean.toFixed(2)}
         tone={fg === null ? undefined : fg < 25 || fg > 75 ? 'bad' : fg < 45 || fg > 55 ? 'warn' : undefined}
         historyLabel={historyLabels.fear} onOpen={() => setActiveIndicator('fear')}/>
-      <Kpi title="QQQ RSI(14)" value={rsi ? rsi.value.toFixed(1) : '—'} average={indicatorHistory.rsi.mean.toFixed(2)}
+      <Kpi id="strategy-rsi" title="QQQ RSI(14)" value={rsi ? rsi.value.toFixed(1) : '—'} average={indicatorHistory.rsi.mean.toFixed(2)}
         historyLabel={historyLabels.rsi} onOpen={() => setActiveIndicator('rsi')}/>
     </div>
     {activeIndicator && <StrategyDialog title={historyLabels[activeIndicator]} onClose={() => setActiveIndicator(null)}>
@@ -381,10 +380,9 @@ function LiveSection({live}: {live: Live}) {
         setActiveRule(key);
       }}>
       <Dot k={key}/>{name}
-      <ChevronRight aria-hidden="true" className="ml-1 size-3 shrink-0 text-slate-400"/>
     </button>;
   };
-  return <section className={card}>
+  return <section id="strategy-live" tabIndex={-1} className={`${card} scroll-mt-24`}>
     <h2 className="text-base font-semibold text-white">{t('실전 추적', 'Live tracking')}</h2>
     <div className="mt-3 space-y-2 sm:hidden" aria-label={t('모바일 전략별 실전 추적', 'Mobile strategy tracking')}>
       {[...order, 'tripod'].map(k => {
@@ -458,7 +456,7 @@ function BacktestSection({bt, variant, setVariant}: {bt: Backtest; variant: stri
   const bestWorstMdd = bestMetric(order.map(k => M[k]?.startWorstMdd), true);
   const bestFiveAvg = bestMetric(order.map(k => M[k]?.fiveAvg));
   const bestFiveMin = bestMetric(order.map(k => M[k]?.fiveMin));
-  return <div className={card}>
+  return <section id="strategy-backtest" tabIndex={-1} className={`${card} scroll-mt-24`}>
     <h2 className="text-base font-semibold text-white">{lang === 'en' ? `Backtest — start at a crisis low, add ${won(bt.monthly)} every month` : `백테스트 — 위기 저점에서 시작해 매달 ${Math.round(bt.monthly / 1e4)}만 원 적립`}</h2>
     <div className="mt-3 flex flex-wrap gap-2" aria-label={t('시작 시점', 'Start point')}>{Object.entries(bt.variants).map(([k, v]) =>
       <button key={k} type="button" className={chipClass(k === variant)} aria-pressed={k === variant} onClick={() => setVariant(k)}>{vName(k, v)}</button>)}</div>
@@ -478,7 +476,7 @@ function BacktestSection({bt, variant, setVariant}: {bt: Backtest; variant: stri
         };
       })}/></div>
     <div className="mt-4"><LineChart lines={lines} yFormat={v => won(v)} ariaLabel={t('백테스트 자산 곡선', 'Backtest equity curve')}/></div>
-    <details className="mt-3 rounded-lg border border-slate-800 p-3"><summary className="cursor-pointer text-sm font-semibold text-slate-200">{t('매년 1월 시작 결과', 'Starting each January')} ({bt.startRange[0]}–{bt.startRange[1]})</summary>
+    <details className="mt-3 rounded-lg border border-slate-800 p-3"><summary id="strategy-start-years" data-open-from-search className="cursor-pointer scroll-mt-24 text-sm font-semibold text-slate-200">{t('매년 1월 시작 결과', 'Starting each January')} ({bt.startRange[0]}–{bt.startRange[1]})</summary>
       <div className="mt-3"><ComparisonTable head={[t('전략', 'Strategy'), t('시작연도 평균', 'Avg by start yr'), t('최악 낙폭', 'Worst DD'), t('5년 평균', '5-yr avg'), t('5년 최저', '5-yr min'), t('5년 QQQ 이김', 'Beat QQQ (5-yr)')]}
         shortHead={[t('전략', 'Strategy'), t('시작 평균', 'Start avg'), t('최악 낙폭', 'Worst DD'), t('5년 평균', '5y avg'), t('5년 최저', '5y min'), t('QQQ 초과', 'Beat QQQ')]}
         columnWidths={['w-[19%] sm:w-[22%]']}
@@ -499,7 +497,7 @@ function BacktestSection({bt, variant, setVariant}: {bt: Backtest; variant: stri
           cells: historicalCells(order.map(k => r[k]?.[0]), order.map(k => r[k]?.[0] == null ? undefined : r[k][1])),
         }))}/></div>
     </details>
-    <details className="mt-2 rounded-lg border border-slate-800 p-3"><summary className="cursor-pointer text-sm font-semibold text-slate-200">{t('5년 보유 구간별 결과', '5-year holding windows')} ({lang === 'en' ? `starts ${bt.fiveRange[0]}–${bt.fiveRange[1]}` : `${bt.fiveRange[0]}~${bt.fiveRange[1]}년 시작`})</summary>
+    <details className="mt-2 rounded-lg border border-slate-800 p-3"><summary id="strategy-five-year" data-open-from-search className="cursor-pointer scroll-mt-24 text-sm font-semibold text-slate-200">{t('5년 보유 구간별 결과', '5-year holding windows')} ({lang === 'en' ? `starts ${bt.fiveRange[0]}–${bt.fiveRange[1]}` : `${bt.fiveRange[0]}~${bt.fiveRange[1]}년 시작`})</summary>
       <div className="mt-3"><ComparisonTable historical head={[t('구간', 'Window'), ...order.map(k => label(k))]}
         shortHead={[t('구간', 'Window'), ...order.map(strategyShortName)]} columnWidths={['w-[24%] sm:w-[20%]']}
         rows={bt.fiveYear.map(r => ({
@@ -507,5 +505,5 @@ function BacktestSection({bt, variant, setVariant}: {bt: Backtest; variant: stri
           cells: historicalCells(order.map(k => r[k]), order.map(k => r.mdd?.[k])),
         }))}/></div>
     </details>
-  </div>;
+  </section>;
 }

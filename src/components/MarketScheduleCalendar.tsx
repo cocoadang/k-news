@@ -55,7 +55,7 @@ export function MarketScheduleCalendar() {
     setSelectedDate(undefined);
   }
 
-  return <section aria-label={t('주요 발표 달력', 'Major releases calendar')} className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4">
+  return <section id="strategy-calendar" tabIndex={-1} aria-label={t('주요 발표 달력', 'Major releases calendar')} className="scroll-mt-24 rounded-xl border border-slate-800 bg-slate-900/60 p-3 sm:p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-sm font-semibold text-white">{t('주요 발표 달력', 'Major releases calendar')} <span className="ml-1 text-xs font-normal text-slate-400">KST</span></h2>
       <div className="flex items-center gap-2">

@@ -5,7 +5,8 @@ export function HistoryPanel({ title, children }: { title: string; children: Rea
   </section>;
 }
 
-export function HistoryEntry({ date, dateLabel, dateBasis, source, summaryLink, children }: {
+export function HistoryEntry({ date, dateLabel, dateBasis, source, summaryLink, children, focusId }: {
+  focusId?: string;
   date: string | null;
   dateLabel: string;
   dateBasis?: string;
@@ -13,7 +14,8 @@ export function HistoryEntry({ date, dateLabel, dateBasis, source, summaryLink, 
   summaryLink?: { href: string; onClick?: MouseEventHandler<HTMLAnchorElement> };
   children: ReactNode;
 }) {
-  return <li>
+  return <li id={focusId} tabIndex={focusId ? -1 : undefined}
+    className={focusId ? 'rounded-md focus:outline-2 focus:outline-offset-2 focus:outline-cyan-400' : undefined}>
     <div className="tl-date">
       <strong title={dateBasis}>{date ? <time dateTime={date}>{dateLabel}</time> : dateLabel}</strong>
     </div>

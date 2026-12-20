@@ -8,7 +8,7 @@ type PublicCeoView = Pick<CeoApiResponse, 'dataset' | 'status'>;
 let lastPublicDataset: { view: PublicCeoView; fetchedAt: number } | undefined;
 
 /** The public CEO screen reads statement history only. */
-export function CeoMenu({ onVideoClick, selectedId, onSelect }: Omit<ComponentProps<typeof CeoTimeline>, 'dataset'>) {
+export function CeoMenu(props: Omit<ComponentProps<typeof CeoTimeline>, 'dataset'>) {
   const { t } = useLang();
   const [view, setView] = useState<PublicCeoView | null>(() => lastPublicDataset
     && Date.now() - lastPublicDataset.fetchedAt < 120_000 ? lastPublicDataset.view : null);
@@ -38,7 +38,7 @@ export function CeoMenu({ onVideoClick, selectedId, onSelect }: Omit<ComponentPr
     <div>
       {view?.dataset && view.status !== 'not_loaded' ? (
         <SectionBoundary label={t('CEO 발언 타임라인', 'CEO timeline')}>
-          <CeoTimeline dataset={view.dataset} onVideoClick={onVideoClick} selectedId={selectedId} onSelect={onSelect} />
+          <CeoTimeline dataset={view.dataset} {...props} />
         </SectionBoundary>
       ) : !view && !failed ? (
         <p role="status" className="py-2 text-sm text-slate-400">

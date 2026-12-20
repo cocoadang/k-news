@@ -11,9 +11,13 @@ type Video={id:string;title:string;publishedAt:number|null;publishedDateOnly?:bo
 const reviewed: Video[] = reviewedVideoSummaries().sort((a,b)=>b.publishedAt-a.publishedAt);
 const PUBLIC_RESPONSE_MAX_AGE_MS = 120000;
 let lastPublished: { videos: Video[]; verifiedAt: number } | undefined;
-const initialVideos = () => lastPublished && Date.now()-lastPublished.verifiedAt < PUBLIC_RESPONSE_MAX_AGE_MS
-  ? lastPublished.videos
-  : reviewed;
+const initialVideos = () => {
+  if (!lastPublished) return reviewed;
+  if (Date.now()-lastPublished.verifiedAt < PUBLIC_RESPONSE_MAX_AGE_MS) return lastPublished.videos;
+  // Do not resurrect old bundled rows after a valid response has removed them.
+  const liveIds = new Set(lastPublished.videos.map(v=>v.id));
+  return reviewed.filter(v=>liveIds.has(v.id));
+};
 const isPublished = (value: unknown): value is Video => {
   if (!value || typeof value !== 'object') return false;
   const row = value as Partial<Video>;

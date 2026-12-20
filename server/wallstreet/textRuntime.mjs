@@ -1,8 +1,9 @@
+import {publicSummaryLibrary} from './library.mjs';
 import {createHash} from 'node:crypto';
 import {telegramOutbox} from './telegramDigest.mjs';
 import {isApprovedDeliveryRecipient} from './publicChannel.mjs';
 import {CRYPTO_PLUS_FROM,PROGRAMMES,matchProgrammes,usesYouTubeUiCaptions} from './programmes.mjs';
-import {reviewedVideoIds} from './reviewedCryptoSummaries.mjs';
+import {reviewedVideoIds,reviewedVideoSummaries} from './reviewedCryptoSummaries.mjs';
 import {validateTranscript,splitMessage} from './core.mjs';
 import {reserveVidiq,refundVidiq} from './vidiqBudget.mjs';
 import {reserveSupadata,refundSupadata} from './supadata.mjs';
@@ -14,6 +15,7 @@ import {summaryRetryEligible} from './automaticRetry.mjs';
 // Diagnostic version only: deployments never reset a consumed retry allowance.
 export const SUMMARY_FIX_VERSION=8;
 export const TRANSCRIPT_KEEP_MS=3*86400000;
+const VERIFIED_UI_RECOVERY_MAX_MS=30*86400000;
 const CAPTION_WAIT_MS=2*86400000;
 const WALLSTREET_QUOTA_WAIT_MS=7*86400000;
 const VIDIQ_QUOTA_HOLD='vidiq_free_cycle_or_day_limit';
@@ -91,7 +93,7 @@ export function acceptNativeCaption(segments,video){
  }else validateTranscript(segments,video);
 }
 // Explicit provider routing only; no scraping or fallback to paid/video providers.
-export function createTextRuntime({store,discovery,summarizer,telegram,captions,supadata,ceoDiscovery,ceoExtractor,verifyDiscoveredVideo,config:c,clock=Date.now}){
+export function createTextRuntime({store,discovery,reconciliationDiscovery,summarizer,telegram,captions,supadata,ceoDiscovery,ceoExtractor,verifyDiscoveredVideo,config:c,clock=Date.now}){
   function check(){if(c.projectId!==TEXT_PROJECT||c.paidFallback!==false||!Number.isFinite(c.activatedAt))throw Error('text_configuration');}
   return {status:()=>({status:c.enabled?'configured':'disabled',acquisition:'routed_native_captions_and_ui_import',intervalMs:c.dailyCheckTimes?null:600000,dailyCheckTimes:c.dailyCheckTimes||null,deliveryTime:c.deliveryTime||null}),
     async importTranscript({video,videoId=video?.id,text,provenance}){
@@ -105,11 +107,13 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
         let verifiedVideo=video??old?.video;
         const detectedUiProgramme=old?.programmes?.some(usesYouTubeUiCaptions);
         if(!video&&!detectedUiProgramme)throw Error('import_provenance');
-        if(!video&&verifiedVideo.status==='awaiting_native_captions'){
-          verifiedVideo=await verifyDiscoveredVideo?.(verifiedVideo,now);
+        const lateRecovery=detectedUiProgramme&&Number.isFinite(old?.video?.publishedAt)&& now-old.video.publishedAt>7*86400000;
+        if(lateRecovery&&now-old.video.publishedAt>VERIFIED_UI_RECOVERY_MAX_MS)throw Error('import_provenance');
+        if(lateRecovery || (!video&&verifiedVideo.status==='awaiting_native_captions')){
+          verifiedVideo=await verifyDiscoveredVideo?.(old.video,now,lateRecovery);
         }
         const programmes=matchProgrammes(verifiedVideo,{activatedAt:c.activatedAt,now,cryptoEpisodeOnly:true,
-          maxAgeMs:detectedUiProgramme?7*86400000:c.maxAgeMs});
+          maxAgeMs:lateRecovery?VERIFIED_UI_RECOVERY_MAX_MS:detectedUiProgramme?7*86400000:c.maxAgeMs});
         if(!programmes.length||programmes.some(p=>c.disabledProgrammes?.includes(p)))throw Error('import_provenance');
         const usesUiCaptions=programmes.some(usesYouTubeUiCaptions);
         const eligibleExpired=usesUiCaptions&&old?.stage==='text_caption_expired'&&!old.transcript&&old.hold==='caption_not_obtained_within_48h';
@@ -167,6 +171,28 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
           }catch(error){s.text.coverage[channel]={at:now,complete:false,failure:safeDiscoveryFailure(error)};}
           s.text.lastCollectionAt=now;
         }await save();
+        // Once per Seoul calendar day: reconcile exact official uploads without
+        // widening provider acquisition or creating retrospective Telegram sends.
+        const reconciliationDay=new Date(now+9*3600000).toISOString().slice(0,10);
+        if(reconciliationDiscovery&&s.text.reconciliation?.day!==reconciliationDay){
+          const previous=s.text.reconciliation?.channels||{},channels={};
+          for(const channel of [...new Set(PROGRAMMES.map(p=>p.channelId))]){
+            try{
+              const batch=await reconciliationDiscovery.list(channel);
+              const ids=[];
+              for(const video of batch){
+                if(video.channelId!==channel||c.excludedVideoIds?.includes(video.id))continue;
+                const programmes=matchProgrammes(video,{activatedAt:c.activatedAt,now,maxAgeMs:7*86400000,cryptoEpisodeOnly:true});
+                if(!programmes.length||programmes.some(p=>c.disabledProgrammes?.includes(p)))continue;
+                ids.push(video.id);
+                if(s.videos[video.id]||reviewedVideoIds.includes(video.id)||!programmes.some(usesYouTubeUiCaptions))continue;
+                s.videos[video.id]={video,programmes,recipient:c.recipient,stage:'text_waiting',firstSeen:now,hold:'youtube_ui_transcript_pending'};
+              }
+              channels[channel]={ids:[...new Set(ids)],at:now,complete:batch.coverageComplete===true};
+            }catch(error){channels[channel]={...previous[channel],complete:false,failure:safeDiscoveryFailure(error),attemptedAt:now};}
+          }
+          s.text.reconciliation={day:reconciliationDay,channels};await save();
+        }
         let supadataLimitReached=false, vidiqLimitReached=false;
         for(const r of Object.values(s.videos)){
           if(!r.video?.id||c.excludedVideoIds?.includes(r.video.id)||reviewedVideoIds.includes(r.video.id))continue;
@@ -178,6 +204,9 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
           const isCrypto=r.programmes?.includes('crypto');
           if(isCrypto&&r.video.publishedAt<CRYPTO_PLUS_FROM)continue;
           const usesUiCaptions=r.programmes?.some(usesYouTubeUiCaptions);
+          if(usesUiCaptions&&r.stage==='text_caption_expired'&&r.hold==='caption_not_obtained_within_48h'&&!r.transcript){
+            r.stage='text_waiting';r.hold='youtube_ui_transcript_pending';
+          }
           const usesSupadata=programme==='bullbear';
           // Keep quota-held episodes queued across the provider's reset without
           // widening discovery or reopening uncertain caption calls.
@@ -187,7 +216,7 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
             r.hold==='caption_not_obtained_within_48h'&&!r.supadataAttempts&&
             Number.isFinite(r.video.publishedAt)&&now-r.video.publishedAt<=7*86400000;
           if(recoverExpired)r.stage='text_waiting';
-          if(!recoverExpired&&r.stage==='text_waiting'&&now-r.firstSeen>=waitMs){
+          if(!usesUiCaptions&&!recoverExpired&&r.stage==='text_waiting'&&now-r.firstSeen>=waitMs){
             r.stage='text_caption_expired';r.hold=waitMs===CAPTION_WAIT_MS?'caption_not_obtained_within_48h':'caption_quota_wait_window_elapsed';continue;
           }
           if(r.stage==='text_waiting'&&isWallstreet&&c.vidiqApproved===true&&captions){
@@ -340,7 +369,18 @@ export function createTextRuntime({store,discovery,summarizer,telegram,captions,
         // CEO 발언 영상: 프로그램 처리 뒤 남는 Supadata 여유로 최대 1편. 실패해도 유튜브 요약 결과에 영향 없음.
         let ceoVideo={status:'ceo_video_disabled'};
         try{ceoVideo=await runCeoVideoStep({s,save,now,c,discovery:ceoDiscovery,supadata,extractor:ceoExtractor});}catch{ceoVideo={status:'ceo_video_error'};}
-        if(manualRunId)s.text.manualRuns[manualRunId]={status:'completed',startedAt:now,completedAt:clock()};await save();return {status:'processed',acquisition:'routed_native_captions_and_ui_import',recoveredLock,ceoVideo,stages:Object.fromEntries(Object.entries(s.videos).map(([id,r])=>[id,r.stage]))};
+        const published=new Set(publicSummaryLibrary(s,reviewedVideoSummaries()).videos.map(v=>v.id));
+        const reconciliation=s.text.reconciliation?{...s.text.reconciliation,
+          channels:Object.fromEntries(Object.entries(s.text.reconciliation.channels).map(([channel,entry])=>[
+            channel,{...entry,publication:Object.fromEntries((entry.ids||[]).map(id=>[id,published.has(id)?'published':s.videos[id]?.stage||'not_discovered']))},
+          ]))}:undefined;
+        if(reconciliation){
+          reconciliation.uiPendingCount=Object.values(s.videos).filter(r=>
+            r.stage==='text_waiting'&&r.programmes?.some(usesYouTubeUiCaptions)&&Boolean(r.video?.id)&&!published.has(r.video.id)
+          ).length;
+          s.text.reconciliation=reconciliation;
+        }
+        if(manualRunId)s.text.manualRuns[manualRunId]={status:'completed',startedAt:now,completedAt:clock()};await save();return {status:'processed',reconciliation,acquisition:'routed_native_captions_and_ui_import',recoveredLock,ceoVideo,stages:Object.fromEntries(Object.entries(s.videos).map(([id,r])=>[id,r.stage]))};
       },{recoverStale:Boolean(manualRunId)});}
   };
 }

@@ -31,7 +31,6 @@ export function NasdaqNetChart({ data }: { data: Cot }) {
       <text x="67" y="133" fontSize="10" fill="#cbd5e1">{first}</text>
       <text x="352" y="133" textAnchor="end" fontSize="10" fill="#cbd5e1">{data.latest.date}</text>
     </svg>
-    <p className="mt-2 text-xs text-slate-300">{t('CFTC 신고대상 합계 · 선물만 · 단위: 계약', 'CFTC reportable positions · Futures only · Contracts')} · <a className="text-cyan-300 underline" href={data.source} target="_blank" rel="noopener noreferrer">{t('원자료', 'Source')}</a></p>
   </>;
 }
 

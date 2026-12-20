@@ -136,7 +136,7 @@ export default function App() {
           <SystemHealthMenu />
         ) : (<>
         <div className="news-filters mb-3 flex min-w-0 flex-col gap-2 sm:mb-4 sm:flex-row sm:items-center sm:gap-3">
-          <CompanyTabs companies={companies} selectedCompany={selectedCompany} onSelectCompany={setSelectedCompany} events={events} />
+          <CompanyTabs companies={companies} selectedCompany={selectedCompany} onSelectCompany={setSelectedCompany} />
           <FilterBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
         </div>
 

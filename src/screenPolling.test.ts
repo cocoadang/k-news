@@ -8,7 +8,45 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import App from './App';
 import { EventDetailModal } from './components/EventDetailModal';
-import type { NewsEvent } from './types';
+import { CompanyTabs } from './components/CompanyTabs';
+import { MarketScheduleCalendar } from './components/MarketScheduleCalendar';
+import type { CompanyProfile, NewsEvent } from './types';
+
+test('news company chips retain only names and YouTube channels use the same no-wrap scroll row', () => {
+  const companies = [
+    { id: 'spacex', name: 'SpaceX', enabled: true, color: '#fff' },
+    { id: 'tsla', name: 'Tesla', enabled: true, color: '#c33' },
+  ] as CompanyProfile[];
+  const news = renderToStaticMarkup(createElement(CompanyTabs, {
+    companies, selectedCompany: 'tsla', onSelectCompany: () => {},
+  }));
+  assert.match(news, /<button[^>]*aria-pressed="false"[^>]*><span[^>]*><\/span><span>SpaceX<\/span><\/button>/);
+  assert.match(news, /<button[^>]*aria-pressed="true"[^>]*><span[^>]*><\/span><span>Tesla<\/span><\/button>/);
+  assert.doesNotMatch(news, />\s*\d+\s*</);
+  assert.match(news, /overflow-x-auto/);
+  assert.match(news, /flex-nowrap/);
+  assert.match(news, /whitespace-nowrap/);
+  assert.match(news, /focus-visible:ring-2/);
+  const youtube = readFileSync(new URL('./components/YoutubeMenu.tsx', import.meta.url), 'utf-8');
+  assert.ok(youtube.includes("<ChipRow label={t('프로그램 필터','Programme filter')}>"));
+  assert.ok(youtube.includes("Object.entries({all:t('전체','All'),...programmes})"));
+  assert.ok(youtube.includes("aria-pressed={filter===key} onClick={()=>setFilter(key)}"));
+});
+
+test('calendar marks the KST date separately from the selected event at Seoul midnight', t => {
+  t.mock.timers.enable({apis: ['Date'], now: new Date('2026-12-19T14:59:59Z')});
+  const renderCalendar = () => renderToStaticMarkup(createElement(MarketScheduleCalendar));
+  const before = renderCalendar();
+  assert.match(before, /aria-current="date"[^>]*ring-amber-300[^>]*>19<span[^>]*>(?:오늘|Today)<\/span>/);
+  assert.match(before, /<button[^>]*aria-label="2026-12-23[^"]*"[^>]*aria-pressed="true"/);
+  t.mock.timers.setTime(new Date('2026-12-19T15:00:00Z'));
+  const after = renderCalendar();
+  assert.match(after, /aria-current="date"[^>]*ring-amber-300[^>]*>20<span[^>]*>(?:오늘|Today)<\/span>/);
+  assert.match(after, /<button[^>]*aria-label="2026-12-23[^"]*"[^>]*aria-pressed="true"/);
+  assert.equal((after.match(/aria-current="date"/g) ?? []).length, 1);
+  t.mock.timers.setTime(new Date('2026-12-23T00:00:00Z'));
+  assert.match(renderCalendar(), /<button[^>]*aria-label="2026-12-23[^"]*"[^>]*aria-pressed="true" aria-current="date"[^>]*ring-amber-300[^>]*>23<span[^>]*>(?:오늘|Today)<\/span>/);
+});
 
 test('visible screen refreshes each minute, pauses hidden, resumes immediately, and cleans up', t => {
   t.mock.timers.enable({ apis: ['setInterval'] });
@@ -143,7 +181,7 @@ test('strategy positioning shows just the open net chart with two labeled series
   assert.match(markup, /<svg.*role="img"/);
   assert.match(markup, /자산운용사·기관/);
   assert.match(markup, /레버리지 펀드/);
-  assert.match(markup, /CFTC 신고대상 합계/);
+  assert.doesNotMatch(markup, /CFTC 신고대상 합계|CFTC reportable positions|원자료|href=/);
   assert.equal((markup.match(/<circle /g) ?? []).length, 4);
   assert.doesNotMatch(markup, /<(?:table|dl|details)\b|직전 대비|기준일별 값/);
 });

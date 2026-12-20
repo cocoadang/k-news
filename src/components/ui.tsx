@@ -28,4 +28,10 @@ export function CollectButton({ onClick, busy = false, label }: { onClick: () =>
 export const chipClass = (on: boolean) =>
   `inline-flex min-h-[44px] sm:min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
     on ? 'border-cyan-500 bg-cyan-950 text-white' : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'}`;
-export const chipCountClass = 'rounded-full bg-slate-800 px-1.5 text-xs font-medium text-slate-300';
+export function ChipRow({label, children}: {label: string; children: React.ReactNode}) {
+  return <div role="group" aria-label={label} className="min-w-0 max-w-full overflow-x-auto scrollbar-none">
+    <div className="flex w-max min-w-full flex-nowrap items-center gap-1.5 whitespace-nowrap p-0.5 sm:gap-2">
+      {children}
+    </div>
+  </div>;
+}

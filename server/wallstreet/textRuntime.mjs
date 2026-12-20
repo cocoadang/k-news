@@ -1,3 +1,4 @@
+import {canStartFastPilot,FAST_WORKER_MS} from './config.mjs';
 import {publicSummaryLibrary} from './library.mjs';
 import {createHash} from 'node:crypto';
 import {telegramOutbox} from './telegramDigest.mjs';
@@ -128,9 +129,10 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         return {status:'imported'};
       });
     },
-    async run({manualRunId,fastLane=false}={}){if(fastLane&&(c.fastLaneEnabled!==true||manualRunId))return {status:'fast_lane_disabled'};if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
+    async run({manualRunId,fastLane=false}={}){if(fastLane&&(c.fastLaneEnabled!==true||manualRunId))return {status:'fast_lane_disabled'};if(fastLane&&!canStartFastPilot(c.fastPilotEndsAt,clock()))return {status:'fast_pilot_window_closed'};if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
       return store.exclusive(async(s,save,{recoveredLock=false}={})=>{const now=clock();s.text ||= {coverage:{}};s.text.coverage ||= {};
         if(fastLane){
+          if(!canStartFastPilot(c.fastPilotEndsAt,now))return {status:'fast_pilot_window_closed'};
           if(s.text.lastFastLaneAt&&now-s.text.lastFastLaneAt<FAST_LANE_INTERVAL_MS)return {status:'fast_lane_throttled'};
           s.text.lastFastLaneAt=now;await save();
         }
@@ -317,7 +319,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
               const account=journal=>{if(accounted)return;accounted=true;const refunded=settleReservation(s,held,journal);r.summarySpentMicros=(r.summarySpentMicros||0)+held.amount-refunded;};
               r.stage='text_summary_inflight';delete r.hold;await save();
               try{r.summaryCheckpoint ||= {};const result=await summarizer.summarize({instruction:TEXT_INSTRUCTION,video:r.video,segments:r.transcript,maxCostMicros:amount,checkpoint:r.summaryCheckpoint,saveCheckpoint:save,
-                  ...(fastLane?{deadlineAt:now+150_000}:{})});
+                  ...(fastLane?{deadlineAt:Math.min(now+FAST_WORKER_MS,c.fastPilotEndsAt)}:{})});
                 account(result?.validationJournal);
                 const message=c.summaryProtocol==='evidence_ids_v1'?renderGroundedBrief(r.video,result):renderBrief(r.video,r.transcript,result);
                 r.summaryCandidate=result;

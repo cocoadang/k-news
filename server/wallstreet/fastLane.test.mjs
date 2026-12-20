@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PROGRAMMES} from './programmes.mjs';
-import {wallstreetConfig} from './config.mjs';
+import {canStartFastPilot,FAST_PILOT_MAX_MS,FAST_WORKER_MS,parseFastPilotDeadline,wallstreetConfig} from './config.mjs';
 import {emptyState} from './core.mjs';
 import {lunaSummarizer} from './lunaSummary.mjs';
 import {verifyDiscoveredVideo} from './uploadsDiscovery.mjs';
@@ -25,7 +25,7 @@ test('optional fast job uses the same authentication gate and invalidates the pu
 
 test('fast lane preserves the normal slot, retains caption-pending rows, rejects nonregular or wrong-channel metadata, and summarizes only the newest ready UI caption',async()=>{
  let now=now0, state=emptyState(), fetches=0, confirms=0;const summaries=[];
- const c={...wallstreetConfig,enabled:true,fastLaneEnabled:true,activatedAt:now0-86400000,
+ const c={...wallstreetConfig,enabled:true,fastLaneEnabled:true,fastPilotEndsAt:now0+FAST_PILOT_MAX_MS,activatedAt:now0-86400000,
   summaryProtocol:'legacy',deliveryApproved:true,summaryApproved:true,combinedTokenCapVerified:true};
  const ids={pending:'testPending',short:'testShort01',members:'testMember1',wrong:'testWrong01',
   newer:'testNewest1',older:'testOlder01',archive:'testArchive'};
@@ -88,4 +88,20 @@ test('independent regular check rejects completed YouTube livestream archives',a
  assert.equal(await verifyDiscoveredVideo(video,{...deps,strictRegular:true}),null);
  delete item.liveStreamingDetails;
  assert.equal((await verifyDiscoveredVideo(video,{...deps,strictRegular:true})).id,video.id);
+});
+
+test('48h pilot rejects missing, invalid, overlong and expiring allocations without a store or provider call',async()=>{
+ const end=now0+FAST_PILOT_MAX_MS;
+ assert.equal(parseFastPilotDeadline(String(end)),end);
+ for(const value of [undefined,'',String(end)+'x','9999999999999999'])assert.equal(parseFastPilotDeadline(value),null);
+ assert.equal(canStartFastPilot(end,now0),true);
+ assert.equal(canStartFastPilot(end,now0-1),false);
+ assert.equal(canStartFastPilot(end,end-FAST_WORKER_MS),true);
+ assert.equal(canStartFastPilot(end,end-FAST_WORKER_MS+1),false);
+ for(const deadline of [null,NaN,now0-1,now0+FAST_PILOT_MAX_MS+1]){
+  const r=createTextRuntime({clock:()=>now0,config:{...wallstreetConfig,enabled:true,fastLaneEnabled:true,fastPilotEndsAt:deadline},
+   store:{exclusive(){assert.fail('must not claim a lock');}},
+   discovery:{list(){assert.fail('must not call YouTube');}}});
+  assert.equal((await r.run({fastLane:true})).status,'fast_pilot_window_closed');
+ }
 });

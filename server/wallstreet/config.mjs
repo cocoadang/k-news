@@ -5,6 +5,10 @@ const enabled=process.env.KNEWS_YOUTUBE_ENABLED==='true';
 // Collection may look back to 10/29 00:00 KST; the 48-hour discovery window still bounds how old a video can be.
 export const DISCOVERY_BACKFILL_FROM=Date.parse('2026-10-28T15:00:00Z');
 export function activationFloor(value){const t=value?Date.parse(value):NaN;return Number.isFinite(t)?Math.min(t,DISCOVERY_BACKFILL_FROM):null;}
+export const FAST_PILOT_MAX_MS=48*60*60*1000;
+export const FAST_WORKER_MS=150_000;
+export function parseFastPilotDeadline(value){const t=/^\d{13}$/.test(value??'')?Number(value):NaN;return Number.isSafeInteger(t)?t:null;}
+export function canStartFastPilot(endsAt,now){return Number.isSafeInteger(endsAt)&&Number.isFinite(now)&&endsAt-now>=FAST_WORKER_MS&&endsAt-now<=FAST_PILOT_MAX_MS;}
 export const wallstreetConfig=Object.freeze({enabled,intervalMs:null,activatedAt:activationFloor(process.env.KNEWS_YOUTUBE_ACTIVATED_AT),
   summaryProtocol:'evidence_ids_v1',
   telegramDigestApproved:true,
@@ -17,6 +21,7 @@ export const wallstreetConfig=Object.freeze({enabled,intervalMs:null,activatedAt
   automaticSummaryRetries:false,
   automaticSummaryRetryOnce:true,
   fastLaneEnabled:process.env.KNEWS_YOUTUBE_FAST_LANE_ENABLED==='true',
+  fastPilotEndsAt:parseFastPilotDeadline(process.env.KNEWS_YOUTUBE_FAST_PILOT_ENDS_AT_MS),
   dailyCheckTimes:Object.freeze(['03:00','09:00','15:00','21:00']),scheduleTimeZone:'Asia/Seoul',
   // Supplement these already-sent summaries once per version bump, web only (no Telegram), reusing the stored result.
   resummarize:Object.freeze({version:2,ids:Object.freeze([])}),

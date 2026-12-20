@@ -352,3 +352,34 @@ test('a quota-held Wall Street episode remains eligible after 48h and uses free 
  assert.equal(x.store.state.videos[id].stage,'text_summary');
  assert.equal(x.store.state.supadata.used,1);
 });
+
+test('official reconciliation durably restores UI gaps, authenticates late imports and verifies public coverage without Telegram',async()=>{
+ const day=86400000;
+ let current=Date.parse('2026-12-19T06:00:00+09:00'),checks=0;
+ const v={...video('missedUI001'),channelId:INVESTING_CHANNELS[0].channelId,publishedAt:current-3*day,durationSeconds:1140};
+ const x=setup({deliveryMode:'immediate',recipient:PUBLIC_CHANNEL_ID});
+ x.deps.clock=()=>current;
+ x.deps.discovery={list:async()=>[]};
+ x.deps.reconciliationDiscovery={list:async channel=>{
+   checks++;const result=channel===v.channelId?[v]:[];result.coverageComplete=true;return result;
+ }};
+ let refreshed;
+ x.deps.verifyDiscoveredVideo=async (candidate,time,late)=>{assert.equal(candidate.id,v.id);assert.equal(time,current);assert.equal(late,true);return refreshed;};
+ let runtime=x.run(),r=await runtime.run(),first=checks;
+ assert.equal(r.reconciliation.channels[v.channelId].publication[v.id],'text_waiting');
+ await runtime.run();assert.equal(checks,first);
+ current+=8*day;
+ runtime=x.run();
+ await runtime.run();
+ assert.equal(x.store.state.videos[v.id].stage,'text_waiting');
+ const input={videoId:v.id,provenance:{method:'youtube_ui',videoId:v.id},
+   text:['YouTube transcript','Video ID: '+v.id,...Array.from({length:20},(_,i)=>`[${i}:00] 수요 증가`)].join('\n')};
+ await assert.rejects(runtime.importTranscript(input),/import_provenance/);
+ refreshed=v;
+ assert.equal((await runtime.importTranscript(input)).status,'imported');
+ await runtime.run();
+ assert.equal(x.store.state.videos[v.id].stage,'sent');
+ assert.ok(x.store.state.videos[v.id].parts.every(p=>p.webOnly===true));
+ assert.equal(x.sent.length,0);
+ assert.equal((await runtime.importTranscript(input)).status,'already_recorded');
+});

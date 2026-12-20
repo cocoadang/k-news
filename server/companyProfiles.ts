@@ -54,11 +54,51 @@ export interface CompanyProfile {
   updatedAt?: string;
 }
 
+export const TOP10_ADDITIONAL_COMPANIES: CompanyProfile[] = [
+  {
+    id: 'aapl', name: 'Apple', ticker: 'AAPL', color: '#94a3b8',
+    coreBusinesses: ['iPhone', 'Apple Services', 'Apple Silicon', 'Apple Intelligence'],
+    searchKeywords: ['Apple iPhone', 'Apple Services', 'Apple Silicon', 'Apple Intelligence', 'Apple earnings'],
+    importantKeywords: ['iPhone', 'Apple Intelligence', 'App Store', 'Apple Silicon', 'services revenue', 'supply chain'],
+  },
+  {
+    id: 'amzn', name: 'Amazon', ticker: 'AMZN', color: '#f59e0b',
+    coreBusinesses: ['Amazon Web Services', 'Amazon retail', 'Amazon Ads', 'Trainium'],
+    searchKeywords: ['Amazon AWS', 'Amazon retail', 'Amazon Ads', 'Amazon Trainium', 'Amazon earnings'],
+    importantKeywords: ['AWS', 'Trainium', 'Bedrock', 'retail sales', 'Amazon Ads', 'data center'],
+  },
+  {
+    id: 'ant', name: 'Anthropic', ticker: 'ANT', color: '#d97757',
+    coreBusinesses: ['Claude', 'Claude Code', 'Claude Enterprise', 'AI inference'],
+    searchKeywords: ['Anthropic Claude', 'Anthropic enterprise', 'Anthropic IPO', 'Anthropic funding', 'Anthropic compute'],
+    importantKeywords: ['Claude', 'enterprise', 'API', 'revenue', 'funding', 'AI infrastructure'],
+  },
+  {
+    id: 'avgo', name: 'Broadcom', ticker: 'AVGO', color: '#ef4444',
+    coreBusinesses: ['Custom AI accelerators', 'Ethernet networking', 'VMware'],
+    searchKeywords: ['Broadcom custom AI chip', 'Broadcom Ethernet', 'Broadcom VMware', 'Broadcom earnings'],
+    importantKeywords: ['AI revenue', 'custom silicon', 'ASIC', 'Ethernet', 'VMware', 'guidance'],
+  },
+  {
+    id: 'meta', name: 'Meta', ticker: 'META', color: '#1686f7',
+    coreBusinesses: ['Meta Ads', 'Meta AI', 'Instagram', 'Reality Labs'],
+    searchKeywords: ['Meta Platforms earnings', 'Meta AI capex', 'Meta advertising', 'Instagram advertising', 'Meta Reality Labs'],
+    importantKeywords: ['advertising revenue', 'Meta AI', 'Instagram', 'Reality Labs', 'AI glasses', 'data center'],
+  },
+].map(profile => ({
+  ...profile,
+  enabled: true,
+  version: 1,
+  autoWeeklyRenewalEnabled: false,
+  lowImportanceKeywords: [],
+  renewalHistory: [],
+}));
+
 export const INITIAL_COMPANIES: CompanyProfile[] = [
   {
     id: 'spacex',
     name: 'SpaceX',
-    ticker: 'SpaceX (Private)',
+    ticker: 'SPCX',
     color: '#0ea5e9', // cyan-500
     searchKeywords: [
       'SpaceX Starship',
@@ -220,4 +260,5 @@ export const INITIAL_COMPANIES: CompanyProfile[] = [
     competitorKeywords: ['AMD Instinct', 'Intel Gaudi', 'Google TPU', 'AWS Trainium', 'Meta MTIA'],
     enabled: true,
   },
+  ...TOP10_ADDITIONAL_COMPANIES,
 ];

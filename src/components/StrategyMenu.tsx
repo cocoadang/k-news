@@ -2,7 +2,8 @@ import { NasdaqPositioning } from './NasdaqPositioning';
 import {MarketScheduleCalendar} from './MarketScheduleCalendar';
 import {LineChart, type Line} from './StrategyLineChart';
 import {useStrategyData, type Backtest, type Live, type Strat, type Variant} from './useStrategyData';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useId, useMemo, useRef, useState} from 'react';
+import {ChevronRight, X} from 'lucide-react';
 import {chipClass} from './ui';
 import {tripodVariants, tripodLiveSeed} from './tripodBacktest';
 import {useLang, tr, getLang} from '../i18n';
@@ -96,14 +97,21 @@ function ComparisonTable({head, shortHead, rows, historical = false, columnWidth
 
 const card = 'strategy-card min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:p-5';
 
-function Kpi({title, value, average, tone}: {title: string; value: string; average: string; tone?: 'ok' | 'warn' | 'bad'}) {
+function Kpi({title, value, average, tone, historyLabel, onOpen}: {
+  title: string; value: string; average: string; tone?: 'ok' | 'warn' | 'bad'; historyLabel: string; onOpen: () => void;
+}) {
   const {t} = useLang();
+  const valuesId = useId();
   const color = tone === 'bad' ? 'text-rose-300' : tone === 'warn' ? 'text-amber-300' : tone === 'ok' ? 'text-emerald-300' : 'text-white';
-  return <div className="strategy-kpi h-full min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2.5 sm:px-3.5 sm:py-3">
-    <p className="pr-4 text-xs leading-4 text-slate-400">{title}</p>
-    <p className={`mt-1 text-xl font-bold leading-6 tabular-nums ${color}`}>{value}</p>
-    <p className="mt-0.5 text-xs leading-4 tabular-nums text-slate-400">{t('평균', 'Mean')} {average}</p>
-  </div>;
+  return <button type="button" aria-haspopup="dialog" aria-label={historyLabel} aria-describedby={valuesId} onClick={onOpen}
+    className="strategy-kpi relative min-w-0 cursor-pointer rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2.5 text-left hover:border-cyan-400/60 focus-visible:outline focus-visible:outline-cyan-400 sm:px-3.5 sm:py-3">
+    <span className="block pr-4 text-xs leading-4 text-slate-400">{title}</span>
+    <span id={valuesId} className="block">
+      <span className={`mt-1 block text-xl font-bold leading-6 tabular-nums ${color}`}>{value}</span>
+      <span className="mt-0.5 block text-xs leading-4 tabular-nums text-slate-400">{t('평균', 'Mean')} {average}</span>
+    </span>
+    <ChevronRight aria-hidden="true" className="absolute right-2 top-2.5 size-3.5 text-slate-400"/>
+  </button>;
 }
 
 export function StrategyMenu() {
@@ -156,6 +164,7 @@ const indicatorHistory = {
 } as const;
 
 type IndicatorHistoryKey = keyof typeof indicatorHistory;
+type MarketHistoryKey = 'drawdown' | IndicatorHistoryKey;
 
 const fearGreedBands: Record<string, {labelKo: string; cutoff: string; range: string}> = {
   'extreme fear': {labelKo: '극단적공포', cutoff: '<25', range: '0–<25'},
@@ -187,9 +196,7 @@ function annualEntryRate(count: number, start: string, end: string) {
 function IndicatorHistory({indicator}: {indicator: IndicatorHistoryKey}) {
   const {t} = useLang();
   const history = indicatorHistory[indicator];
-  return <section id="indicator-history" className={`${card} col-span-full`}>
-    <h3 className="text-sm font-semibold text-white">{t('과거 발생 통계', 'Historical threshold entries')} · {indicator === 'vix' ? 'VIX' : indicator === 'fear' ? 'Fear & Greed' : 'QQQ RSI(14)'}</h3>
-    <div className="mt-2"><ComparisonTable head={[t('구간', 'Threshold'), t('발생 횟수', 'Entries'), t('발생 빈도', 'Frequency'), t('최근 도달일', 'Last entry'), t('간격 중앙값', 'Median gap')]}
+  return <ComparisonTable head={[t('구간', 'Threshold'), t('발생 횟수', 'Entries'), t('발생 빈도', 'Frequency'), t('최근 도달일', 'Last entry'), t('간격 중앙값', 'Median gap')]}
       shortHead={[t('구간', 'Threshold'), t('횟수', 'Count'), t('빈도', 'Rate'), t('최근일', 'Last date'), t('중앙값', 'Median')]} columnWidths={indicator === 'fear'
         ? ['w-[29%] sm:w-[24%]', 'w-[10%] sm:w-[19%]', 'w-[18%] sm:w-[19%]', 'w-[25%] sm:w-[19%]']
         : ['w-[21%] sm:w-[24%]', 'w-[13%] sm:w-[19%]', 'w-[20%] sm:w-[19%]', 'w-[25%] sm:w-[19%]']}
@@ -202,17 +209,75 @@ function IndicatorHistory({indicator}: {indicator: IndicatorHistoryKey}) {
           {value: date ?? '—'},
           {value: median === null ? '—' : t(`${median}일`, `${median} days`)},
         ],
-      }))}/></div>
-  </section>;
+      }))}/>;
 }
 
-function IndicatorHistoryButton({label, open, onToggle}: {label: string; open: boolean; onToggle: () => void}) {
-  return <button type="button" aria-expanded={open} aria-controls={open ? 'indicator-history' : undefined}
-    aria-label={label}
-    className="absolute inset-0 cursor-pointer rounded-xl text-slate-400 hover:ring-1 hover:ring-cyan-400/60 focus-visible:outline focus-visible:outline-cyan-400"
-    onClick={onToggle}>
-    <span aria-hidden="true" className="absolute right-2 top-2 text-xs">{open ? '▴' : '▾'}</span>
-  </button>;
+function DrawdownHistory() {
+  const {t} = useLang();
+  return <>
+    <p className="mb-2 text-xs tabular-nums text-slate-400">{dot(drawdownHistoryPeriod.start)}~{dot(drawdownHistoryPeriod.end)}</p>
+    <ComparisonTable head={[
+      t('전고점 대비 하락폭', 'Drawdown from peak'),
+      t('발생 횟수', 'Entries'),
+      t('발생 빈도', 'Frequency'),
+      t('최근 도달일', 'Last entry'),
+      t('간격 중앙값', 'Median gap'),
+    ]}
+      shortHead={[t('구간', 'Threshold'), t('횟수', 'Count'), t('빈도', 'Rate'), t('최근일', 'Last date'), t('중앙값', 'Median')]}
+      columnWidths={['w-[21%] sm:w-[24%]', 'w-[13%] sm:w-[19%]', 'w-[20%] sm:w-[19%]', 'w-[25%] sm:w-[19%]']}
+      rows={([
+        [10, 35, '2026-11-02', t('약 7개월', '≈7 months')],
+        [20, 8, '2025-04-04', t('약 2.8년', '≈2.8 years')],
+        [30, 4, '2022-06-13', t('약 9.5년', '≈9.5 years')],
+        [40, 1, '2000-11-20', '—'],
+        [50, 1, '2000-12-20', '—'],
+      ] as const).map(([threshold, count, date, median]) => ({
+        key: threshold, title: `−${threshold}%`,
+        cells: [
+          {value: count},
+          {value: <span className="whitespace-normal">{annualEntryRate(count, drawdownHistoryPeriod.start, drawdownHistoryPeriod.end)}<wbr/>{t('회/년', '/year')}</span>},
+          {value: date},
+          {value: median},
+        ],
+      }))}/>
+  </>;
+}
+
+function isBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const {left, right, top, bottom} = event.currentTarget.getBoundingClientRect();
+  return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+}
+
+function MarketHistoryDialog({indicator, title, onClose}: {indicator: MarketHistoryKey; title: string; onClose: () => void}) {
+  const {t} = useLang();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const pressedBackdrop = useRef(false);
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+  }, []);
+  return <dialog ref={dialog} aria-labelledby={titleId} onClose={onClose}
+    className="m-auto max-h-[calc(100dvh_-_1.5rem)] w-[calc(100%_-_1.5rem)] max-w-3xl overflow-auto overscroll-contain rounded-2xl border border-slate-700 bg-slate-900 text-slate-200 shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+    onPointerDown={event => { pressedBackdrop.current = isBackdrop(event); }}
+    onClick={event => {
+      if (pressedBackdrop.current && isBackdrop(event)) event.currentTarget.close();
+      pressedBackdrop.current = false;
+    }}>
+    <header className="sticky top-0 flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-3 py-1 sm:px-4">
+      <h2 id={titleId} className="text-sm font-semibold text-white sm:text-base">{title}</h2>
+      <form method="dialog">
+        <button autoFocus aria-label={t('닫기', 'Close')}
+          className="inline-flex size-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white focus-visible:outline focus-visible:outline-cyan-400">
+          <X aria-hidden="true" className="size-5"/>
+        </button>
+      </form>
+    </header>
+    <div className="p-3 sm:p-4">
+      {indicator === 'drawdown' ? <DrawdownHistory/> : <IndicatorHistory indicator={indicator}/>}
+    </div>
+  </dialog>;
 }
 
 const quoteDate = new Intl.DateTimeFormat('sv-SE', {
@@ -221,8 +286,7 @@ const quoteDate = new Intl.DateTimeFormat('sv-SE', {
 function MarketIndicatorCards({live}: {live: Live | null}) {
   const {t} = useLang();
   const [quotes, setQuotes] = useState<MarketIndicators | null>(null);
-  const [drawdownsOpen, setDrawdownsOpen] = useState(false);
-  const [activeIndicator, setActiveIndicator] = useState<IndicatorHistoryKey | null>(null);
+  const [activeIndicator, setActiveIndicator] = useState<MarketHistoryKey | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     let pending = false;
@@ -257,70 +321,29 @@ function MarketIndicatorCards({live}: {live: Live | null}) {
   const fg = quotes?.fearGreed?.value ?? num(m?.fearGreed?.score);
   const rsi = quotes?.rsi;
   const drawdownAverage = ndx?.drawdownAverage;
-  const toggleIndicator = (indicator: IndicatorHistoryKey) => {
-    setDrawdownsOpen(false);
-    setActiveIndicator(current => current === indicator ? null : indicator);
+  const historyLabels: Record<MarketHistoryKey, string> = {
+    drawdown: t('나스닥100 하락폭 발생 통계', 'Nasdaq-100 drawdown frequency'),
+    vix: t('VIX 과거 발생 통계', 'VIX historical entries'),
+    fear: t('Fear & Greed 과거 발생 통계', 'Fear & Greed historical entries'),
+    rsi: t('QQQ RSI 과거 발생 통계', 'QQQ RSI historical entries'),
   };
   return <>
     <div className="grid grid-cols-2 gap-2.5">
-      <div className="relative min-w-0">
-        <Kpi title={t('나스닥100 하락폭', 'Nasdaq-100 drawdown')}
-          value={dd === null ? '—' : dd === 0 ? '0.00%' : `−${dd.toFixed(2)}%`}
-          average={drawdownAverage ? `−${drawdownAverage.mean.toFixed(2)}%` : '—'}
-          tone={dd === null ? undefined : dd < 10 ? 'ok' : dd < 20 ? 'warn' : 'bad'}/>
-        <button type="button" aria-expanded={drawdownsOpen} aria-controls="nasdaq-drawdown-history"
-          aria-label={t('나스닥100 하락폭 발생 통계', 'Nasdaq-100 drawdown frequency')}
-          className="absolute inset-0 cursor-pointer rounded-xl text-slate-400 hover:ring-1 hover:ring-cyan-400/60 focus-visible:outline focus-visible:outline-cyan-400"
-          onClick={() => { setActiveIndicator(null); setDrawdownsOpen(open => !open); }}>
-          <span aria-hidden="true" className="absolute right-2 top-2 text-xs">{drawdownsOpen ? '▴' : '▾'}</span>
-        </button>
-      </div>
-      <div className="relative min-w-0">
-        <Kpi title="VIX" value={vix === null ? '—' : vix.toFixed(2)} average={indicatorHistory.vix.mean.toFixed(2)}
-          tone={vix === null ? undefined : vix < 20 ? 'ok' : vix < 30 ? 'warn' : 'bad'}/>
-        <IndicatorHistoryButton label={t('VIX 과거 발생 통계', 'VIX historical entries')} open={activeIndicator === 'vix'} onToggle={() => toggleIndicator('vix')}/>
-      </div>
-      <div className="relative min-w-0">
-        <Kpi title="Fear & Greed" value={fg === null ? '—' : fg.toFixed(1)} average={indicatorHistory.fear.mean.toFixed(2)}
-          tone={fg === null ? undefined : fg < 25 || fg > 75 ? 'bad' : fg < 45 || fg > 55 ? 'warn' : undefined}/>
-        <IndicatorHistoryButton label={t('Fear & Greed 과거 발생 통계', 'Fear & Greed historical entries')} open={activeIndicator === 'fear'} onToggle={() => toggleIndicator('fear')}/>
-      </div>
-      <div className="relative min-w-0">
-        <Kpi title={t('QQQ RSI(14) · 참고용', 'QQQ RSI(14) · Reference')}
-          value={rsi ? rsi.value.toFixed(1) : '—'} average={indicatorHistory.rsi.mean.toFixed(2)}/>
-        <IndicatorHistoryButton label={t('QQQ RSI 과거 발생 통계', 'QQQ RSI historical entries')} open={activeIndicator === 'rsi'} onToggle={() => toggleIndicator('rsi')}/>
-      </div>
-      {activeIndicator && <IndicatorHistory indicator={activeIndicator}/>}
-      <section id="nasdaq-drawdown-history" hidden={!drawdownsOpen} className={`${card} col-span-full`}>
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <h3 className="text-sm font-semibold text-white">{t('나스닥100 하락폭 발생 통계', 'Nasdaq-100 drawdown frequency')}</h3>
-          <span className="whitespace-nowrap text-xs tabular-nums text-slate-400">{dot(drawdownHistoryPeriod.start)}~{dot(drawdownHistoryPeriod.end)}</span>
-        </div>
-        <div className="mt-2 text-xs sm:text-sm"><ComparisonTable head={[
-          t('전고점 대비 하락폭', 'Drawdown from peak'),
-          t('발생 횟수', 'Entries'),
-          t('발생 빈도', 'Frequency'),
-          t('최근 도달일', 'Last entry'),
-          t('간격 중앙값', 'Median gap'),
-        ]}
-          shortHead={[t('구간', 'Threshold'), t('횟수', 'Count'), t('빈도', 'Rate'), t('최근일', 'Last date'), t('중앙값', 'Median')]} columnWidths={['w-[21%] sm:w-[24%]', 'w-[13%] sm:w-[19%]', 'w-[20%] sm:w-[19%]', 'w-[25%] sm:w-[19%]']}
-          rows={([
-            [10, 35, '2026-11-02', t('약 7개월', '≈7 months')],
-            [20, 8, '2025-04-04', t('약 2.8년', '≈2.8 years')],
-            [30, 4, '2022-06-13', t('약 9.5년', '≈9.5 years')],
-            [40, 1, '2000-11-20', '—'],
-            [50, 1, '2000-12-20', '—'],
-          ] as const).map(([threshold, count, date, median]) => ({
-            key: threshold, title: `−${threshold}%`,
-            cells: [
-              {value: count},
-              {value: annualEntryRate(count, drawdownHistoryPeriod.start, drawdownHistoryPeriod.end) + t('회/년', '/year')},
-              {value: date},
-              {value: median},
-            ],
-          }))}/></div>
-      </section>
+      <Kpi title={t('나스닥100 하락폭', 'Nasdaq-100 drawdown')}
+        value={dd === null ? '—' : dd === 0 ? '0.00%' : `−${dd.toFixed(2)}%`}
+        average={drawdownAverage ? `−${drawdownAverage.mean.toFixed(2)}%` : '—'}
+        tone={dd === null ? undefined : dd < 10 ? 'ok' : dd < 20 ? 'warn' : 'bad'}
+        historyLabel={historyLabels.drawdown} onOpen={() => setActiveIndicator('drawdown')}/>
+      <Kpi title="VIX" value={vix === null ? '—' : vix.toFixed(2)} average={indicatorHistory.vix.mean.toFixed(2)}
+        tone={vix === null ? undefined : vix < 20 ? 'ok' : vix < 30 ? 'warn' : 'bad'}
+        historyLabel={historyLabels.vix} onOpen={() => setActiveIndicator('vix')}/>
+      <Kpi title="Fear & Greed" value={fg === null ? '—' : fg.toFixed(1)} average={indicatorHistory.fear.mean.toFixed(2)}
+        tone={fg === null ? undefined : fg < 25 || fg > 75 ? 'bad' : fg < 45 || fg > 55 ? 'warn' : undefined}
+        historyLabel={historyLabels.fear} onOpen={() => setActiveIndicator('fear')}/>
+      <Kpi title="QQQ RSI(14)" value={rsi ? rsi.value.toFixed(1) : '—'} average={indicatorHistory.rsi.mean.toFixed(2)}
+        historyLabel={historyLabels.rsi} onOpen={() => setActiveIndicator('rsi')}/>
     </div>
+    {activeIndicator && <MarketHistoryDialog indicator={activeIndicator} title={historyLabels[activeIndicator]} onClose={() => setActiveIndicator(null)}/>}
   </>;
 }
 

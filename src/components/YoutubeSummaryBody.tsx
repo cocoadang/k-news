@@ -6,17 +6,24 @@ import './youtubeSummary.css';
 export function YoutubeSummaryBody({text,videoId}:{text:string;videoId:string}) {
   const blocks=parseSummary(text,videoId);
   const headings=summaryTopics(blocks,videoId);
+  const evidenceIndices = new Set(headings.flatMap(heading => heading.evidence.map(link => link.index)));
   let topic=0;
   return <div className="youtube-reading">
-    {headings.length>0&&<nav className="youtube-toc" aria-label={tr('요약 주제 바로가기','Jump to topic')}><details open>
-      <summary>{tr('주제와 타임스탬프','Topics and timestamps')}</summary>
+    {headings.length>0&&<nav className="youtube-toc" aria-label={tr('요약 주제 바로가기','Jump to topic')}>
       <ol>{headings.map(h=><li key={h.id} className="youtube-topic-row">
         <a href={`#${h.id}`}><span>{h.number}</span>{h.text}</a>
         {h.time&&<a className="youtube-topic-time" href={h.time.url} target="_blank" rel="noopener noreferrer" aria-label={`${h.text} · ${h.time.text}`}>{h.time.text} ↗</a>}
       </li>)}</ol>
-    </details></nav>}
+    </nav>}
     <div className="youtube-prose">{blocks.map((block,i)=>{
-      if(block.kind==='heading') return <h3 id={`topic-${videoId}-${topic++}`} key={i}><span>{block.number.padStart(2,'0')}</span><span className="youtube-h3-text">{block.text}</span></h3>;
+      if (block.kind === 'heading') {
+        const heading = headings[topic++];
+        return <div className="youtube-heading-row" key={i}>
+          <h3 id={heading.id}><span>{heading.number.padStart(2,'0')}</span><span className="youtube-h3-text">{heading.text}</span></h3>
+          {heading.evidence.map(link => <a className="youtube-time" key={link.index} href={link.url} target="_blank" rel="noopener noreferrer">{link.text} ↗</a>)}
+        </div>;
+      }
+      if (evidenceIndices.has(i)) return null;
       if(block.kind==='link') return <a className="youtube-time" key={i} href={block.url} target="_blank" rel="noopener noreferrer">{block.text} ↗</a>;
       return <p key={i} className={i===0&&/상세 요약$/.test(block.text)?'youtube-source-title':undefined}>{block.text.split(/(https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}(?:&t=\d+s)?)/g).map((part,j)=>new RegExp(`^https://www\\.youtube\\.com/watch\\?v=${videoId}(?:&t=\\d+s)?$`).test(part)?<a key={j} href={part} target="_blank" rel="noopener noreferrer">{part}</a>:part)}</p>;
     })}</div>

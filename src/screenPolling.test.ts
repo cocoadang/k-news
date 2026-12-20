@@ -66,6 +66,17 @@ test('company profiles follow their newest visible story and retain their order 
   assert.deepEqual(feed.filter(event => isNewsForCompany(event, 'googl')), [older]);
 });
 
+test('market-cap companies match issuer names without confusing Anthropic with Ant Group', () => {
+  const investment = { relatedCompanies: ['AWS', 'Anthropic', 'Broadcom Inc.', 'Apple', 'Meta Platforms'] };
+  assert.deepEqual(['amzn', 'ant', 'avgo', 'aapl', 'meta'].filter(id => isNewsForCompany(investment, id)),
+    ['amzn', 'ant', 'avgo', 'aapl', 'meta']);
+  assert.equal(isNewsForCompany({ relatedCompanies: ['Ant Group', 'ANT Group', 'Pineapple'] }, 'ant'), false);
+  assert.equal(isNewsForCompany({ relatedCompanies: ['Pineapple'] }, 'aapl'), false);
+  assert.equal(isNewsForCompany({ relatedCompanies: ['Meta Platforms', 'Metadata'] }, 'meta'), true);
+  assert.equal(isNewsForCompany({ relatedCompanies: ['Metadata'] }, 'meta'), false);
+  assert.equal(isNewsForCompany({ relatedCompanies: ['Claude maker (NASDAQ: ANT)'] }, 'ant'), true);
+});
+
 test('calendar highlights the current KST date without selecting the next event or adding a badge', t => {
   t.mock.timers.enable({apis: ['Date'], now: new Date('2026-12-19T14:59:59Z')});
   const renderCalendar = () => renderToStaticMarkup(createElement(MarketScheduleCalendar));

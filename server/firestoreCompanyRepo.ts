@@ -1,6 +1,6 @@
 import { getIsFirestoreAvailable, handleFirestoreError, initFirestore } from './firestoreConnection';
 import { sanitizeForFirestore } from './firestoreValues';
-import { INITIAL_COMPANIES } from './companyProfiles';
+import { INITIAL_COMPANIES, TOP10_ADDITIONAL_COMPANIES } from './companyProfiles';
 import type { CompanyProfile, CompanyRenewalHistoryEntry } from './types';
 
 export const firestoreCompanyRepo = {
@@ -60,6 +60,44 @@ export const firestoreCompanyRepo = {
       handleFirestoreError('saveCompaniesBatch', e);
     }
   },
+
+  async seedUsMarketCapCompanies(): Promise<CompanyProfile[]> {
+    if (!getIsFirestoreAvailable()) return [];
+    const db = initFirestore();
+    if (!db) return [];
+    const marker = db.collection('app_metadata').doc('us_market_cap_top10_2026_12');
+    const companies = db.collection('companies');
+    const refs = TOP10_ADDITIONAL_COMPANIES.map(company => companies.doc(company.id));
+    const spacexRef = companies.doc('spacex');
+    try {
+      return await db.runTransaction(async transaction => {
+        const migration = await transaction.get(marker);
+        const snapshots = await transaction.getAll(...refs, spacexRef);
+        const profiles = snapshots.flatMap(snapshot => snapshot.exists ? [snapshot.data() as CompanyProfile] : []);
+        if (migration.exists) return profiles;
+
+        const updatedAt = new Date().toISOString();
+        for (const [index, profile] of TOP10_ADDITIONAL_COMPANIES.entries()) {
+          if (snapshots[index].exists) continue;
+          const created = { ...profile, updatedAt };
+          transaction.create(refs[index], sanitizeForFirestore(created));
+          profiles.push(created);
+        }
+        const spacex = profiles.find(profile => profile.id === 'spacex');
+        if (spacex?.ticker === 'SpaceX (Private)') {
+          spacex.ticker = 'SPCX';
+          transaction.update(spacexRef, { ticker: spacex.ticker });
+        }
+        // Record completion so an operator can remove a profile without it being recreated at restart.
+        transaction.create(marker, { completedAt: updatedAt });
+        return profiles;
+      });
+    } catch (error) {
+      handleFirestoreError('seedUsMarketCapCompanies', error);
+      return [];
+    }
+  },
+
   // 8. Weekly Company Keyword & Business Renewal (Firestore Transactions)
   async getWeeklyRenewalBudget(weekId: string): Promise<{ usedCount: number; maxBudget: number; remaining: number }> {
     const maxBudget = 5;

@@ -82,9 +82,31 @@ export const OFFICIAL_AND_REGULATORY_FEEDS: OfficialFeedSource[] = [
   },
 ];
 
+const rankedCompanyNewsrooms: ReadonlyMap<string, string> = new Map([
+  ['aapl', 'apple.com/newsroom'],
+  ['amzn', 'aboutamazon.com/news'],
+  ['ant', 'anthropic.com/news'],
+  ['avgo', 'investors.broadcom.com/news-releases'],
+  ['meta', 'about.fb.com/news'],
+]);
+
 // Fallback search-targeted official queries on Google News for IR & Filings
 export function getCompanyOfficialQueries(company: CompanyProfile): OfficialFeedSource[] {
   const list: OfficialFeedSource[] = [];
+  const newsroom = rankedCompanyNewsrooms.get(company.id);
+
+  if (newsroom) {
+    const query = encodeURIComponent(`site:${newsroom} when:3d`);
+    return [{
+      id: `${company.id}-official-query`,
+      name: `${company.name} Official Newsroom`,
+      url: `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`,
+      type: 'official_announcement',
+      companyId: company.id,
+      credibilityScore: 10,
+      description: `${company.name} 공식 발표`,
+    }];
+  }
 
   if (company.id === 'spacex') {
     list.push({

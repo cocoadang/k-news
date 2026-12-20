@@ -2,6 +2,7 @@ import { startVisiblePolling } from './screenPolling';
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, type MouseEvent } from 'react';
 import { Header } from './components/Header';
 import { CompanyTabs } from './components/CompanyTabs';
+import { US_MARKET_CAP_SNAPSHOT } from '../shared/marketCapCompanies';
 import { FilterBar } from './components/FilterBar';
 import { EventCard } from './components/EventCard';
 import { groupNewsFeed, isNewsForCompany, orderNewsCompanies } from './newsFeed';
@@ -158,6 +159,11 @@ export default function App() {
         ) : mainView === 'system' ? (
           <SystemHealthMenu />
         ) : (<>
+        <a href={US_MARKET_CAP_SNAPSHOT.url} target="_blank" rel="noreferrer"
+          className="mb-2 inline-block text-xs text-slate-400 hover:text-cyan-300 focus-visible:text-cyan-300">
+          {t('미국 기업 시총 상위 10', 'Top 10 US companies by market cap')}
+          {' · '}{US_MARKET_CAP_SNAPSHOT.date} {t('종가', 'close')} <span aria-hidden="true">↗</span>
+        </a>
         <div className="news-filters mb-3 flex min-w-0 flex-col gap-2 sm:mb-4 sm:flex-row sm:items-center sm:gap-3">
           <CompanyTabs companies={orderedNewsCompanies} selectedCompany={selectedCompany} onSelectCompany={setSelectedCompany} />
           <FilterBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} />

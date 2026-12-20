@@ -10,6 +10,11 @@ const companyLogos = new Map([
   ['nvda', 'nvidia'],
   ['googl', 'google'],
   ['msft', 'microsoft'],
+  ['aapl', 'apple'],
+  ['amzn', 'amazon'],
+  ['ant', 'anthropic'],
+  ['avgo', 'broadcom'],
+  ['meta', 'meta'],
 ]);
 
 interface CompanyTabsProps {

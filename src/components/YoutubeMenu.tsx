@@ -103,9 +103,16 @@ export function YoutubeMenu({ linkedVideoId, onCloseLinkedVideo }: {
         if (pressedBackdrop.current && isBackdrop(event)) event.currentTarget.close();
         pressedBackdrop.current = false;
       }}>
-      <header className="flex shrink-0 items-center justify-between border-b border-slate-800 bg-slate-950/80 px-4 py-2 sm:px-6">
-        <span className="text-sm font-semibold">{t('유튜브 요약 상세', 'YouTube summary details')}</span>
-        <form method="dialog">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-slate-950/80 px-4 py-2 sm:px-6">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+          {video && <>
+            <span className="break-words text-cyan-300">{video.programmes.map(p=>programmes[p]).join(' · ')||t('코너 정보 없음','No programme info')}</span>
+            {video.publishedAt === null
+              ? <span className="text-slate-400">{date(video.publishedAt)}</span>
+              : <time className="text-slate-400" dateTime={new Date(video.publishedAt).toISOString()}>{date(video.publishedAt,video.publishedDateOnly)}</time>}
+          </>}
+        </div>
+        <form method="dialog" className="shrink-0">
           <button autoFocus aria-label={t('닫기', 'Close')} className="inline-flex size-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white focus-visible:ring-2 focus-visible:ring-cyan-400">
             <X className="size-5" aria-hidden="true" />
           </button>
@@ -113,9 +120,7 @@ export function YoutubeMenu({ linkedVideoId, onCloseLinkedVideo }: {
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
         {video ? <>
-          <p className="text-sm text-cyan-300">{video.programmes.map(p=>programmes[p]).join(' · ')||t('코너 정보 없음','No programme info')}</p>
-          <h2 id={titleId} className="mt-2 break-words text-lg font-bold leading-relaxed text-white sm:text-xl">{video.title}</h2>
-          <p className="mt-2 text-sm text-slate-400">{date(video.publishedAt,video.publishedDateOnly)}</p>
+          <h2 id={titleId} className="break-words text-lg font-bold leading-relaxed text-white sm:text-xl">{video.title}</h2>
           {video.summary && <YoutubeSummaryBody text={video.summary} videoId={video.id} />}
         </> : <>
           <h2 id={titleId} aria-live="polite" className="text-lg font-bold leading-relaxed text-white">{status === 'loading'

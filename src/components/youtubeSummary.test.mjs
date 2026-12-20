@@ -49,6 +49,28 @@ test('supervised trial topics keep source timestamps without previewing their pr
   assert.deepEqual(topics.map(topic=>[topic.text,topic.time?.text]),[['시장','0:00'],['전망',undefined]]);
 });
 
+test('each topic collects its timestamp links without moving standalone source links', () => {
+  const blocks = parseSummary([
+    'https://egloos.com/dante_kim/33881',
+    u(2),
+    '1. 시장',
+    '시장 본문',
+    u(0),
+    u(51),
+    '2. 전망',
+    '전망 본문',
+    u(149),
+    u(),
+  ].join('\n'),id);
+  const topics = summaryTopics(blocks,id);
+  assert.deepEqual(topics.map(topic=>topic.evidence.map(link=>[link.index,link.url])),[
+    [[4,u(0)],[5,u(51)]],
+    [[8,u(149)]],
+  ]);
+  assert.equal(topics[0].time.text,'0:00');
+  assert.deepEqual(topics.map(topic=>topic.id),[`topic-${id}-0`,`topic-${id}-1`]);
+});
+
 test('programme profiles rank by their newest published video and preserve ties and empty programmes', () => {
   const programmes = {empty:'빈 채널', song:'송팀장', wallstreet:'월가', crypto:'크립토', undated:'날짜 없음'};
   const videos = [

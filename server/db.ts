@@ -24,7 +24,7 @@ export const DEFAULT_CATEGORIES: NewsCategory[] = [
   '기타',
 ];
 
-export const DEFAULT_ENABLED_COMPANIES = ['spacex', 'googl', 'tsla', 'msft', 'nvda'];
+export const DEFAULT_ENABLED_COMPANIES = INITIAL_COMPANIES.filter(company => company.enabled).map(company => company.id);
 
 const DEFAULT_KEYWORDS: string[] = [
   'SpaceX Starship',
@@ -162,7 +162,7 @@ class Database {
         }
       });
 
-      let syncResult: any;
+      let syncResult: Awaited<typeof syncPromise> | null;
       try {
         syncResult = await Promise.race([syncPromise, timeoutPromise]);
       } finally {
@@ -187,7 +187,9 @@ class Database {
       }
 
       if (cloudCompanies && cloudCompanies.length > 0) {
-        this.data.companies = cloudCompanies.map(comp => {
+        const marketCapCompanies = await firestoreRepo.seedUsMarketCapCompanies();
+        const profiles = new Map([...cloudCompanies, ...marketCapCompanies].map(company => [company.id, company]));
+        this.data.companies = [...profiles.values()].map(comp => {
           const initialMatch = INITIAL_COMPANIES.find(ic => ic.id === comp.id);
           return {
             ...comp,
@@ -202,6 +204,7 @@ class Database {
         });
       } else if (getIsFirestoreAvailable()) {
         await firestoreRepo.saveCompaniesBatch(INITIAL_COMPANIES);
+        await firestoreRepo.seedUsMarketCapCompanies();
         this.data.companies = INITIAL_COMPANIES;
       }
 
@@ -323,7 +326,7 @@ class Database {
           timestamp: new Date().toISOString(),
           level: 'info',
           module: 'System',
-          message: 'Investment Intelligence Monitor initialized with 5 core investment targets (SpaceX, Google, Tesla, Microsoft, NVIDIA).',
+          message: 'Investment Intelligence Monitor initialized with the default company profiles.',
         }
       ],
       telegramSubscribers: [],

@@ -17,6 +17,8 @@ import { analyzeArticleWithGemini, suggestCompanyKeywords, runTwoStageAnalysis }
 import { rollbackCompanyKeywords,executeWeeklyCompanyRenewal,getRecentCompanyArticlesForRenewal } from './server/companyRenewal';
 import {runApprovedKeywordTest} from './server/approvedKeywordTest.mjs';
 import { projectEventAnalysisStatus } from './server/newsNoiseFilter';
+import { getMarketCapHeadline, withMarketCapHeadlines } from './server/marketCapHeadlines';
+import { isCompanyNews } from './shared/marketCapCompanies';
 import { createCeoRouter, createCeoRuntime, translatePendingHeadlines, translatePendingXPosts } from './server/ceo/routes';
 import { collectXPosts, firestoreXStore, xPostStatements, xTokenStore, validXToken, X_DEFAULT_CAP_USD } from './server/ceo/xPosts';
 import { CeoRuntime } from './server/ceo/runtime';
@@ -531,24 +533,12 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
   // 뉴스 목록: 필터 없는 기본 목록(화면이 12초마다 부름)은 미리 압축한 응답을 10초 보관 + CDN 15초 → 매번 수 MB 직렬화·압축하지 않음
   const listEvents = async (q: Record<string, unknown>) => {
     let events = (await db.getEventsForRead()).map(e => projectEventAnalysisStatus(e));
+    events = withMarketCapHeadlines(events, db.getCompanies());
     const { company, category, minImportance, impact, query, onlyImportant, telegramSent } = q as Record<string, any>;
 
     if (company && company !== 'all' && typeof company === 'string') {
       const target = company.toLowerCase().trim();
-      events = events.filter(e => {
-        const inRelated = e.relatedCompanies?.some(c =>
-          c.toLowerCase().includes(target) ||
-          (target === 'googl' && c.toLowerCase().includes('google')) ||
-          (target === 'tsla' && c.toLowerCase().includes('tesla')) ||
-          (target === 'msft' && c.toLowerCase().includes('microsoft')) ||
-          (target === 'nvda' && c.toLowerCase().includes('nvidia')) ||
-          (target === 'spacex' && c.toLowerCase().includes('spacex'))
-        );
-        const inImpacts = e.companyImpacts?.some(ci =>
-          ci.companyId.toLowerCase() === target || ci.companyName.toLowerCase().includes(target) || ci.ticker?.toLowerCase() === target
-        );
-        return inRelated || inImpacts;
-      });
+      events = events.filter(event => isCompanyNews(event, target));
     }
 
     if (category && category !== 'all') {
@@ -731,7 +721,7 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
 
   // 5. Single Event Detail (Public read)
   app.get('/api/events/:id', (req, res) => {
-    const rawEvent = db.getEventById(req.params.id);
+    const rawEvent = db.getEventById(req.params.id) || getMarketCapHeadline(req.params.id, db.getCompanies());
     if (!rawEvent) {
       return res.status(404).json({ error: 'Event not found' });
     }

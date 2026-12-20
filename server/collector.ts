@@ -4,6 +4,7 @@ import { db } from './db';
 import { firestoreRepo, getIsFirestoreAvailable, computeUrlHash, computeNormalizedTitle } from './firestore';
 import { OFFICIAL_AND_REGULATORY_FEEDS, getCompanyOfficialQueries, evaluateSourceTier } from './sources';
 import { isNoiseNewsArticle, classifyNoiseBySource } from './newsNoiseFilter';
+import { newsCompanyMatchesText, US_MARKET_CAP_SNAPSHOT } from '../shared/marketCapCompanies';
 
 const parser = new Parser({
   timeout: 8000,
@@ -290,7 +291,8 @@ export function matchCompaniesForArticle(
   snippet: string,
   companies: CompanyProfile[]
 ): { matchedCompanyIds: string[]; matchedCompanyNames: string[] } {
-  const text = (title + ' ' + snippet).toLowerCase();
+  const originalText = `${title} ${snippet}`;
+  const text = originalText.toLowerCase();
   const matchedIds: string[] = [];
   const matchedNames: string[] = [];
 
@@ -298,8 +300,10 @@ export function matchCompaniesForArticle(
     if (!company.enabled) continue;
 
     // 1. Direct company name & ticker match
-    const nameMatch = text.includes(company.name.toLowerCase()) || 
-      (company.ticker && company.ticker.length >= 2 && text.includes(company.ticker.toLowerCase()));
+    const nameMatch = US_MARKET_CAP_SNAPSHOT.companyIds.some(id => id === company.id)
+      ? newsCompanyMatchesText(company.id, originalText)
+      : text.includes(company.name.toLowerCase()) ||
+        (company.ticker && company.ticker.length >= 2 && text.includes(company.ticker.toLowerCase()));
 
     // 2. Direct search keywords match
     const keywordMatch = (company.searchKeywords || []).some(kw => {
@@ -333,6 +337,8 @@ function buildCompanyInvestmentQuery(comp: CompanyProfile): string {
   let companyClause: string;
   if (comp.id === 'googl' || comp.name.toLowerCase().includes('google') || comp.name.toLowerCase().includes('alphabet')) {
     companyClause = '(Google OR Alphabet)';
+  } else if (comp.id === 'ant') {
+    companyClause = '"Anthropic"';
   } else if (comp.name.includes('/')) {
     const parts = comp.name.split('/').map(p => p.trim()).filter(Boolean);
     companyClause = `(${parts.join(' OR ')})`;

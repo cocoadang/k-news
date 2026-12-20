@@ -89,12 +89,12 @@ export function summaryPreview(text, videoId) {
 
 export function summaryTopics(blocks, videoId) {
   const topics = [];
-  for (const block of blocks) {
-    if (block.kind === 'heading') topics.push({ ...block, id: `topic-${videoId}-${topics.length}`, time: null });
+  for (const [index, block] of blocks.entries()) {
+    if (block.kind === 'heading') topics.push({ ...block, id: `topic-${videoId}-${topics.length}`, time: null, evidence: [] });
     const active = topics.at(-1);
-    if (active && !active.time && block.kind === 'link') {
-      const seconds = new URL(block.url).searchParams.get('t');
-      if (seconds) active.time = { url: block.url, text: block.text.split(/\s/, 1)[0] };
+    if (active && block.kind === 'link' && new URL(block.url).searchParams.has('t')) {
+      active.evidence.push({ index, url: block.url, text: block.text });
+      active.time ??= { url: block.url, text: block.text.split(/\s/, 1)[0] };
     }
   }
   return topics;

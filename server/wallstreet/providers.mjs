@@ -99,6 +99,9 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
         if(!['official_rss','youtube_uploads_api'].includes(config.discoverySource||'official_rss'))throw Error('discovery_source_invalid');
       dependencies.discovery=config.discoverySource==='youtube_uploads_api'?uploadsDiscovery({approved:true,apiKey:env.YOUTUBE_API_KEY,activatedAt:config.activatedAt,fetcher}):rssDiscovery({approved:true,fetcher});
     }
+    if(!dependencies.reconciliationDiscovery&&config.discoveryApproved===true&&env.YOUTUBE_API_KEY){
+      dependencies.reconciliationDiscovery=uploadsDiscovery({approved:true,apiKey:env.YOUTUBE_API_KEY,activatedAt:config.activatedAt,fetcher,maxAgeMs:7*86400000,regularOnly:true});
+    }
     if(!dependencies.summarizer&&config.summaryApproved===true&&config.combinedTokenCapVerified===true){
       if(config.model==='gpt-6-luna'){
         dependencies.summarizer=lunaSummarizer({...config,approved:true,client:createLunaClient({apiKey:env.OPENAI_API_KEY,fetcher})});
@@ -123,7 +126,7 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
         }});
       }catch{delete dependencies.ceoDiscovery;delete dependencies.ceoExtractor;}
     }
-    return createTextRuntime({verifyDiscoveredVideo:(video,now)=>verifyDiscoveredVideo(video,{apiKey:env.YOUTUBE_API_KEY,fetcher,now}),
+    return createTextRuntime({verifyDiscoveredVideo:(video,now,knownRecovery)=>verifyDiscoveredVideo(video,{apiKey:env.YOUTUBE_API_KEY,fetcher,now,knownRecovery}),
       ...dependencies,store:new FirestoreWallstreetStore(db),config});
   }
   return {
@@ -132,7 +135,7 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
       summaryModel:config.model,summaryCredentialReady:config.model==='gpt-6-luna'?Boolean(env.OPENAI_API_KEY?.trim()):Boolean(env.GEMINI_API_KEY?.trim()),
       captionProviders:{wallstreet:config.vidiqApproved===true?'vidiq':'disabled',bullbear:config.supadataApproved===true?'supadata_native':'disabled',
         ...Object.fromEntries(PROGRAMMES.filter(p=>usesYouTubeUiCaptions(p.id)).map(p=>[p.id,'youtube_ui_import']))},automaticCaptionsReady:false}),
-    async library(){const db=getFirestore();if(!db)throw Error("store_unavailable");return summaryLibrary(await new FirestoreWallstreetStore(db).read());},
+    async library(){const db=getFirestore();if(!db)throw Error("store_unavailable");const state=await new FirestoreWallstreetStore(db).read();return {...summaryLibrary(state),...(state.text?.reconciliation?{reconciliation:state.text.reconciliation}:{})};},
     async publicLibrary(){const db=getFirestore();if(!db)throw Error('store_unavailable');return publicSummaryLibrary(await new FirestoreWallstreetStore(db).read(),reviewedVideoSummaries());},
     async sendChannelTest(videoId){
       if(!config.enabled||!config.deliveryApproved||!env.TELEGRAM_BOT_TOKEN)return {status:'disabled'};

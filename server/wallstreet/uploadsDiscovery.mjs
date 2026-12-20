@@ -1,14 +1,14 @@
 import {PROGRAMMES} from './programmes.mjs';
 const VIDEO_PARTS='snippet,contentDetails,liveStreamingDetails,status';
 
-function completedVideo(x,channelId,now,cutoff){
+function completedVideo(x,channelId,now,cutoff,regularOnly=false){
  if(x.snippet?.channelId!==channelId)return null;
  const publishedAt=Date.parse(x.snippet.publishedAt);
  const duration=x.contentDetails?.duration?.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
  if(!duration||!Number.isFinite(publishedAt)||publishedAt<cutoff||publishedAt>now)return null;
  const durationSeconds=Number(duration[1]||0)*3600+Number(duration[2]||0)*60+Number(duration[3]||0);
  const live=x.liveStreamingDetails;
- if(x.status?.privacyStatus!=='public'||x.snippet.liveBroadcastContent!=='none'||(live?.actualStartTime&&!live.actualEndTime)||Date.parse(live?.scheduledStartTime)>now||durationSeconds<=180)return null;
+ if(x.status?.privacyStatus!=='public'||x.snippet.liveBroadcastContent!=='none'||(live?.actualStartTime&&(!live.actualEndTime||regularOnly))||(regularOnly&&live?.actualEndTime)||Date.parse(live?.scheduledStartTime)>now||durationSeconds<=180)return null;
  const title=x.snippet.title||'',description=x.snippet.description||'';
  if(/쇼츠|shorts|재방송|다시\s*보기|하이라이트|클립|rebroadcast|replay/iu.test(title))return null;
  return {id:x.id,channelId,title,description,publishedAt,durationSeconds,isShort:false,isRebroadcast:false,visibility:'public',status:'completed',discoveryMethod:'youtube_uploads_api'};
@@ -26,14 +26,14 @@ async function youtubeMetadata(fetcher,apiKey,resource,params){
  return data;
 }
 
-export async function verifyDiscoveredVideo(video,{apiKey,fetcher=fetch,now=Date.now()}={}){
+export async function verifyDiscoveredVideo(video,{apiKey,fetcher=fetch,now=Date.now(),knownRecovery=false}={}){
  if(!apiKey||!video||!/^[\w-]{11}$/.test(video.id)||!PROGRAMMES.some(p=>p.channelId===video.channelId))return null;
  const data=await youtubeMetadata(fetcher,apiKey,'videos',{part:VIDEO_PARTS,id:video.id});
  const item=data.items.find(x=>x.id===video.id);
- return item?completedVideo(item,video.channelId,now,now-7*86400000):null;
+ return item?completedVideo(item,video.channelId,now,knownRecovery?0:now-7*86400000,knownRecovery):null;
 }
 // Official metadata only. No captions, content generation, retry or fallback.
-export function uploadsDiscovery({apiKey,approved=false,activatedAt,clock=Date.now,fetcher=fetch,maxAgeMs=172800000}={}){
+export function uploadsDiscovery({apiKey,approved=false,activatedAt,clock=Date.now,fetcher=fetch,maxAgeMs=172800000,regularOnly=false}={}){
  const channels=[...new Set(PROGRAMMES.map(p=>p.channelId))];
  return {async list(channelId){
   if(!approved||!apiKey||!channels.includes(channelId)||!Number.isFinite(activatedAt))throw Error('uploads_configuration');
@@ -57,15 +57,17 @@ export function uploadsDiscovery({apiKey,approved=false,activatedAt,clock=Date.n
    if(!pageToken||(data.items.length>0&&oldCount===data.items.length)){complete=true;break;}
    if(typeof pageToken!=='string'||pageToken.length>4096||tokens.has(pageToken))throw Error('uploads_pagination');tokens.add(pageToken);
   }
-  const videos=[],all=[...ids],returned=new Set();
+  const videos=[],all=[...ids],returned=new Set(),metadataSeen=new Set();
   for(let start=0;start<all.length;start+=50){
    const data=await get('videos',{part:VIDEO_PARTS,id:all.slice(start,start+50).join(',')});
    for(const x of data.items){
     if(!ids.has(x.id)||returned.has(x.id))continue;
-    const video=completedVideo(x,channelId,now,cutoff);
+    if(x.snippet?.channelId===channelId)metadataSeen.add(x.id);
+    const video=completedVideo(x,channelId,now,cutoff,regularOnly);
     if(video){returned.add(x.id);videos.push(video);}
    }
   }
-  videos.coverageComplete=complete;videos.coverage={method:'youtube_uploads_api',maxPages:3,maxRequests:7,requests,cutoff,complete};return videos;
+  const metadataMissing=ids.size-metadataSeen.size;complete=complete&&!metadataMissing;
+  videos.coverageComplete=complete;videos.coverage={method:'youtube_uploads_api',maxPages:3,maxRequests:7,requests,cutoff,complete,...(metadataMissing?{metadataMissing}:{})};return videos;
  }};
 }

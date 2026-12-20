@@ -304,7 +304,8 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
               let accounted=false;
               const account=journal=>{if(accounted)return;accounted=true;const refunded=settleReservation(s,held,journal);r.summarySpentMicros=(r.summarySpentMicros||0)+held.amount-refunded;};
               r.stage='text_summary_inflight';delete r.hold;await save();
-              try{r.summaryCheckpoint ||= {};const result=await summarizer.summarize({instruction:TEXT_INSTRUCTION,video:r.video,segments:r.transcript,maxCostMicros:amount,checkpoint:r.summaryCheckpoint,saveCheckpoint:save});
+              try{r.summaryCheckpoint ||= {};const result=await summarizer.summarize({instruction:TEXT_INSTRUCTION,video:r.video,segments:r.transcript,maxCostMicros:amount,checkpoint:r.summaryCheckpoint,saveCheckpoint:save,
+                  ...(fastLane?{deadlineAt:now+150_000}:{})});
                 account(result?.validationJournal);
                 const message=c.summaryProtocol==='evidence_ids_v1'?renderGroundedBrief(r.video,result):renderBrief(r.video,r.transcript,result);
                 r.summaryCandidate=result;

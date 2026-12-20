@@ -1,4 +1,5 @@
 import json,os,subprocess,time,urllib.request,urllib.error,re
+from urllib.parse import urlsplit
 P='gen-lang-client-0064554427';R='asia-south1';S='spacex-intelligence-news-monitor'
 sha=os.environ['GITHUB_SHA'];revision=S+'-gh-'+sha[:12];image=R+'-docker.pkg.dev/'+P+'/knews-images/k-news:'+sha
 if os.environ.get('GITHUB_REPOSITORY')!='cocoadang/k-news' or os.environ.get('GITHUB_REF')!='refs/heads/main' or os.environ.get('GITHUB_EVENT_NAME')!='workflow_dispatch':raise SystemExit('Unapproved execution context')
@@ -15,6 +16,19 @@ def request(url):
  try:
   with urllib.request.urlopen(url,timeout=30) as r:return r.status,json.load(r)
  except urllib.error.HTTPError as e:return e.code,None
+def verify_migwajang_portrait(candidate):
+ try:
+  status,body=request(candidate+'/api/youtube/channel-portrait/migwajang')
+  portrait=body.get('portrait') if isinstance(body,dict) else None
+  value=portrait.get('thumbnailUrl') if isinstance(portrait,dict) else None
+  url=urlsplit(value) if isinstance(value,str) and value else None
+  approved=(status==200 and url is not None and url.scheme=='https' and
+             url.netloc.lower() in ('yt3.googleusercontent.com','yt3.ggpht.com') and bool(url.path.strip('/')))
+ except Exception:
+  approved=False
+ if not approved:raise RuntimeError('Candidate Migwajang portrait verification failed; stable traffic unchanged') from None
+ print('Candidate Migwajang portrait verified')
+
 fast_action=os.environ.get('KNEWS_FAST_DEPLOY_ACTION','none')
 fast_flag='KNEWS_YOUTUBE_FAST_LANE_ENABLED'
 fast_deadline='KNEWS_YOUTUBE_FAST_PILOT_ENDS_AT_MS'
@@ -86,6 +100,7 @@ try:
   c,d=request(base+'/api/events');assert c==200 and isinstance(d,list) and len(d)>0
   assert request(base+'/api/admin/wallstreet/status')[0]==401
  smoke(candidate)
+ if os.environ.get('KNEWS_VERIFY_MIGWAJANG_PORTRAIT')=='true':verify_migwajang_portrait(candidate)
  if fast_action=='activate':
   from youtube_fast_clock import CloudRead, find_poll, probe
   pilot_target=find_poll(CloudRead(),before)

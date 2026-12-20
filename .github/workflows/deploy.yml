@@ -13,6 +13,10 @@ on:
         description: 'Activate six-hour news and CEO collection after deployment'
         type: boolean
         default: false
+      verify_migwajang_portrait:
+        description: 'Require the official Migwajang portrait on the candidate before promotion'
+        type: boolean
+        default: false
       youtube_fast_pilot:
         description: 'Separate YouTube pilot action. Leave none for ordinary deployment'
         type: choice
@@ -99,6 +103,7 @@ jobs:
           docker push "asia-south1-docker.pkg.dev/gen-lang-client-0064554427/knews-images/k-news:${GITHUB_SHA}"
       - name: Verify candidate then promote
         env:
+          KNEWS_VERIFY_MIGWAJANG_PORTRAIT: ${{ inputs.verify_migwajang_portrait }}
           KNEWS_FAST_DEPLOY_ACTION: ${{ inputs.youtube_fast_pilot }}
           KNEWS_GITHUB_FAST_CLOCK_ENDS_AT_MS: ${{ vars.KNEWS_GITHUB_FAST_CLOCK_ENDS_AT_MS }}
         run: python3 ops/deploy.py

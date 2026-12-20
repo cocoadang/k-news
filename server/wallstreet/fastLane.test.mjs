@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PROGRAMMES} from './programmes.mjs';
+import {wallstreetConfig} from './config.mjs';
+import {emptyState} from './core.mjs';
+import {registerWallstreetRoutes} from './runtime.mjs';
+import {createTextRuntime} from './textRuntime.mjs';
+
+const now0=Date.parse('2026-12-20T05:10:00Z');
+const p=PROGRAMMES.find(x=>x.id==='wisdomtooth');
+const makeVideo=(id,publishedAt,extra={})=>({id,title:'검증 대상 일반 영상',description:'',publisher:p.name,
+ channelId:p.channelId,publishedAt,durationSeconds:600,status:'completed',visibility:'public',isShort:false,isRebroadcast:false,...extra});
+
+test('optional fast job uses the same authentication gate and invalidates the public cache only after a public publication',async()=>{
+ const app={get(){},post(path,...f){this[path]=f;}},job=()=>{},calls=[];
+ registerWallstreetRoutes(app,{verifyAdmin:()=>{},verifyJob:job,onRunFinished:()=>calls.push('cache'),
+  runtime:{run:async o=>{calls.push(o);return {published:calls.length===2?1:0};}}});
+ const [seen,handler]=app['/api/jobs/youtube-fast'];assert.equal(seen,job);
+ const response={setHeader(){},json(){}};
+ await handler({},response);await handler({},response);
+ assert.deepEqual(calls,[{fastLane:true},{fastLane:true},'cache']);
+});
+
+test('fast lane preserves the normal slot, retains caption-pending rows, rejects nonregular or wrong-channel metadata, and summarizes only the newest ready UI caption',async()=>{
+ let now=now0, state=emptyState(), fetches=0, confirms=0;const summaries=[];
+ const c={...wallstreetConfig,enabled:true,fastLaneEnabled:true,activatedAt:now0-86400000,
+  summaryProtocol:'legacy',deliveryApproved:true,summaryApproved:true,combinedTokenCapVerified:true};
+ const ids={pending:'testPending',short:'testShort01',members:'testMember1',wrong:'testWrong01',
+  newer:'testNewest1',older:'testOlder01',archive:'testArchive'};
+ const transcript=[{start:5,text:'첫 번째 출연자 발언입니다.'},{start:40,text:'두 번째 출연자 발언입니다.'},{start:75,text:'세 번째 출연자 발언입니다.'}];
+ const row=(id,publishedAt)=>({video:makeVideo(id,publishedAt),programmes:[p.id],stage:'text_summary',firstSeen:publishedAt,
+  recipient:c.recipient,transcript,source:{method:'youtube_ui',videoId:id,sha256:'a'.repeat(64)}});
+ state.text={coverage:{},lastScheduledSlot:'previous-slot'};
+ state.videos[ids.older]=row(ids.older,now-120000);
+ state.videos[ids.newer]=row(ids.newer,now-60000);
+ state.videos[ids.archive]=row(ids.archive,now-4*86400000);
+ const dependencies={clock:()=>now,config:c,
+  store:{exclusive:async fn=>fn(state,async()=>{confirms++;})},
+  reconciliationDiscovery:{list:async()=>{throw Error('fast mode must not run reconciliation');}},
+  telegram:{send:async()=>{throw Error('fast UI lane must not send Telegram');}},
+  discovery:{list:async channel=>{fetches++;return channel===p.channelId?[makeVideo(ids.pending,now-1000),
+      makeVideo(ids.short,now-1000,{isShort:true}),makeVideo(ids.members,now-1000,{visibility:'members'}),
+      makeVideo(ids.wrong,now-1000,{channelId:PROGRAMMES[0].channelId})]:[];}},
+  summarizer:{summarize:async ({video})=>{summaries.push(video.id);return {items:transcript.map(({text},segment)=>({text,quote:text,segment,kind:'outlook',speaker:'host'}))};}}};
+ const runtime=()=>createTextRuntime(dependencies);
+ const first=await runtime().run({fastLane:true});
+ assert.equal(first.discovered,1);assert.equal(first.transcriptPending,1);
+ assert.equal(state.videos[ids.pending].stage,'text_waiting');
+ assert.equal(state.videos[ids.newer].stage,'sent');
+ assert.equal(state.videos[ids.older].stage,'text_summary');
+ assert.equal(state.videos[ids.archive].stage,'text_summary');
+ assert.equal(state.text.lastScheduledSlot,'previous-slot');
+ assert.equal(state.text.reconciliation,undefined);assert.ok(confirms>=3);
+ for(const id of [ids.short,ids.members,ids.wrong])assert.equal(state.videos[id],undefined);
+ const before=fetches;assert.equal((await runtime().run({fastLane:true})).status,'fast_lane_throttled');assert.equal(fetches,before);
+ now+=15*60_000;
+ const second=await runtime().run({fastLane:true});assert.equal(second.discovered,0);
+ assert.deepEqual(summaries,[ids.newer,ids.older]);assert.equal(state.videos[ids.pending].stage,'text_waiting');
+ assert.equal((await createTextRuntime({...dependencies,config:{...c,fastLaneEnabled:false}}).run({fastLane:true})).status,'fast_lane_disabled');
+});

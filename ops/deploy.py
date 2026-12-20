@@ -1,4 +1,5 @@
 import json,os,subprocess,time,urllib.request,urllib.error,re
+from urllib.parse import urlsplit
 P='gen-lang-client-0064554427';R='asia-south1';S='spacex-intelligence-news-monitor'
 sha=os.environ['GITHUB_SHA'];revision=S+'-gh-'+sha[:12];image=R+'-docker.pkg.dev/'+P+'/knews-images/k-news:'+sha
 if os.environ.get('GITHUB_REPOSITORY')!='cocoadang/k-news' or os.environ.get('GITHUB_REF')!='refs/heads/main' or os.environ.get('GITHUB_EVENT_NAME')!='workflow_dispatch':raise SystemExit('Unapproved execution context')
@@ -15,6 +16,19 @@ def request(url):
  try:
   with urllib.request.urlopen(url,timeout=30) as r:return r.status,json.load(r)
  except urllib.error.HTTPError as e:return e.code,None
+def verify_migwajang_portrait(candidate):
+ try:
+  status,body=request(candidate+'/api/youtube/channel-portrait/migwajang')
+  portrait=body.get('portrait') if isinstance(body,dict) else None
+  value=portrait.get('thumbnailUrl') if isinstance(portrait,dict) else None
+  url=urlsplit(value) if isinstance(value,str) and value else None
+  approved=(status==200 and url is not None and url.scheme=='https' and
+             url.netloc.lower() in ('yt3.googleusercontent.com','yt3.ggpht.com') and bool(url.path.strip('/')))
+ except Exception:
+  approved=False
+ if not approved:raise RuntimeError('Candidate Migwajang portrait verification failed; stable traffic unchanged') from None
+ print('Candidate Migwajang portrait verified')
+
 before=service();oldTraffic=[t for t in before['status']['traffic'] if t.get('percent',0)>0]
 if len(oldTraffic)!=1 or oldTraffic[0]['percent']!=100:raise SystemExit('Expected one stable traffic revision')
 old=oldTraffic[0]['revisionName'];oldspec=before['spec']['template']['spec'];promoted=False
@@ -52,6 +66,7 @@ try:
   c,d=request(base+'/api/events');assert c==200 and isinstance(d,list) and len(d)>0
   assert request(base+'/api/admin/wallstreet/status')[0]==401
  smoke(candidate)
+ if os.environ.get('KNEWS_VERIFY_MIGWAJANG_PORTRAIT')=='true':verify_migwajang_portrait(candidate)
  promoted=True # Restore stable traffic even when the promotion response is uncertain.
  run(['run','services','update-traffic',S,'--region='+R,'--to-revisions='+revision+'=100'])
  final=service();smoke(final['status']['url'])

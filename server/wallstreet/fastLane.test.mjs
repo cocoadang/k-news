@@ -44,7 +44,7 @@ test('fast lane preserves the normal slot, retains caption-pending rows, rejects
   summarizer:{summarize:async ({video})=>{summaries.push(video.id);return {items:transcript.map(({text},segment)=>({text,quote:text,segment,kind:'outlook',speaker:'host'}))};}}};
  const runtime=()=>createTextRuntime(dependencies);
  const first=await runtime().run({fastLane:true});
- assert.equal(first.discovered,1);assert.equal(first.transcriptPending,1);
+ assert.equal(first.discovered,1);assert.equal(first.transcriptPending,1);assert.equal(first.published,1);
  assert.equal(state.videos[ids.pending].stage,'text_waiting');
  assert.equal(state.videos[ids.newer].stage,'sent');
  assert.equal(state.videos[ids.older].stage,'text_summary');
@@ -52,6 +52,7 @@ test('fast lane preserves the normal slot, retains caption-pending rows, rejects
  assert.equal(state.text.lastScheduledSlot,'previous-slot');
  assert.equal(state.text.reconciliation,undefined);assert.ok(confirms>=3);
  for(const id of [ids.short,ids.members,ids.wrong])assert.equal(state.videos[id],undefined);
+ assert.equal(first.status,'fast_lane_processed');
  const before=fetches;assert.equal((await runtime().run({fastLane:true})).status,'fast_lane_throttled');assert.equal(fetches,before);
  now+=15*60_000;
  const second=await runtime().run({fastLane:true});assert.equal(second.discovered,0);

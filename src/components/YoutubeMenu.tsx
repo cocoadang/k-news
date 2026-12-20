@@ -4,8 +4,20 @@ import {YoutubeSummaryBody} from './YoutubeSummaryBody';
 import {chipClass} from './ui';
 import {useLang,tr,getLang} from '../i18n';
 import {INVESTING_CHANNELS} from '../../server/wallstreet/programmes.mjs';
+import {reviewedVideoSummaries} from '../../server/wallstreet/reviewedCryptoSummaries.mjs';
 
 type Video={id:string;title:string;publishedAt:number|null;publishedDateOnly?:boolean;programmes:string[];status:string;source:string;url:string;summary:string|null};
+// Only summaries already shipped as public editorial entries are bundled.
+const reviewed: Video[] = reviewedVideoSummaries().sort((a,b)=>b.publishedAt-a.publishedAt);
+let lastPublished: Video[] | undefined;
+const isPublished = (value: unknown): value is Video => {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Partial<Video>;
+  return row.status === 'ready' && typeof row.id === 'string' && /^[\w-]{11}$/.test(row.id) &&
+    typeof row.title === 'string' && (row.publishedAt === null || Number.isFinite(row.publishedAt)) &&
+    Array.isArray(row.programmes) && row.programmes.every(p => typeof p === 'string') &&
+    typeof row.summary === 'string' && Boolean(row.summary.trim());
+};
 const programmesOf=():Record<string,string>=>({wallstreet:tr('월가 뉴스레터','Wall Street Newsletter'),bullbear:tr('홍장원의 불앤베어','Hong Jang-won Bull & Bear'),crypto:tr('크립토 PLUS','Crypto PLUS'),
   ...Object.fromEntries(INVESTING_CHANNELS.map(channel=>[channel.id,tr(channel.name,channel.nameEn)])),
 });
@@ -19,8 +31,8 @@ function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
 
 export function YoutubeMenu(){
   const {t}=useLang();const programmes=programmesOf();
-  const [videos,setVideos]=useState<Video[]>([]),[selected,setSelected]=useState<string|null>(null),[filter,setFilter]=useState('all');
-  const [status,setStatus]=useState<'loading'|'ready'|'error'>('loading');
+  const [videos,setVideos]=useState<Video[]>(()=>lastPublished ?? reviewed),[selected,setSelected]=useState<string|null>(null),[filter,setFilter]=useState('all');
+  const [status,setStatus]=useState<'loading'|'ready'|'error'>(lastPublished ? 'ready' : 'loading');
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const pressedBackdrop = useRef(false);
@@ -33,18 +45,26 @@ export function YoutubeMenu(){
     }
   };
   useEffect(()=>{
-    setVideos([]);setSelected(null);
-    const controller=new AbortController();setStatus('loading');
+    const controller=new AbortController();
+    let active=true;
+    const timeout=window.setTimeout(()=>controller.abort(),10000);
+    const linked = new URLSearchParams(window.location.search).get('video');
+    if (linked && (lastPublished ?? reviewed).some(v => v.id === linked)) setSelected(linked);
     fetch('/api/youtube/summaries',{credentials:'omit',signal:controller.signal}).then(async r=>{
       if(!r.ok)throw Error('read_failed');
-      const body=await r.json();if(!Array.isArray(body.videos))throw Error('invalid_response');
-      const published = (body.videos as Video[]).filter(v => v.status === 'ready' && typeof v.summary === 'string' && v.summary.trim());
+      const body = await r.json();
+      if(!Array.isArray(body?.videos))throw Error('invalid_response');
+      const published = (body.videos as unknown[]).filter(isPublished);
+      if(!published.length && reviewed.length)throw Error('missing_published_snapshot');
+      if(!active || controller.signal.aborted)return;
+      lastPublished=published;
       setVideos(published);
-      const linked = new URLSearchParams(window.location.search).get('video');
-      if (published.some(v => v.id === linked)) setSelected(linked);
+      if(linked && new URLSearchParams(window.location.search).get('video')===linked && published.some(v=>v.id===linked)) {
+        setSelected(current=>current ?? linked);
+      }
       setStatus('ready');
-    }).catch(e=>{if(e.name!=='AbortError')setStatus('error');});
-    return ()=>controller.abort();
+    }).catch(()=>{if(active)setStatus('error');}).finally(()=>window.clearTimeout(timeout));
+    return ()=>{active=false;window.clearTimeout(timeout);controller.abort();};
   },[]);
   const video=videos.find(v=>v.id===selected);
   useEffect(() => {
@@ -53,15 +73,15 @@ export function YoutubeMenu(){
   }, [video]);
 
   return <section aria-label={t('유튜브 요약','YouTube summaries')} className="min-w-0 space-y-4 text-slate-200">
-    {status==='loading'?<p role="status">{t('저장된 요약을 불러오는 중입니다.','Loading saved summaries…')}</p>:
-     status==='error'?<p role="alert">{t('요약을 불러오지 못했습니다. 잠시 후 다시 접속해 주세요.','Could not load saved results. Please refresh in a moment.')}</p>:
-     <>
+    {status==='loading' && <p role="status">{t('저장된 요약을 표시 중입니다. 최신 목록을 확인하고 있습니다.','Showing saved summaries. Checking for updates…')}</p>}
+    {status==='error' && <p role="status">{t('최신 목록을 확인하지 못했습니다. 저장된 공개 요약을 표시합니다.','Could not check for updates. Showing saved public summaries.')}</p>}
+    <>
        <div className="flex flex-wrap gap-2" aria-label={t('프로그램 필터','Programme filter')}>{Object.entries({all:t('전체','All'),...programmes}).map(([key,label])=><button key={key} className={chipClass(filter===key)} aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label}</button>)}</div>
        <div className="grid min-w-0 gap-3 md:grid-cols-2">{videos.filter(v=>filter==='all'||v.programmes.includes(filter)).map(v=><button type="button" key={v.id} id={`video-${v.id}`} aria-haspopup="dialog" onClick={()=>setSelected(v.id)} className="min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 p-5 text-left hover:border-cyan-700 focus-visible:ring-2 focus-visible:ring-cyan-400">
          <span className="text-sm text-cyan-300">{v.programmes.map(p=>programmes[p]).join(' · ')||t('코너 정보 없음','No programme info')}</span><h2 className="my-2 break-words font-semibold leading-7 text-white">{v.title}</h2><p className="text-sm text-slate-400">{date(v.publishedAt,v.publishedDateOnly)}</p>
        </button>)}</div>
        {!videos.some(v=>filter==='all'||v.programmes.includes(filter))&&<p className="rounded-xl border border-dashed border-slate-700 p-6 text-slate-400">{t('이 코너에 저장된 영상이 없습니다. 새 결과가 저장되면 여기에 표시됩니다.','No saved videos for this programme yet.')}</p>}
-     </>}
+    </>
     {video && <dialog ref={dialog} aria-labelledby={titleId} onClose={closeVideo}
       className="youtube-detail rounded-2xl border border-slate-700 bg-slate-900 text-slate-200 shadow-2xl"
       onPointerDown={event => { pressedBackdrop.current = isBackdrop(event); }}

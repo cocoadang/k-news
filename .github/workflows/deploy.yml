@@ -13,6 +13,10 @@ on:
         description: 'Activate six-hour news and CEO collection after deployment'
         type: boolean
         default: false
+      verify_migwajang_portrait:
+        description: 'Require the official Migwajang portrait on the candidate before promotion'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -93,6 +97,8 @@ jobs:
           gcloud auth configure-docker asia-south1-docker.pkg.dev --quiet
           docker push "asia-south1-docker.pkg.dev/gen-lang-client-0064554427/knews-images/k-news:${GITHUB_SHA}"
       - name: Verify candidate then promote
+        env:
+          KNEWS_VERIFY_MIGWAJANG_PORTRAIT: ${{ inputs.verify_migwajang_portrait }}
         run: python3 ops/deploy.py
       - name: Activate the six-hour collection schedule
         if: inputs.update_collection_schedule

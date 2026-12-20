@@ -18,8 +18,14 @@ const SystemHealthMenu = lazy(() => import('./components/SystemHealthMenu').then
 const NewsCeoFeed = lazy(() => import('./components/NewsCeoFeed').then(module => ({ default: module.NewsCeoFeed })));
 const GlobalSearchDialog = lazy(() => import('./components/GlobalSearchDialog').then(module => ({ default: module.GlobalSearchDialog })));
 
-type MainView = 'news' | 'ceo' | 'youtube' | 'strategy' | 'system';
-const mainViews = new Set<MainView>(['news', 'ceo', 'youtube', 'strategy', 'system']);
+const mainNavigation = [
+  ['ceo', 'CEO 발언', 'CEO Quotes', MessagesSquare],
+  ['youtube', '유튜브 요약', 'YouTube', PlaySquare],
+  ['news', '뉴스 피드', 'News', Newspaper],
+  ['strategy', '전략', 'Strategy', TrendingUp],
+  ['system', '미국 시스템', 'US System', Landmark],
+] as const;
+type MainView = (typeof mainNavigation)[number][0];
 
 function videoFromSearch(search: string) {
   const id = new URLSearchParams(search).get('video');
@@ -54,7 +60,7 @@ export default function App() {
       const view = videoId ? 'youtube' : window.history.state?.kNewsView;
       setLinkedVideoId(videoId);
       setSearchAnchor(undefined);
-      if (mainViews.has(view)) setMainView(view);
+      if (mainNavigation.some(([key]) => key === view)) setMainView(view);
     };
     window.addEventListener('popstate', restoreView);
     return () => window.removeEventListener('popstate', restoreView);
@@ -184,13 +190,7 @@ export default function App() {
 
       <nav className="app-navigation fixed inset-x-0 bottom-0 z-40 h-[var(--main-nav-space)] border-t border-slate-800 bg-[#0b1220]" aria-label={t('주 메뉴', 'Main menu')}>
         <div className="mx-auto grid h-full max-w-7xl grid-cols-5 gap-0.5 px-2 py-1 sm:gap-1 sm:px-6 lg:px-8">
-          {([
-            ['ceo', t('CEO 발언', 'CEO Quotes'), MessagesSquare],
-            ['youtube', t('유튜브 요약', 'YouTube'), PlaySquare],
-            ['news', t('뉴스 피드', 'News'), Newspaper],
-            ['strategy', t('전략', 'Strategy'), TrendingUp],
-            ['system', t('미국 시스템', 'US System'), Landmark],
-          ] as const).map(([key, label, Icon]) => (
+          {mainNavigation.map(([key, labelKo, labelEn, Icon]) => (
             <button
               key={key}
               type="button"
@@ -200,7 +200,7 @@ export default function App() {
                 mainView === key ? 'bg-cyan-950 text-cyan-200' : 'text-slate-300 hover:bg-slate-800'}`}
             >
               <Icon className="size-5 shrink-0" aria-hidden="true" />
-              <span>{label}</span>
+              <span>{t(labelKo, labelEn)}</span>
             </button>
           ))}
         </div>

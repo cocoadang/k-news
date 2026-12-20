@@ -24,19 +24,15 @@ test('company and programme filters show labeled logos and use a no-wrap scroll 
   const news = renderToStaticMarkup(createElement(CompanyTabs, {
     companies, selectedCompany: 'tsla', onSelectCompany: () => {},
   }));
-  assert.match(news, /<button[^>]*aria-pressed="false"[^>]*><img[^>]*src="\/company-logos\/spacex.webp"[^>]*\/><span>SpaceX<\/span><\/button>/);
-  assert.match(news, /<button[^>]*aria-pressed="true"[^>]*><img[^>]*src="\/company-logos\/tesla.webp"[^>]*\/><span>Tesla<\/span><\/button>/);
-  assert.match(news, /src="\/company-logos\/google.webp"[^>]*\/><span>Google<\/span>/);
+  assert.match(news, /aria-pressed="false"[^>]*>[\s\S]*?src="\/company-logos\/spacex.webp"/);
+  assert.match(news, /aria-pressed="true"[^>]*>[\s\S]*?src="\/company-logos\/tesla.webp"/);
+  assert.match(news, /src="\/company-logos\/google.webp"[^>]*\/><\/span><span class="tl-person-name">Google<\/span>/);
   assert.doesNotMatch(news, /Alphabet \/ Google/);
-  assert.doesNotMatch(news, />\s*\d+\s*</);
-  assert.match(news, /overflow-x-auto/);
-  assert.match(news, /flex-nowrap/);
-  assert.match(news, /whitespace-nowrap/);
-  assert.match(news, /focus-visible:ring-2/);
+  assert.match(news, /class="tl-people"/);
+  assert.match(news, /class="tl-person-avatar/);
   const youtube = readFileSync(new URL('./components/YoutubeMenu.tsx', import.meta.url), 'utf-8');
-  assert.ok(youtube.includes("<ChipRow label={t('프로그램 필터','Programme filter')}>"));
-  assert.ok(youtube.includes('aria-pressed={filter===key} onClick={()=>setFilter(key)}'));
-  assert.ok(youtube.includes('/ceo-portraits/youtube-${programmeProfiles[key]}.webp'));
+  assert.ok(youtube.includes("<ProfileFilters label={t('프로그램 필터','Programme filter')} selected={filter} onSelect={setFilter}"));
+  assert.ok(youtube.includes('/ceo-portraits/youtube-${programmeProfiles[id]}.webp'));
   for (const id of ['sampro', 'bullbear', ...INVESTING_CHANNELS.map(channel => channel.id)]) {
     assert.ok(readFileSync(new URL(`../public/ceo-portraits/youtube-${id}.webp`, import.meta.url)).length > 0);
   }

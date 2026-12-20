@@ -1,4 +1,4 @@
-import { chipClass, ChipRow } from './ui';
+import { ProfileFilters } from './ui';
 import React from 'react';
 import { CompanyProfile } from '../types';
 import { useLang } from '../i18n';
@@ -24,40 +24,19 @@ export const CompanyTabs: React.FC<CompanyTabsProps> = ({
   onSelectCompany,
 }) => {
   const { t } = useLang();
-  const enabledCompanies = companies.filter(c => c.enabled);
+  const options = [
+    { id: 'all', label: t('전체', 'All') },
+    ...companies.filter(comp => comp.enabled).map(comp => {
+      const logo = companyLogos.get(comp.id);
+      return {
+        id: comp.id,
+        label: newsCompanyDisplayName(comp.name),
+        image: logo ? `/company-logos/${logo}.webp` : undefined,
+        contain: true,
+      };
+    }),
+  ];
 
-  return (
-    <ChipRow label={t('기업 선택', 'Select company')}>
-      <button type="button" aria-pressed={selectedCompany === 'all'} onClick={() => onSelectCompany('all')}
-        className={chipClass(selectedCompany === 'all')}>{t('전체', 'All')}</button>
-      {enabledCompanies.map(comp => {
-        const isSelected = selectedCompany === comp.id;
-        const logo = companyLogos.get(comp.id);
-
-        return (
-          <button
-            key={comp.id}
-            type="button"
-            aria-pressed={isSelected}
-            onClick={() => onSelectCompany(isSelected ? 'all' : comp.id)}
-            className={chipClass(isSelected)}
-          >
-            {logo ? <img
-              src={`/company-logos/${logo}.webp`}
-              alt=""
-              width={22}
-              height={22}
-              className="size-[22px] shrink-0 object-contain"
-            /> : <span
-              aria-hidden="true"
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ backgroundColor: comp.color }}
-            />}
-            <span>{newsCompanyDisplayName(comp.name)}</span>
-          </button>
-        );
-      })}
-    </ChipRow>
-  );
+  return <ProfileFilters label={t('기업 선택', 'Select company')} options={options}
+    selected={selectedCompany} onSelect={id => onSelectCompany(selectedCompany === id ? 'all' : id)} />;
 };
-

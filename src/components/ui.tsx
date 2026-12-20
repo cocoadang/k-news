@@ -1,5 +1,5 @@
 import React from 'react';
-import { RefreshCw, Play } from 'lucide-react';
+import { RefreshCw, Play, LayoutGrid } from 'lucide-react';
 import { useLang } from '../i18n';
 
 const base = 'inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:cursor-not-allowed disabled:opacity-50';
@@ -28,10 +28,26 @@ export function CollectButton({ onClick, busy = false, label }: { onClick: () =>
 export const chipClass = (on: boolean) =>
   `inline-flex min-h-[44px] sm:min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
     on ? 'border-cyan-500 bg-cyan-950 text-white' : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'}`;
-export function ChipRow({label, children}: {label: string; children: React.ReactNode}) {
-  return <div role="group" aria-label={label} className="min-w-0 max-w-full overflow-x-auto scrollbar-none">
-    <div className="flex w-max min-w-full flex-nowrap items-center gap-1.5 whitespace-nowrap p-0.5 sm:gap-2">
-      {children}
-    </div>
+type ProfileFilter = { id: string; label: string; image?: string; contain?: boolean };
+
+export function ProfileFilters({ label, options, selected, onSelect }: {
+  label: string;
+  options: ProfileFilter[];
+  selected: string;
+  onSelect: (id: string) => void;
+}) {
+  return <div role="group" aria-label={label} className="profile-filters min-w-0 max-w-full">
+    <ul className="tl-people">
+      {options.map(option => <li key={option.id}>
+        <button type="button" className="tl-person" aria-pressed={selected === option.id} onClick={() => onSelect(option.id)}>
+          <span className={`tl-person-avatar${option.contain ? ' profile-filter-logo' : ''}`} aria-hidden="true">
+            {option.id === 'all' ? <LayoutGrid size={21} /> : <span>{option.label.trim().slice(0, 1)}</span>}
+            {option.image && <img src={option.image} alt="" draggable={false} decoding="async"
+              onError={event => { event.currentTarget.hidden = true; }} />}
+          </span>
+          <span className="tl-person-name">{option.label}</span>
+        </button>
+      </li>)}
+    </ul>
   </div>;
 }

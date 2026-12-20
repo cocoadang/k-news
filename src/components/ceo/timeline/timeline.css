@@ -9,6 +9,13 @@
 .ceo-tl a{color:var(--tl-accent);text-decoration:none}
 .ceo-tl a:hover{text-decoration:underline}
 
+.profile-filters{--tl-accent:#22d3ee;--tl-line:#334155;--tl-card:#0f172a}
+.profile-filters .tl-person{cursor:pointer}
+.profile-filters .tl-person:focus-visible{outline:2px solid var(--tl-accent);outline-offset:-2px}
+.profile-filters .profile-filter-logo img{object-fit:contain;padding:9px}
+.profile-filters img[hidden]{display:none}
+.profile-filters .tl-person-avatar:has(img:not([hidden]))>span{visibility:hidden}
+
 .tl-head{margin-bottom:20px}
 .tl-person-picker{min-width:0}
 .tl-person:disabled{opacity:.4;cursor:default}
@@ -16,10 +23,10 @@
 .tl-people.is-dragging{cursor:grabbing;scroll-snap-type:none}
 .tl-people.is-dragging .tl-person{cursor:grabbing}
 .tl-people>li{flex:0 0 86px;scroll-snap-align:start}
-.ceo-tl .tl-person{display:flex;align-items:center;flex-direction:column;gap:6px;width:100%;height:100%;padding:5px 2px;border-radius:10px;color:#cbd5e1;touch-action:manipulation}
+:is(.ceo-tl,.profile-filters) .tl-person{display:flex;align-items:center;flex-direction:column;gap:6px;width:100%;height:100%;padding:5px 2px;border-radius:10px;color:#cbd5e1;touch-action:manipulation}
 .tl-person-avatar{position:relative;display:grid;place-items:center;width:56px;height:56px;overflow:hidden;border:2px solid var(--tl-line);border-radius:50%;background:#172a40;color:#e2e8f0;font-size:16px;font-weight:650}
 .tl-person-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.ceo-tl .tl-person[aria-pressed=true]{color:#ecfeff}
+:is(.ceo-tl,.profile-filters) .tl-person[aria-pressed=true]{color:#ecfeff}
 .tl-person[aria-pressed=true] .tl-person-avatar{outline:2px solid var(--tl-accent);outline-offset:2px;border-color:var(--tl-card)}
 .ceo-tl .tl-person-with-source .tl-person{height:auto}
 .tl-person-youtube-source{display:flex;width:30px;height:26px;align-items:center;justify-content:center;margin:0 auto;border-radius:4px}
@@ -152,7 +159,7 @@
  .tl-person-picker.tl-head{margin-bottom:6px}
  .tl-people{align-items:flex-start;padding-bottom:2px;scrollbar-width:none}
  .tl-people>li{flex-basis:64px}
- .ceo-tl .tl-person{height:auto;gap:5px;padding-bottom:2px}
+ :is(.ceo-tl,.profile-filters) .tl-person{height:auto;gap:5px;padding-bottom:2px}
  .tl-people .tl-person-avatar{width:42px;height:42px}
  .ceo-tl .tl-history{padding:10px}
  .ceo-tl .tl-history .tl-list::before,.ceo-tl .tl-history .tl-list>li::before{display:none}

@@ -1,7 +1,7 @@
 import React, {useEffect,useId,useState,useRef,type MouseEvent} from 'react';
 import {X} from 'lucide-react';
 import {YoutubeSummaryBody} from './YoutubeSummaryBody';
-import {chipClass, ChipRow} from './ui';
+import {ProfileFilters} from './ui';
 import {useLang,tr,getLang} from '../i18n';
 import {INVESTING_CHANNELS} from '../../server/wallstreet/programmes.mjs';
 import {reviewedVideoSummaries} from '../../server/wallstreet/reviewedCryptoSummaries.mjs';
@@ -91,20 +91,10 @@ export function YoutubeMenu(){
     {status==='loading' && <p role="status">{t('저장된 요약을 표시 중입니다. 최신 목록을 확인하고 있습니다.','Showing saved summaries. Checking for updates…')}</p>}
     {status==='error' && <p role="status">{t('최신 목록을 확인하지 못했습니다. 저장된 공개 요약을 표시합니다.','Could not check for updates. Showing saved public summaries.')}</p>}
     <>
-       <ChipRow label={t('프로그램 필터','Programme filter')}>
-         {Object.entries({all:t('전체','All'),...programmes}).map(([key,label]) => (
-           <button type="button" key={key} className={chipClass(filter===key)} aria-pressed={filter===key} onClick={()=>setFilter(key)}>
-             {programmeProfiles[key] && <img
-               src={`/ceo-portraits/youtube-${programmeProfiles[key]}.webp`}
-               alt=""
-               width={24}
-               height={24}
-               className="size-6 shrink-0 rounded-full bg-slate-800 object-cover"
-             />}
-             <span>{label}</span>
-           </button>
-         ))}
-       </ChipRow>
+       <ProfileFilters label={t('프로그램 필터','Programme filter')} selected={filter} onSelect={setFilter}
+         options={Object.entries({all:t('전체','All'),...programmes}).map(([id,label]) => ({
+           id, label, image: programmeProfiles[id] ? `/ceo-portraits/youtube-${programmeProfiles[id]}.webp` : undefined,
+         }))} />
        <div className="grid min-w-0 gap-3 md:grid-cols-2">{videos.filter(v=>filter==='all'||v.programmes.includes(filter)).map(v=><button type="button" key={v.id} id={`video-${v.id}`} aria-haspopup="dialog" onClick={()=>setSelected(v.id)} className="min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 p-5 text-left hover:border-cyan-700 focus-visible:ring-2 focus-visible:ring-cyan-400">
          <span className="text-sm text-cyan-300">{v.programmes.map(p=>programmes[p]).join(' · ')||t('코너 정보 없음','No programme info')}</span><h2 className="my-2 break-words font-semibold leading-7 text-white">{v.title}</h2><p className="text-sm text-slate-400">{date(v.publishedAt,v.publishedDateOnly)}</p>
        </button>)}</div>

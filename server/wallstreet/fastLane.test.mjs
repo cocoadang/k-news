@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {PROGRAMMES} from './programmes.mjs';
 import {wallstreetConfig} from './config.mjs';
 import {emptyState} from './core.mjs';
+import {lunaSummarizer} from './lunaSummary.mjs';
 import {registerWallstreetRoutes} from './runtime.mjs';
 import {createTextRuntime} from './textRuntime.mjs';
 
@@ -41,7 +42,7 @@ test('fast lane preserves the normal slot, retains caption-pending rows, rejects
   discovery:{list:async channel=>{fetches++;return channel===p.channelId?[makeVideo(ids.pending,now-1000),
       makeVideo(ids.short,now-1000,{isShort:true}),makeVideo(ids.members,now-1000,{visibility:'members'}),
       makeVideo(ids.wrong,now-1000,{channelId:PROGRAMMES[0].channelId})]:[];}},
-  summarizer:{summarize:async ({video})=>{summaries.push(video.id);return {items:transcript.map(({text},segment)=>({text,quote:text,segment,kind:'outlook',speaker:'host'}))};}}};
+  summarizer:{summarize:async ({video,deadlineAt})=>{assert.equal(deadlineAt,now+150_000);summaries.push(video.id);return {items:transcript.map(({text},segment)=>({text,quote:text,segment,kind:'outlook',speaker:'host'}))};}}};
  const runtime=()=>createTextRuntime(dependencies);
  const first=await runtime().run({fastLane:true});
  assert.equal(first.discovered,1);assert.equal(first.transcriptPending,1);assert.equal(first.published,1);
@@ -58,4 +59,15 @@ test('fast lane preserves the normal slot, retains caption-pending rows, rejects
  const second=await runtime().run({fastLane:true});assert.equal(second.discovered,0);
  assert.deepEqual(summaries,[ids.newer,ids.older]);assert.equal(state.videos[ids.pending].stage,'text_waiting');
  assert.equal((await createTextRuntime({...dependencies,config:{...c,fastLaneEnabled:false}}).run({fastLane:true})).status,'fast_lane_disabled');
+});
+
+test('expired fast worker deadline does not call the paid provider or reserve a stage',async()=>{
+ let attempts=0;
+ const adapter=lunaSummarizer({approved:true,client:{
+   estimateInputTokens:()=>1000,generate:async()=>{attempts++;throw Error('unexpected');}
+ }});
+ const segments=Array.from({length:6},(_,i)=>({start:i*55,text:'검증 대상의 첫 번째 발표 내용과 전망입니다. '.repeat(3)}));
+ const checkpoint={};
+ await assert.rejects(adapter.summarize({segments,video:{title:'시험 영상'},maxCostMicros:30_000,checkpoint,deadlineAt:Date.now()-1}),/luna_fast_deadline/);
+ assert.equal(attempts,0);assert.deepEqual(checkpoint.entries,{});
 });

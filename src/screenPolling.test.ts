@@ -39,12 +39,12 @@ test('calendar marks the KST date separately from the selected event at Seoul mi
   const before = renderCalendar();
   assert.match(before, /aria-current="date"[^>]*ring-amber-300[^>]*>19<span[^>]*>(?:오늘|Today)<\/span>/);
   assert.match(before, /<button[^>]*aria-label="2026-12-23[^"]*"[^>]*aria-pressed="true"/);
-  t.mock.timers.setTime(new Date('2026-12-19T15:00:00Z'));
+  t.mock.timers.setTime(Date.parse('2026-12-19T15:00:00Z'));
   const after = renderCalendar();
   assert.match(after, /aria-current="date"[^>]*ring-amber-300[^>]*>20<span[^>]*>(?:오늘|Today)<\/span>/);
   assert.match(after, /<button[^>]*aria-label="2026-12-23[^"]*"[^>]*aria-pressed="true"/);
   assert.equal((after.match(/aria-current="date"/g) ?? []).length, 1);
-  t.mock.timers.setTime(new Date('2026-12-23T00:00:00Z'));
+  t.mock.timers.setTime(Date.parse('2026-12-23T00:00:00Z'));
   assert.match(renderCalendar(), /<button[^>]*aria-label="2026-12-23[^"]*"[^>]*aria-pressed="true" aria-current="date"[^>]*ring-amber-300[^>]*>23<span[^>]*>(?:오늘|Today)<\/span>/);
 });
 

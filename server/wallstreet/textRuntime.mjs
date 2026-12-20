@@ -1,3 +1,4 @@
+import {canStartFastPilot,FAST_WORKER_MS} from './config.mjs';
 import {publicSummaryLibrary} from './library.mjs';
 import {createHash} from 'node:crypto';
 import {telegramOutbox} from './telegramDigest.mjs';
@@ -17,6 +18,8 @@ export const SUMMARY_FIX_VERSION=8;
 export const TRANSCRIPT_KEEP_MS=3*86400000;
 const VERIFIED_UI_RECOVERY_MAX_MS=30*86400000;
 const CAPTION_WAIT_MS=2*86400000;
+const FAST_LANE_INTERVAL_MS=15*60_000;
+const FAST_METADATA_RETRY_MS=60*60_000;
 const WALLSTREET_QUOTA_WAIT_MS=7*86400000;
 const VIDIQ_QUOTA_HOLD='vidiq_free_cycle_or_day_limit';
 const TRANSCRIPT_DONE_STAGES=['sent','historical_complete','text_review_required','text_caption_expired'];
@@ -126,11 +129,17 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         return {status:'imported'};
       });
     },
-    async run({manualRunId}={}){if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
-      return store.exclusive(async(s,save,{recoveredLock=false}={})=>{const now=clock();s.text ||= {coverage:{}};
+    async run({manualRunId,fastLane=false}={}){if(fastLane&&(c.fastLaneEnabled!==true||manualRunId))return {status:'fast_lane_disabled'};if(fastLane&&!canStartFastPilot(c.fastPilotEndsAt,clock()))return {status:'fast_pilot_window_closed'};if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
+      return store.exclusive(async(s,save,{recoveredLock=false}={})=>{const now=clock();s.text ||= {coverage:{}};s.text.coverage ||= {};
+        if(fastLane){
+          if(!canStartFastPilot(c.fastPilotEndsAt,now))return {status:'fast_pilot_window_closed'};
+          if(s.text.lastFastLaneAt&&now-s.text.lastFastLaneAt<FAST_LANE_INTERVAL_MS)return {status:'fast_lane_throttled'};
+          s.text.lastFastLaneAt=now;await save();
+        }
+        const discovered=[];
         // Free space before the first checkpoint. Keep held captions from the last
         // failure or verified import so a recovery is not immediately pruned.
-        for(const r of Object.values(s.videos)) {
+        for(const r of fastLane?[]:Object.values(s.videos)) {
           if(!TRANSCRIPT_DONE_STAGES.includes(r.stage)) continue;
           const retainedFrom=Math.max(r.firstSeen||0,r.source?.importedAt||0,r.summaryFailedAt||0,r.recoveredAt||0);
           if(now-retainedFrom<TRANSCRIPT_KEEP_MS) continue;
@@ -147,9 +156,9 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           if(s.text.lastManualStartedAt&&now-s.text.lastManualStartedAt<600000)return {status:'manual_throttled'};
           s.text.manualRuns[manualRunId]={status:'inflight',startedAt:now};s.text.lastManualStartedAt=now;await save();
         }
-        if(!manualRunId&&c.dailyCheckTimes){const slot=dailyScheduleSlot(now,c.dailyCheckTimes);if(!slot||s.text.lastScheduledSlot===slot)return {status:'scheduled_slot_already_processed_or_not_due'};s.text.lastScheduledSlot=slot;await save();}
-        for(const r of Object.values(s.videos))if(r.stage==='text_summary_inflight'){r.stage='text_review_required';r.hold='summary_outcome_unknown';}
-        for(const r of Object.values(s.videos))if(['vidiq_inflight','supadata_inflight'].includes(r.stage)){r.stage='text_review_required';r.hold='caption_outcome_unknown_no_retry';}
+        if(!manualRunId&&!fastLane&&c.dailyCheckTimes){const slot=dailyScheduleSlot(now,c.dailyCheckTimes);if(!slot||s.text.lastScheduledSlot===slot)return {status:'scheduled_slot_already_processed_or_not_due'};s.text.lastScheduledSlot=slot;await save();}
+        for(const r of fastLane?[]:Object.values(s.videos))if(r.stage==='text_summary_inflight'){r.stage='text_review_required';r.hold='summary_outcome_unknown';}
+        for(const r of fastLane?[]:Object.values(s.videos))if(['vidiq_inflight','supadata_inflight'].includes(r.stage)){r.stage='text_review_required';r.hold='caption_outcome_unknown_no_retry';}
         if(recoveredLock){
           for(const r of Object.values(s.videos)){
             for(const part of r.telegramParts||[])if(part.status==='inflight')part.status='unknown';
@@ -159,22 +168,27 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           }
         }
         if(discovery&&(!s.text.lastCollectionAt||now-s.text.lastCollectionAt>=600000)){
-          for(const channel of [...new Set(PROGRAMMES.map(p=>p.channelId))])try{const batch=await discovery.list(channel);
+          const channels=[...new Set(PROGRAMMES.map(p=>p.channelId))];
+          const collectChannel=async channel=>{try{const batch=await discovery.list(channel);
             for(const video of batch){
-              if(c.excludedVideoIds?.includes(video.id)||reviewedVideoIds.includes(video.id))continue;
+              if(video.channelId!==channel||c.excludedVideoIds?.includes(video.id)||reviewedVideoIds.includes(video.id))continue;
               const programmes=matchProgrammes(video,{activatedAt:c.activatedAt,now,maxAgeMs:c.maxAgeMs,allowProviderVerification:true,cryptoEpisodeOnly:true});
               if(!programmes.length||programmes.some(p=>c.disabledProgrammes?.includes(p))||s.videos[video.id])continue;
               s.videos[video.id]={video,programmes,stage:'text_waiting',recipient:c.recipient,firstSeen:now,
                 hold:programmes.some(usesYouTubeUiCaptions)?'youtube_ui_transcript_pending':'authorized_automatic_caption_source_unavailable'};
+              discovered.push(video.id);
             }
             s.text.coverage[channel]={at:now,complete:batch.coverageComplete===true,...(batch.coverage?{details:batch.coverage}:{})};
-          }catch(error){s.text.coverage[channel]={at:now,complete:false,failure:safeDiscoveryFailure(error)};}
+          }catch(error){s.text.coverage[channel]={at:now,complete:false,failure:safeDiscoveryFailure(error)};}};
+          if(fastLane){
+            for(let i=0;i<channels.length;i+=3)await Promise.all(channels.slice(i,i+3).map(collectChannel));
+          }else for(const channel of channels)await collectChannel(channel);
           s.text.lastCollectionAt=now;
         }await save();
         // Once per Seoul calendar day: reconcile exact official uploads without
         // widening provider acquisition or creating retrospective Telegram sends.
         const reconciliationDay=new Date(now+9*3600000).toISOString().slice(0,10);
-        if(reconciliationDiscovery&&s.text.reconciliation?.day!==reconciliationDay){
+        if(!fastLane&&reconciliationDiscovery&&s.text.reconciliation?.day!==reconciliationDay){
           const previous=s.text.reconciliation?.channels||{},channels={};
           for(const channel of [...new Set(PROGRAMMES.map(p=>p.channelId))]){
             try{
@@ -194,7 +208,26 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           s.text.reconciliation={day:reconciliationDay,channels};await save();
         }
         let supadataLimitReached=false, vidiqLimitReached=false;
-        for(const r of Object.values(s.videos)){
+        let metadataHeld=0;
+        const allRows=Object.values(s.videos);
+        const rows=fastLane?(clock()-now>45_000?[]:allRows.filter(r=>r.stage==='text_summary'&&r.source?.method==='youtube_ui'&&r.source.videoId===r.video?.id&&
+          /^[a-f0-9]{64}$/.test(r.source.sha256||'')&&r.video.visibility==='public'&&r.video.status==='completed'&&
+          r.video.isShort===false&&r.video.isRebroadcast===false&&
+          r.recipient===c.recipient&&r.programmes?.some(usesYouTubeUiCaptions)&&!r.programmes.some(p=>c.disabledProgrammes?.includes(p))&&
+          !c.excludedVideoIds?.includes(r.video?.id)&&!reviewedVideoIds.includes(r.video?.id)&&r.hold!=='text_budget'&&(!r.fastMetadata?.at||now-r.fastMetadata.at>=FAST_METADATA_RETRY_MS)&&
+          Number.isFinite(r.video?.publishedAt)&&r.video.publishedAt<=now&&now-r.video.publishedAt<CAPTION_WAIT_MS)
+          .sort((a,b)=>b.video.publishedAt-a.video.publishedAt||a.video.id.localeCompare(b.video.id)).slice(0,1)):allRows;
+        for(const r of rows){
+          if(fastLane){
+            r.fastMetadata={at:now,status:'pending'};await save();
+            let verified;
+            try{verified=await verifyDiscoveredVideo?.(r.video,now,false,true);}catch{/* unavailable is a hold, not verified absence */}
+            const comparable=verified?.id===r.video.id&&verified.channelId===r.video.channelId&&verified.publishedAt===r.video.publishedAt&&
+              verified.durationSeconds===r.video.durationSeconds&&verified.status==='completed'&&verified.visibility==='public'&&
+              verified.isShort===false&&verified.isRebroadcast===false;
+            r.fastMetadata.status=comparable?'verified':'held';await save();
+            if(!comparable){metadataHeld++;continue;}
+          }
           if(!r.video?.id||c.excludedVideoIds?.includes(r.video.id)||reviewedVideoIds.includes(r.video.id))continue;
           if(r.recipient!==c.recipient)continue;
           // 사용자가 끈 프로그램은 대기 중인 기록도 더 처리하지 않음.
@@ -285,7 +318,8 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
               let accounted=false;
               const account=journal=>{if(accounted)return;accounted=true;const refunded=settleReservation(s,held,journal);r.summarySpentMicros=(r.summarySpentMicros||0)+held.amount-refunded;};
               r.stage='text_summary_inflight';delete r.hold;await save();
-              try{r.summaryCheckpoint ||= {};const result=await summarizer.summarize({instruction:TEXT_INSTRUCTION,video:r.video,segments:r.transcript,maxCostMicros:amount,checkpoint:r.summaryCheckpoint,saveCheckpoint:save});
+              try{r.summaryCheckpoint ||= {};const result=await summarizer.summarize({instruction:TEXT_INSTRUCTION,video:r.video,segments:r.transcript,maxCostMicros:amount,checkpoint:r.summaryCheckpoint,saveCheckpoint:save,
+                  ...(fastLane?{deadlineAt:Math.min(now+FAST_WORKER_MS,c.fastPilotEndsAt)}:{})});
                 account(result?.validationJournal);
                 const message=c.summaryProtocol==='evidence_ids_v1'?renderGroundedBrief(r.video,result):renderBrief(r.video,r.transcript,result);
                 r.summaryCandidate=result;
@@ -335,6 +369,13 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
             else if(result.status==='rate_limited'&&result.definitelyNotSent===true){p.status='pending';p.nextAt=now+Math.max(60000,Number(result.retryAfterMs)||0);}
             else p.status='unknown';await save();if(p.status!=='sent')break;
           }if(r.telegramParts.every(p=>p.status==='sent')){for(const p of r.parts)p.status='sent';r.stage='sent';await save();}
+        }
+        if(fastLane){
+          const publishedIds=new Set(publicSummaryLibrary(s,reviewedVideoSummaries()).videos.map(v=>v.id));
+          return {status:'fast_lane_processed',discovered:discovered.length,metadataHeld,
+            transcriptPending:Object.values(s.videos).filter(r=>r.stage==='text_waiting'&&r.hold==='youtube_ui_transcript_pending'&&
+              Number.isFinite(r.video?.publishedAt)&&r.video.publishedAt<=now&&now-r.video.publishedAt<CAPTION_WAIT_MS).length,
+            published:rows.filter(r=>publishedIds.has(r.video.id)).length};
         }
         // Web-only supplement of already-sent summaries: runs after new videos, reuses the stored result and only
         // rewrites claims held for a missing caveat (no full re-summary, never Telegram). Skipped if a new video still awaits its summary.

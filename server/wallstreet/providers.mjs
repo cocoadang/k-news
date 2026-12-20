@@ -11,7 +11,7 @@ import {groundedSummarizer} from './groundedSummary.mjs';
 import {createLunaClient} from './lunaClient.mjs';
 import {lunaSummarizer} from './lunaSummary.mjs';
 import {createWallstreetRuntime} from './runtime.mjs';
-import {wallstreetConfig} from './config.mjs';
+import {canStartFastPilot,wallstreetConfig} from './config.mjs';
 import {createFreeVideoProvider} from './freeVideo.mjs';
 import {createFreeRuntime} from './freeRuntime.mjs';
 import {FirestoreWallstreetStore} from './firestoreStore.mjs';
@@ -126,10 +126,13 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
         }});
       }catch{delete dependencies.ceoDiscovery;delete dependencies.ceoExtractor;}
     }
-    return createTextRuntime({verifyDiscoveredVideo:(video,now,knownRecovery)=>verifyDiscoveredVideo(video,{apiKey:env.YOUTUBE_API_KEY,fetcher,now,knownRecovery}),
+    return createTextRuntime({verifyDiscoveredVideo:(video,now,knownRecovery,strictRegular)=>verifyDiscoveredVideo(video,{apiKey:env.YOUTUBE_API_KEY,fetcher,now,knownRecovery,strictRegular}),
       ...dependencies,store:new FirestoreWallstreetStore(db),config});
   }
+  const fastConfigured=()=>config.enabled===true&&config.fastLaneEnabled===true&&config.mode==='caption_text'&&config.model==='gpt-6-luna'&&(config.discoverySource||'official_rss')==='official_rss';
+  const fastLaneReady=()=>fastConfigured()&&canStartFastPilot(config.fastPilotEndsAt,Date.now())&&Boolean(env.YOUTUBE_API_KEY?.trim()&&env.OPENAI_API_KEY?.trim());
   return {
+    fastLaneReady,
     status:()=>({status:config.enabled===true?'configured_pending_first_run':'disabled',intervalMs:config.dailyCheckTimes?null:600000,dailyCheckTimes:config.dailyCheckTimes||null,timeZone:config.scheduleTimeZone||'Asia/Seoul',mode:config.mode,
       acquisition:config.mode==='caption_text'?'routed_native_captions_and_ui_import':config.mode,
       summaryModel:config.model,summaryCredentialReady:config.model==='gpt-6-luna'?Boolean(env.OPENAI_API_KEY?.trim()):Boolean(env.GEMINI_API_KEY?.trim()),
@@ -145,6 +148,9 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
     async importTranscript(input){if(!config.enabled)return {status:'disabled'};runtime ||= textRuntime();return (await runtime).importTranscript(input);},
     async run(options={}) {
       if(config.enabled!==true) return {status:'disabled'};
+      if(options.fastLane&&!fastConfigured())return {status:'fast_lane_disabled'};
+      if(options.fastLane&&!canStartFastPilot(config.fastPilotEndsAt,Date.now()))return {status:'fast_pilot_window_closed'};
+      if(options.fastLane&&!fastLaneReady())return {status:'fast_lane_credentials_unavailable'};
       if(config.mode==='caption_text'){runtime ||= textRuntime();return (await runtime).run(options);}
       if(options.manualRunId)throw Error('manual_run_requires_caption_text_mode');
       if(!runtime) {

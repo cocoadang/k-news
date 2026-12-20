@@ -249,8 +249,8 @@ function isBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
   return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
 }
 
-function StrategyDialog({title, onClose, children, wide = false}: {
-  title: string; onClose: () => void; children: React.ReactNode; wide?: boolean;
+function StrategyDialog({title, onClose, children}: {
+  title: string; onClose: () => void; children: React.ReactNode;
 }) {
   const {t} = useLang();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -261,7 +261,7 @@ function StrategyDialog({title, onClose, children, wide = false}: {
     if (element && !element.open) element.showModal();
   }, []);
   return <dialog ref={dialog} aria-labelledby={titleId} onClose={onClose}
-    className={`m-auto max-h-[calc(100dvh_-_1.5rem)] w-[calc(100%_-_1.5rem)] ${wide ? 'max-w-5xl' : 'max-w-3xl'} overflow-auto overscroll-contain rounded-2xl border border-slate-700 bg-slate-900 text-slate-200 shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm`}
+    className="m-auto max-h-[calc(100dvh_-_1.5rem)] w-[calc(100%_-_1.5rem)] max-w-3xl overflow-auto overscroll-contain rounded-2xl border border-slate-700 bg-slate-900 text-slate-200 shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm"
     onPointerDown={event => { pressedBackdrop.current = isBackdrop(event); }}
     onClick={event => {
       if (pressedBackdrop.current && isBackdrop(event)) event.currentTarget.close();
@@ -351,8 +351,6 @@ function MarketIndicatorCards({live}: {live: Live | null}) {
 
 function LiveSection({live}: {live: Live}) {
   const {t} = useLang();
-  const title = t('실전 추적', 'Live tracking');
-  const [open, setOpen] = useState(false);
   const order = (live.order || ORDER).filter(k => live.virtual[k]);
   const [activeRule, setActiveRule] = useState<string | null>(null);
   const [tripod, setTripod] = useState<typeof tripodLiveSeed | null>(null);
@@ -373,58 +371,50 @@ function LiveSection({live}: {live: Live}) {
     dashed: k === 'qqq', width: k === 'qqq' ? 2 : undefined,
     points: live.virtual[k].series.map(([d, u]) => ({t: Date.parse(d), y: u * 100}))}));
   if (tracked) lines.push({key: 'tripod', label: label('tripod'), color: COLORS.tripod, points: tracked.series.map(([d, u]) => ({t: Date.parse(d), y: u * 100}))});
-  const strategyButton = (key: string, name: React.ReactNode) => {
-    if (!RULES()[key]) return <><Dot k={key}/>{name}</>;
-    const expanded = activeRule === key;
-    return <button type="button" aria-expanded={expanded} aria-controls={`live-rule-${key} mobile-live-rule-${key}`}
+  const rules = RULES();
+  const strategyButton = (key: string, name: string) => {
+    if (!rules[key]) return <><Dot k={key}/>{name}</>;
+    return <button type="button" aria-haspopup="dialog"
       className="inline-flex min-h-11 sm:min-h-7 max-w-full cursor-pointer select-none items-center rounded text-left hover:text-cyan-300 focus-visible:outline focus-visible:outline-cyan-400"
-      onClick={() => setActiveRule(expanded ? null : key)}>
+      onClick={event => {
+        event.currentTarget.focus({preventScroll: true});
+        setActiveRule(key);
+      }}>
       <Dot k={key}/>{name}
-      <span aria-hidden="true" className="ml-1 text-xs text-slate-400">{expanded ? '▴' : '▾'}</span>
+      <ChevronRight aria-hidden="true" className="ml-1 size-3 shrink-0 text-slate-400"/>
     </button>;
   };
-  const ruleRow = (key: string) => <tr id={`live-rule-${key}`} hidden={activeRule !== key}>
-    <td colSpan={3} className="border-b border-slate-800/70 bg-slate-900 px-3 py-2 text-left text-xs leading-5 text-slate-300">
-      {RULES()[key]}
-    </td>
-  </tr>;
-  return <>
-    <h2>
-      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}
-        className={`${card} flex min-h-11 w-full cursor-pointer items-center gap-3 text-left text-base font-semibold text-white hover:border-cyan-400/60 focus-visible:outline focus-visible:outline-cyan-400`}>
-        <span className="flex-1">{title}</span>
-        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-slate-400"/>
-      </button>
-    </h2>
-    {open && <StrategyDialog title={title} onClose={() => setOpen(false)} wide>
-      <div className="space-y-2 sm:hidden" aria-label={t('모바일 전략별 실전 추적', 'Mobile strategy tracking')}>
-        {[...order, 'tripod'].map(k => {
-          const v = k === 'tripod' ? null : live.virtual[k];
-          return <div key={k} className="grid grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-2 rounded-lg border border-slate-800 bg-slate-950/60 px-2">
-              <div className="min-w-0 text-sm font-semibold leading-5 break-keep">{strategyButton(k, label(k, v?.label))}</div>
-            <div><div className="text-xs text-slate-400">{t('수익률', 'Return')}</div><div className="text-sm font-semibold tabular-nums">{pct(k === 'tripod' ? tracked?.twr : v?.twr)}</div></div>
-            <div><div className="text-xs text-slate-400">{t('최대낙폭', 'Max DD')}</div><div className="text-sm font-semibold tabular-nums">{pct(k === 'tripod' ? tracked?.mdd : v?.mdd)}</div></div>
-            {activeRule === k && <p id={`mobile-live-rule-${k}`} className="col-span-full border-t border-slate-800 py-2 text-xs leading-5 text-slate-300">{RULES()[k]}</p>}
-            {k === 'tripod' && tracked && tracked.asOf !== live.asOf && <p className="col-span-full pb-2 text-xs text-slate-400">{t('평가 기준', 'Valued through')} {dot(tracked.asOf)}</p>}
-          </div>;
-        })}
-      </div>
-      <div className="hidden sm:block"><Table head={[t('전략', 'Strategy'), t('수익률', 'Return'), t('최대낙폭', 'Max DD')]}>
-
-        {order.map(k => { const v = live.virtual[k]; return <React.Fragment key={k}><tr><td className={tdL}>{strategyButton(k, k === 'mubot' ? <>{t('무한매수', 'Infinite Buying')}<span className="hidden sm:inline">{t(' 20분할', ' (20)')}</span></> : label(k, v.label))}</td><td className={td}>{pct(v.twr)}</td><td className={td}>{pct(v.mdd)}</td>
-          </tr>{ruleRow(k)}</React.Fragment>; })}
-        <tr>
-          <td className={tdL}>{strategyButton('tripod', label('tripod'))}
-            {tracked && tracked.asOf !== live.asOf && <span className="block text-xs font-normal text-slate-400">{t('평가 기준', 'Valued through')} {dot(tracked.asOf)}</span>}
-          </td>
-          <td className={td}>{pct(tracked?.twr)}</td>
-          <td className={td}>{pct(tracked?.mdd)}</td>
-        </tr>
-        {ruleRow('tripod')}
-      </Table></div>
-      <div className="mt-4"><LineChart lines={lines} yFormat={v => v.toFixed(1)} height={220} showHint={false} ariaLabel={t('실전 추적 가상 계좌 단위가치', 'Live tracking unit value')}/></div>
+  return <section className={card}>
+    <h2 className="text-base font-semibold text-white">{t('실전 추적', 'Live tracking')}</h2>
+    <div className="mt-3 space-y-2 sm:hidden" aria-label={t('모바일 전략별 실전 추적', 'Mobile strategy tracking')}>
+      {[...order, 'tripod'].map(k => {
+        const v = k === 'tripod' ? null : live.virtual[k];
+        return <div key={k} className="grid grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-2 rounded-lg border border-slate-800 bg-slate-950/60 px-2">
+          <div className="min-w-0 text-sm font-semibold leading-5 break-keep">{strategyButton(k, label(k, v?.label))}</div>
+          <div><div className="text-xs text-slate-400">{t('수익률', 'Return')}</div><div className="text-sm font-semibold tabular-nums">{pct(k === 'tripod' ? tracked?.twr : v?.twr)}</div></div>
+          <div><div className="text-xs text-slate-400">{t('최대낙폭', 'Max DD')}</div><div className="text-sm font-semibold tabular-nums">{pct(k === 'tripod' ? tracked?.mdd : v?.mdd)}</div></div>
+          {k === 'tripod' && tracked && tracked.asOf !== live.asOf && <p className="col-span-full pb-2 text-xs text-slate-400">{t('평가 기준', 'Valued through')} {dot(tracked.asOf)}</p>}
+        </div>;
+      })}
+    </div>
+    <div className="mt-3 hidden sm:block"><Table head={[t('전략', 'Strategy'), t('수익률', 'Return'), t('최대낙폭', 'Max DD')]}>
+      {order.map(k => {
+        const v = live.virtual[k];
+        return <tr key={k}><td className={tdL}>{strategyButton(k, label(k, v.label))}</td><td className={td}>{pct(v.twr)}</td><td className={td}>{pct(v.mdd)}</td></tr>;
+      })}
+      <tr>
+        <td className={tdL}>{strategyButton('tripod', label('tripod'))}
+          {tracked && tracked.asOf !== live.asOf && <span className="block text-xs font-normal text-slate-400">{t('평가 기준', 'Valued through')} {dot(tracked.asOf)}</span>}
+        </td>
+        <td className={td}>{pct(tracked?.twr)}</td>
+        <td className={td}>{pct(tracked?.mdd)}</td>
+      </tr>
+    </Table></div>
+    <div className="mt-4"><LineChart lines={lines} yFormat={v => v.toFixed(1)} height={220} showHint={false} ariaLabel={t('실전 추적 가상 계좌 단위가치', 'Live tracking unit value')}/></div>
+    {activeRule && <StrategyDialog title={label(activeRule, live.virtual[activeRule]?.label)} onClose={() => setActiveRule(null)}>
+      <p className="text-sm leading-6 text-slate-200">{rules[activeRule]}</p>
     </StrategyDialog>}
-  </>;
+  </section>;
 }
 
 function BacktestSection({bt, variant, setVariant}: {bt: Backtest; variant: string; setVariant: (v: string) => void}) {

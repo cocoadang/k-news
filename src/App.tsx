@@ -72,6 +72,19 @@ export default function App() {
     setLinkedVideoId(null);
   };
 
+  const openView = (view: typeof mainView) => {
+    if (view !== mainView) {
+      closeLinkedVideo();
+      setMainView(view);
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const submitNewsSearch = () => {
+    if (mainView !== 'news') setSelectedCompany('all');
+    openView('news');
+  };
+
   const fetchEvents = useCallback(async () => {
     const data = await fetchPublicList<NewsEvent>('/api/events');
     if (data) setEvents(data);
@@ -118,7 +131,7 @@ export default function App() {
   return (
     <div className="app-shell flex min-h-screen flex-col bg-[#090d16] pb-[var(--main-nav-space)] font-sans text-slate-100 selection:bg-cyan-500 selection:text-white">
       
-      <Header search={mainView === 'news' ? <FilterBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} /> : undefined} />
+      <Header search={<FilterBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} onSearch={submitNewsSearch} />} />
 
       <nav className="app-navigation fixed inset-x-0 bottom-0 z-40 h-[var(--main-nav-space)] border-t border-slate-800 bg-[#0b1220]" aria-label={t('주 메뉴', 'Main menu')}>
         <div className="mx-auto grid h-full max-w-7xl grid-cols-5 gap-0.5 px-2 py-1 sm:gap-1 sm:px-6 lg:px-8">
@@ -133,12 +146,7 @@ export default function App() {
               key={key}
               type="button"
               aria-current={mainView === key ? 'page' : undefined}
-              onClick={() => {
-                if (key === mainView) return;
-                closeLinkedVideo();
-                setMainView(key);
-                window.scrollTo({top: 0, behavior: 'instant'});
-              }}
+              onClick={() => { if (key !== mainView) openView(key); }}
               className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 text-center text-[11px] font-semibold leading-tight break-keep focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 sm:text-xs ${
                 mainView === key ? 'bg-cyan-950 text-cyan-200' : 'text-slate-300 hover:bg-slate-800'}`}
             >

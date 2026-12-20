@@ -6,7 +6,6 @@ type Person = { id: string; name: string; company: string; hasProfile: boolean }
 const portraitIds = new Set(portraits);
 
 const creatorId = 'youtube-migwajang';
-const creatorChannel = 'https://www.youtube.com/channel/UC7JriZyW6E5phUSKfjoaEPA';
 
 function useMigwajangPortrait(enabled: boolean) {
   const [thumbnailUrl, setThumbnailUrl] = useState<string>();
@@ -94,7 +93,7 @@ export function CeoPersonPicker({ people, selected, onSelect, onOpenProfile }: {
       onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag}
       onPointerCancel={endDrag} onLostPointerCapture={endDrag}
       onPointerLeave={event => { if (!drag.current?.moved) endDrag(event); }}>
-      {people.map(person => <li key={person.id} className={person.id === creatorId && creatorPhoto ? 'tl-person-with-source' : undefined}>
+      {people.map(person => <li key={person.id}>
         <button type="button" className="tl-person" data-person={person.id}
           aria-label={`${person.name} · ${person.company}`} aria-pressed={selected === person.id}
           title={person.hasProfile ? t('두 번 누르거나 Enter로 프로필 열기', 'Double-click, double-tap or press Enter to open the profile') : undefined}
@@ -121,10 +120,6 @@ export function CeoPersonPicker({ people, selected, onSelect, onOpenProfile }: {
           <Portrait person={person} remote={person.id === creatorId ? creatorPhoto : undefined}/>
           <span className="tl-person-name">{person.name}</span>
         </button>
-        {person.id === creatorId && creatorPhoto && <a className="tl-person-youtube-source" href={creatorChannel}
-          target="_blank" rel="noopener noreferrer" aria-label={t('미과장 사진 출처: 공식 YouTube 채널 (새 탭)', 'Migwajang photo source: official YouTube channel (new tab)')}>
-          <img src="/ceo-portraits/youtube-small-use-red-12.svg" width={17.13} height={12} alt="" />
-        </a>}
       </li>)}
     </ul>
   </section>;

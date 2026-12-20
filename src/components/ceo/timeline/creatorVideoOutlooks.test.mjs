@@ -30,6 +30,7 @@ test('creator outlooks cite reviewed video passages and preserve host attributio
     }
   }
   assert.equal(creatorOutlookEntries('songteamjang')[0].reviewedStance, undefined);
-  assert.equal(creatorOutlookEntries('jeoningu')[0].reviewedStance, undefined);
-  assert.match(creatorOutlookEntries('jeoningu')[0].headline[0], /신환종 고문 발언/);
+  const jeonInterview = creatorOutlookEntries('jeoningu').find(entry => /신환종 고문 발언/.test(entry.headline[0]));
+  assert.ok(jeonInterview);
+  assert.equal(jeonInterview.reviewedStance, undefined);
 });

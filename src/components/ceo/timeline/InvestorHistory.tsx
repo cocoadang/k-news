@@ -256,9 +256,10 @@ export function stanceHistoryEntry(personId: string) {
   return topic && stance ? { ...stance.evidence, topic, headline: stance.scope, hideHeadline: true } : null;
 }
 
-export function SourcedInvestorEntry({ entry, assessment }: {
+export function SourcedInvestorEntry({ entry, assessment, summaryOnly = false }: {
   entry: InvestorEntry & { hideHeadline?: boolean };
   assessment: ReactNode;
+  summaryOnly?: boolean;
 }) {
   const { t } = useLang();
   return <HistoryEntry
@@ -267,7 +268,7 @@ export function SourcedInvestorEntry({ entry, assessment }: {
     source={<a className="tl-source" href={entry.url} target="_blank" rel="noreferrer">{entry.source} ↗</a>}
   >
     {assessment}
-    {!entry.hideHeadline && <h4 className="tl-milestone">{t(...entry.headline)}</h4>}
-    <p className="tl-text">{t(...entry.text)}</p>
+    {(!entry.hideHeadline || summaryOnly) && <h4 className="tl-milestone">{t(...entry.headline)}</h4>}
+    {!summaryOnly && <p className="tl-text">{t(...entry.text)}</p>}
   </HistoryEntry>;
 }

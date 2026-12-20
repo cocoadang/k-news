@@ -156,7 +156,7 @@ function TimelineList({ entries, latest }: { entries: OutlookEntry[]; latest?: O
       {entries.slice(0, limit).map(row => {
         const { entry, assessment } = row;
         const badge = <StatementAssessment assessment={assessment}/>;
-        if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced} assessment={badge}/>;
+        if ('sourced' in entry) return <SourcedInvestorEntry key={entry.key} entry={entry.sourced} assessment={badge} summaryOnly={entry.creatorVideo}/>;
         const { statement, date, dateBasis } = entry;
         return <HistoryEntry key={entry.key} date={date} dateLabel={fmt(date)}
           dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}

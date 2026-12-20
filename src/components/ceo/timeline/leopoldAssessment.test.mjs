@@ -9,6 +9,26 @@ import { assessStatementStance, latestStatementOutlook, outlookAvailabilityDate,
 const source = readFileSync(new URL('./InvestorHistory.tsx', import.meta.url), 'utf8');
 const timeline = readFileSync(new URL('./CeoTimelineCandidate.tsx', import.meta.url), 'utf8');
 
+test('creator summary cards keep the reviewed headline, date, assessment and timestamped video link', async () => {
+  const { SourcedInvestorEntry } = await tsImport('./InvestorHistory.tsx', import.meta.url);
+  const entry = {
+    date: '2026-12-16',
+    headline: ['한 줄 전망', 'One-line outlook'],
+    text: ['자세한 설명', 'Full explanation'],
+    source: '유튜브 영상',
+    url: 'https://www.youtube.com/watch?v=QW1zCVFDtcM&t=2s',
+  };
+  const assessment = createElement('strong', null, '긍정');
+  const render = (summaryOnly) => renderToStaticMarkup(createElement(SourcedInvestorEntry, { entry, assessment, summaryOnly }));
+  const compact = render(true);
+  assert.match(compact, /<time dateTime="2026-12-16">2026\.12\.16<\/time>/);
+  assert.match(compact, /긍정/);
+  assert.match(compact, /한 줄 전망/);
+  assert.match(compact, /QW1zCVFDtcM&amp;t=2s/);
+  assert.doesNotMatch(compact, /자세한 설명/);
+  assert.match(render(false), /자세한 설명/);
+});
+
 test('the outlook timeline shows the latest assessment first and filters unrelated statements', async () => {
   assert.match(source, /evidence\?\.date === entry\.date && evidence\.url === entry\.url && evidence\.text\[1\] === entry\.text\[1\]/);
   assert.match(timeline, /reviewedStanceForEntry\(entry.personId, entry.sourced\)/);

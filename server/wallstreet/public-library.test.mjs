@@ -67,9 +67,8 @@ test('reviewed December episodes publish even while their worker records are awa
     '521isRnb1wU': {video:{id:'521isRnb1wU',publishedAt:1797327015000},programmes:['wisdomtooth'],stage:'text_waiting',hold:'youtube_ui_transcript_pending'},
   };
   const {videos} = publicSummaryLibrary({videos:heldRecords},reviewedVideoSummaries());
-  const latestWisdom = videos.find(video=>video.programmes.includes('wisdomtooth'));
-  assert.equal(latestWisdom?.id,'521isRnb1wU');
-  assert.match(latestWisdom.summary,/521isRnb1wU&t=616s/);
+  assert.match(videos.find(video=>video.id==='521isRnb1wU')?.summary,/521isRnb1wU&t=616s/);
+  assert.equal(videos.find(video=>video.programmes.includes('wisdomtooth'))?.id,'HnIqj5-8l6w');
   const recent = videos.filter(video=>video.programmes.includes('crypto') &&
     video.publishedAt>=Date.parse('2026-12-07T00:00:00+09:00') &&
     video.publishedAt<Date.parse('2026-12-18T00:00:00+09:00'));

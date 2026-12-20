@@ -7,7 +7,12 @@ export const creatorProfiles = new Map(INVESTING_CHANNELS.map(channel => [`youtu
 // Reviewed passages from public captions. A guest or a historical example does not supply a host rating.
 /** @type {Record<string, ReviewedVideo[]>} */
 const reviewedVideos = {
-  migwajang: [{ videoId: 'QW1zCVFDtcM', seconds: 2, date: '2026-12-16',
+  migwajang: [{
+    videoId: "rK7qAUtuuDU", seconds: 185, date: "2026-12-01",
+    headline: ["유가와 반도체 가격 하락을 근거로 긴축이 길지 않을 것으로 전망","Saw oil and semiconductor price declines as reasons tightening could be short-lived"],
+    text: ["미과장은 유가와 반도체 가격이 둔화하면 연준 긴축이 장기간 이어지지 않을 수 있다고 봤습니다.","The host expects easing oil and semiconductor prices to limit how long the Fed keeps tightening."],
+    reviewedStance: {"level":0,"scope":["물가 둔화와 연준 긴축 기간","Easing prices and the length of Fed tightening"]},
+  },{ videoId: 'QW1zCVFDtcM', seconds: 2, date: '2026-12-16',
     headline: ['물가가 안정되면 시장 상승 사이클이 이어질 수 있다', 'A cooling of inflation could extend the market cycle'],
     text: ['미과장은 큰 충격 없이 물가가 안정되면 연준의 정책 전환까지 시장이 버티고 상승 사이클이 이어질 수 있다고 봤습니다.', 'Migwajang argued that if inflation eases without a major shock, markets could hold up until a Fed pivot and the expansion could continue.'],
     reviewedStance: { level: 1, scope: ['물가 안정이 전제된 시장 사이클', 'Market cycle if inflation eases'] },
@@ -17,6 +22,11 @@ const reviewedVideos = {
     reviewedStance: { level: -1, scope: ['단기 시장 반등 속도', 'Pace of the near-term market rebound'] },
   }],
   wisdomtooth: [{
+    videoId: "HnIqj5-8l6w", seconds: 925, date: "2026-12-19",
+    headline: ["CES가 로봇주 점검 시점이며, 추가 조달에 유의","CES is a checkpoint for robotics stocks, with funding risks to watch"],
+    text: ["위즈덤투스는 CES 2027에서 상용화 진전을 살펴보되, 로봇 기업의 추가 자금 조달과 지분 희석 가능성에 유의해야 한다고 봤습니다.","Wisdom Tooth saw CES 2027 as a checkpoint for commercialization and flagged potential fundraising and shareholder dilution."],
+    reviewedStance: {"level":0,"scope":["휴머노이드 로봇의 상용화와 투자 위험","Humanoid robotics commercialization and investment risk"]},
+  },{
     videoId: '521isRnb1wU', seconds: 616, date: '2026-12-15',
     headline: ['2027년 AI 인프라 수요는 강할 전망', 'Expected strong AI infrastructure demand in 2027'],
     text: [
@@ -50,6 +60,11 @@ const reviewedVideos = {
     reviewedStance: { level: 1, scope: ["AI 신약 개발", "AI in drug development"] },
   }],
   hsacademy: [{
+    videoId: "6rKc6cHjZvI", seconds: 51, date: "2026-12-20",
+    headline: ["가격과 위험을 감안하면 앤트로픽에 투자 매력이 있다","Anthropic could be attractive at the right price"],
+    text: ["이효석은 앤트로픽에 투자 매력이 있지만, 기업가치와 감수할 위험을 함께 살펴야 한다고 봤습니다.","Lee Hyo-seok saw investment potential in Anthropic, subject to its valuation and the risks an investor would take on."],
+    reviewedStance: {"level":1,"scope":["앤트로픽의 조건부 투자 매력","Anthropic's conditional investment appeal"]},
+  },{
     videoId: 'v8XD5CiixnM', seconds: 244, date: '2026-12-14',
     headline: ['AI 투자 확대가 물가에 미칠 영향', 'How growing AI investment could affect inflation'],
     text: [
@@ -108,6 +123,11 @@ const reviewedVideos = {
     reviewedStance: { level: 1, scope: ["대형 기술기업 데이터센터 투자", "Big-tech data-center investment"] },
   }],
   kpunch: [{
+    videoId: "nIhILz_x8Qc", seconds: 905, date: "2026-12-20",
+    headline: ["연말 반등 여지는 미국 10년물 금리 흐름에 달렸다","A year-end rebound depends on the US 10-year yield"],
+    text: ["박종훈은 미국 10년물 국채 금리 흐름에 따라 연말 증시 반등 폭이 제한될 수 있다고 봤습니다.","Park Jong-hoon said the US 10-year Treasury yield could limit the extent of a year-end equity rebound."],
+    reviewedStance: {"level":0,"scope":["미국 증시 연말 반등","Year-end rebound in US equities"]},
+  },{
     videoId: 'K1tGT9FFGlQ', seconds: 1038, date: '2026-12-12',
     headline: ['AI 성장주도 기업별 수익성이 달라질 수 있어', 'Profitability could diverge among AI growth stocks'],
     text: [
@@ -133,6 +153,11 @@ const reviewedVideos = {
     reviewedStance: { level: 0, scope: ["코스피 반등", "KOSPI rebound"] },
   }],
   economyreader: [{
+    videoId: "TGoi2xeWG-o", seconds: 1112, date: "2026-12-20",
+    headline: ["빅테크 AI 투자 확대가 실물 성장으로 이어질지는 불확실하다","Uncertain whether big tech's AI spending will support real growth"],
+    text: ["김광석은 빅테크 투자 확대에도 잉여현금흐름이 줄고 있어 실물 성장 전망이 불확실하다고 봤습니다.","The host said rising big tech spending and falling free cash flow left the outlook for real growth uncertain."],
+    reviewedStance: {"level":0,"scope":["AI 투자와 실물 성장","AI spending and real growth"]},
+  },{
     videoId: '4OyrqLbHMy4', seconds: 738, date: '2026-12-14',
     headline: ['디지털 금융 확대에 따른 보안 투자 증가 전망', 'Expects security investment to rise as digital finance expands'],
     text: [
@@ -150,6 +175,11 @@ const reviewedVideos = {
     reviewedStance: { level: 0, scope: ["한국 기준금리 경로", "Bank of Korea rate path"] },
   }],
   jeoningu: [{
+    videoId: "Kg44J4JJYvo", seconds: 338, date: "2026-12-20",
+    headline: ["수도권 집중을 완화하려면 지역에 산업과 일자리를 모아야 한다","Regional industry clusters could ease concentration in Seoul"],
+    text: ["전인구는 수도권 집중을 줄이려면 지역별 산업을 모아 키우고 민간 기업이 들어올 유인을 마련하는 편이 효과적이라고 봤습니다.","Jun In-gu argued that regional industry clusters and incentives for private businesses could be more effective at easing concentration around Seoul."],
+    reviewedStance: {"level":0,"scope":["수도권 집중 완화 정책의 효과","Effectiveness of policies to ease concentration around Seoul"]},
+  },{
     videoId: 'skHWj2b4_pg', seconds: 192, date: '2026-12-14',
     headline: ['신환종 고문 발언 · 장기 금리 경로의 불확실성', 'Guest Shin Hwan-jong on uncertainty around long-term rates'],
     text: [
@@ -166,6 +196,11 @@ const reviewedVideos = {
     reviewedStance: { level: -1, scope: ["독립 AI 클라우드 업체", "Independent AI cloud providers"] },
   }],
   kimdante: [{
+    videoId: "CahdDumv2qc", seconds: 833, date: "2026-12-18",
+    headline: ["마이크론 실적과 공급계약이 기대를 웃돌면 기술주에 도움이 될 수 있다","A stronger Micron report and supply commitments could support tech stocks"],
+    text: ["김단테는 마이크론의 실적과 장기 공급계약 관련 내용이 시장 기대를 웃돌면 코스피와 나스닥에 도움이 될 수 있다고 봤습니다.","The host said stronger Micron earnings or long-term supply commitments could support Korean and US tech stocks."],
+    reviewedStance: {"level":0,"scope":["마이크론 실적과 기술주 반등 조건","Micron earnings and conditions for a tech rebound"]},
+  },{
     videoId: '_YaMGXBa8HQ', seconds: 620, date: '2026-12-13',
     headline: ['영상 생성 AI가 신규 수익원이 될 가능성', 'Video generation could become a new revenue source'],
     text: [

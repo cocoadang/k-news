@@ -206,7 +206,9 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         }
         let supadataLimitReached=false, vidiqLimitReached=false;
         const allRows=Object.values(s.videos);
-        const rows=fastLane?(clock()-now>45_000?[]:allRows.filter(r=>r.stage==='text_summary'&&r.source?.method==='youtube_ui'&&
+        const rows=fastLane?(clock()-now>45_000?[]:allRows.filter(r=>r.stage==='text_summary'&&r.source?.method==='youtube_ui'&&r.source.videoId===r.video?.id&&
+          /^[a-f0-9]{64}$/.test(r.source.sha256||'')&&r.video.visibility==='public'&&r.video.status==='completed'&&
+          r.video.isShort===false&&r.video.isRebroadcast===false&&
           r.recipient===c.recipient&&r.programmes?.some(usesYouTubeUiCaptions)&&!r.programmes.some(p=>c.disabledProgrammes?.includes(p))&&
           !c.excludedVideoIds?.includes(r.video?.id)&&!reviewedVideoIds.includes(r.video?.id)&&r.hold!=='text_budget'&&
           Number.isFinite(r.video?.publishedAt)&&r.video.publishedAt<=now&&now-r.video.publishedAt<CAPTION_WAIT_MS)
@@ -356,7 +358,8 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         if(fastLane){
           const publishedIds=new Set(publicSummaryLibrary(s,reviewedVideoSummaries()).videos.map(v=>v.id));
           return {status:'fast_lane_processed',discovered:discovered.length,
-            transcriptPending:discovered.filter(id=>s.videos[id]?.hold==='youtube_ui_transcript_pending').length,
+            transcriptPending:Object.values(s.videos).filter(r=>r.stage==='text_waiting'&&r.hold==='youtube_ui_transcript_pending'&&
+              Number.isFinite(r.video?.publishedAt)&&r.video.publishedAt<=now&&now-r.video.publishedAt<CAPTION_WAIT_MS).length,
             published:rows.filter(r=>publishedIds.has(r.video.id)).length};
         }
         // Web-only supplement of already-sent summaries: runs after new videos, reuses the stored result and only

@@ -13,6 +13,11 @@ on:
         description: 'Activate six-hour news and CEO collection after deployment'
         type: boolean
         default: false
+      youtube_fast_pilot:
+        description: 'Separate YouTube pilot action. Leave none for ordinary deployment'
+        type: choice
+        default: none
+        options: [none, verify, prepare, activate, stop, disable]
 permissions:
   contents: read
 jobs:
@@ -60,9 +65,34 @@ jobs:
       - run: node --import tsx server/telegramSubscriber.test.ts
       - run: npm run build
 
+  youtube-pilot-control:
+    needs: validate
+    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && !inputs.update_collection_schedule && contains(fromJSON('["verify","prepare","stop"]'), inputs.youtube_fast_pilot)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: knews-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: projects/9298525505/locations/global/workloadIdentityPools/knews-github/providers/github-main
+          service_account: knews-github-deploy@gen-lang-client-0064554427.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+      - name: Run explicit standalone pilot step
+        env:
+          ACTION: ${{ inputs.youtube_fast_pilot }}
+        run: python3 ops/youtube_fast_pilot.py "$ACTION"
+
   deploy:
     needs: validate
-    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.youtube_fast_pilot == 'none' || (!inputs.update_collection_schedule && contains(fromJSON('["activate","disable"]'), inputs.youtube_fast_pilot)))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     concurrency:
@@ -92,8 +122,16 @@ jobs:
         run: |
           gcloud auth configure-docker asia-south1-docker.pkg.dev --quiet
           docker push "asia-south1-docker.pkg.dev/gen-lang-client-0064554427/knews-images/k-news:${GITHUB_SHA}"
+      - name: Verify dedicated paused job
+        if: inputs.youtube_fast_pilot == 'activate' || inputs.youtube_fast_pilot == 'disable'
+        run: python3 ops/youtube_fast_pilot.py require_paused
       - name: Verify candidate then promote
+        env:
+          KNEWS_FAST_DEPLOY_ACTION: ${{ inputs.youtube_fast_pilot }}
         run: python3 ops/deploy.py
+      - name: Resume only the verified dedicated job
+        if: inputs.youtube_fast_pilot == 'activate'
+        run: python3 ops/youtube_fast_pilot.py resume
       - name: Activate the six-hour collection schedule
         if: inputs.update_collection_schedule
         run: python3 ops/update_collection_schedule.py

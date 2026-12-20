@@ -15,6 +15,9 @@ def request(url):
  try:
   with urllib.request.urlopen(url,timeout=30) as r:return r.status,json.load(r)
  except urllib.error.HTTPError as e:return e.code,None
+fast_action=os.environ.get('KNEWS_FAST_DEPLOY_ACTION','none')
+fast_flag='KNEWS_YOUTUBE_FAST_LANE_ENABLED'
+if fast_action not in ('none','activate','disable'):raise SystemExit('Invalid optional rollout action')
 before=service();oldTraffic=[t for t in before['status']['traffic'] if t.get('percent',0)>0]
 if len(oldTraffic)!=1 or oldTraffic[0]['percent']!=100:raise SystemExit('Expected one stable traffic revision')
 old=oldTraffic[0]['revisionName'];oldspec=before['spec']['template']['spec'];promoted=False
@@ -29,6 +32,13 @@ try:
  candidateDoc['metadata'].setdefault('annotations',{}).pop('run.googleapis.com/build-enable-automatic-updates',None)
  assert len(template['spec']['containers'])==1 and template['spec']['containers'][0]['name']=='app-container'
  template['spec']['containers'][0]['image']=image
+ if fast_action!='none':
+  env=template['spec']['containers'][0].setdefault('env',[])
+  existing=[e for e in env if e.get('name')==fast_flag]
+  if len(existing)>1 or any('valueFrom' in e or e.get('value') not in ('true','false') for e in existing):raise RuntimeError('Unexpected existing fast flag binding')
+  target={'name':fast_flag,'value':'true' if fast_action=='activate' else 'false'}
+  if existing:env[env.index(existing[0])]=target
+  else:env.append(target)
  if template['spec'].get('runtimeClassName')=='run.googleapis.com/linux-base-image-update':
   template['spec'].pop('runtimeClassName') # Source base-image update mode cannot apply to a standalone image.
  candidateDoc['spec']['traffic']=[{'revisionName':old,'percent':100},{'revisionName':revision,'percent':0,'tag':'ci-preview'}]
@@ -41,6 +51,13 @@ try:
  if a.get('runtimeClassName')=='run.googleapis.com/linux-base-image-update' and 'runtimeClassName' not in b:a.pop('runtimeClassName')
  for spec in [a,b]:
   for c in spec['containers']:c.pop('image',None)
+ if fast_action!='none':
+  env=b['containers'][0].get('env',[])
+  if [e for e in env if e.get('name')==fast_flag]!=[target]:raise RuntimeError('Fast flag was not set exactly')
+  for spec in (a,b):
+   c=spec['containers'][0]
+   if 'env' in c:c['env']=[e for e in c['env'] if e.get('name')!=fast_flag]
+  if not a['containers'][0].get('env') and 'env' not in a['containers'][0]:b['containers'][0].pop('env',None)
  if a!=b:raise RuntimeError('Runtime configuration changed; old traffic retained')
  rev=json.loads(run(['run','revisions','describe',revision,'--region='+R,'--format=json']))
  if not any(c.get('type')=='Ready' and c.get('status')=='True' for c in rev['status'].get('conditions',[])):raise RuntimeError('Candidate not Ready')
@@ -52,11 +69,15 @@ try:
   c,d=request(base+'/api/events');assert c==200 and isinstance(d,list) and len(d)>0
   assert request(base+'/api/admin/wallstreet/status')[0]==401
  smoke(candidate)
+ if fast_action=='activate':
+  from youtube_fast_pilot import Scheduler, find_poll, probe
+  _, pilot_target=find_poll(Scheduler(),before)
+  probe(candidate,pilot_target)
  promoted=True # Restore stable traffic even when the promotion response is uncertain.
  run(['run','services','update-traffic',S,'--region='+R,'--to-revisions='+revision+'=100'])
  final=service();smoke(final['status']['url'])
  assert any(t.get('revisionName')==revision and t.get('percent')==100 for t in final['status']['traffic'])
- print(json.dumps({'status':'verified','commit':sha,'revision':revision,'previousRevision':old,'trafficPercent':100,'runtimeConfigUnchanged':True}))
+ print(json.dumps({'status':'verified','commit':sha,'revision':revision,'previousRevision':old,'trafficPercent':100,'runtimeConfigUnchanged':fast_action=='none','fastLaneAction':fast_action}))
 except Exception as e:
  if promoted:run(['run','services','update-traffic',S,'--region='+R,'--to-revisions='+old+'=100'])
  print(json.dumps({'status':'failed_old_revision_retained','errorType':type(e).__name__,'reason':str(e),'previousRevision':old}))

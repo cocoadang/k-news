@@ -1,75 +1,47 @@
-import { chipClass, chipCountClass } from './ui';
+import { chipClass, ChipRow } from './ui';
 import React from 'react';
-import { CompanyProfile, NewsEvent } from '../types';
+import { CompanyProfile } from '../types';
 import { useLang } from '../i18n';
 
 interface CompanyTabsProps {
   companies: CompanyProfile[];
   selectedCompany: string; // 'all' or company id
   onSelectCompany: (companyId: string) => void;
-  events: NewsEvent[];
 }
 
 export const CompanyTabs: React.FC<CompanyTabsProps> = ({
   companies,
   selectedCompany,
   onSelectCompany,
-  events,
 }) => {
   const { t } = useLang();
-  // Count events for each company
-  const getEventCount = (companyId: string) => {
-    const target = companyId.toLowerCase();
-    return events.filter(e => {
-      const inRelated = e.relatedCompanies?.some(c =>
-        c.toLowerCase().includes(target) ||
-        (target === 'googl' && c.toLowerCase().includes('google')) ||
-        (target === 'tsla' && c.toLowerCase().includes('tesla')) ||
-        (target === 'msft' && c.toLowerCase().includes('microsoft')) ||
-        (target === 'nvda' && c.toLowerCase().includes('nvidia')) ||
-        (target === 'spacex' && c.toLowerCase().includes('spacex'))
-      );
-      const inImpacts = e.companyImpacts?.some(ci =>
-        ci.companyId.toLowerCase() === target || ci.companyName.toLowerCase().includes(target)
-      );
-      return inRelated || inImpacts;
-    }).length;
-  };
-
   const enabledCompanies = companies.filter(c => c.enabled);
 
   return (
-    <div role="group" aria-label={t('기업 선택', 'Select company')} className="min-w-0 overflow-x-auto scrollbar-none">
-      <div className="flex items-center gap-1.5 sm:gap-2 min-w-max">
-        <button type="button" aria-pressed={selectedCompany === 'all'} onClick={() => onSelectCompany('all')}
-          className={chipClass(selectedCompany === 'all')}>{t('전체', 'All')}</button>
-        {enabledCompanies.map(comp => {
-          const isSelected = selectedCompany === comp.id;
-          const count = getEventCount(comp.id);
+    <ChipRow label={t('기업 선택', 'Select company')}>
+      <button type="button" aria-pressed={selectedCompany === 'all'} onClick={() => onSelectCompany('all')}
+        className={chipClass(selectedCompany === 'all')}>{t('전체', 'All')}</button>
+      {enabledCompanies.map(comp => {
+        const isSelected = selectedCompany === comp.id;
 
-          return (
-            <button
-              key={comp.id}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() => onSelectCompany(isSelected ? 'all' : comp.id)}
-              className={chipClass(isSelected)}
-            >
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: comp.color }}
-              />
-              <span>{comp.name}</span>
-              <span
-                className={chipCountClass}
-              >
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+        return (
+          <button
+            key={comp.id}
+            type="button"
+            aria-pressed={isSelected}
+            onClick={() => onSelectCompany(isSelected ? 'all' : comp.id)}
+            className={chipClass(isSelected)}
+          >
+            <span
+              aria-hidden="true"
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: comp.color }}
+            />
+            <span>{comp.name}</span>
+          </button>
+        );
+      })}
+    </ChipRow>
   );
 };
 

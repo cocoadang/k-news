@@ -42,6 +42,11 @@ export function registerWallstreetRoutes(app,{runtime,verifyAdmin,verifyJob,publ
     res.setHeader('Cache-Control','no-store');
     try{res.json(await runtime.run());}catch{res.status(503).json({status:'unavailable',message:'Review durable state before retry.'});}finally{onRunFinished?.();}
   });
+  if(verifyJob)app.post('/api/jobs/youtube-fast',verifyJob,async(_req,res)=>{
+    res.setHeader('Cache-Control','no-store');
+    try{const result=await runtime.run({fastLane:true});if(result.published>0)onRunFinished?.();res.json(result);}
+    catch(error){const status=error?.message==='wallstreet_locked'?'wallstreet_locked':'unavailable';res.status(503).json({status});}
+  });
   app.post('/api/admin/wallstreet/transcript',verifyAdmin,async(req,res)=>{
     res.setHeader('Cache-Control','no-store');
     try {res.json(await runtime.importTranscript(req.body));}

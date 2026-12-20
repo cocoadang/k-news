@@ -113,7 +113,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           verifiedVideo=await verifyDiscoveredVideo?.(old.video,now,lateRecovery);
         }
         const programmes=matchProgrammes(verifiedVideo,{activatedAt:c.activatedAt,now,cryptoEpisodeOnly:true,
-          maxAgeMs:lateRecovery?Infinity:detectedUiProgramme?7*86400000:c.maxAgeMs});
+          maxAgeMs:lateRecovery?VERIFIED_UI_RECOVERY_MAX_MS:detectedUiProgramme?7*86400000:c.maxAgeMs});
         if(!programmes.length||programmes.some(p=>c.disabledProgrammes?.includes(p)))throw Error('import_provenance');
         const usesUiCaptions=programmes.some(usesYouTubeUiCaptions);
         const eligibleExpired=usesUiCaptions&&old?.stage==='text_caption_expired'&&!old.transcript&&old.hold==='caption_not_obtained_within_48h';
@@ -376,7 +376,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           ]))}:undefined;
         if(reconciliation){
           reconciliation.uiPendingCount=Object.values(s.videos).filter(r=>
-            r.stage==='text_waiting'&&r.programmes?.some(usesYouTubeUiCaptions)&&!published.has(r.video.id)
+            r.stage==='text_waiting'&&r.programmes?.some(usesYouTubeUiCaptions)&&Boolean(r.video?.id)&&!published.has(r.video.id)
           ).length;
           s.text.reconciliation=reconciliation;
         }

@@ -18,6 +18,7 @@ export const TRANSCRIPT_KEEP_MS=3*86400000;
 const VERIFIED_UI_RECOVERY_MAX_MS=30*86400000;
 const CAPTION_WAIT_MS=2*86400000;
 const FAST_LANE_INTERVAL_MS=15*60_000;
+const FAST_METADATA_RETRY_MS=60*60_000;
 const WALLSTREET_QUOTA_WAIT_MS=7*86400000;
 const VIDIQ_QUOTA_HOLD='vidiq_free_cycle_or_day_limit';
 const TRANSCRIPT_DONE_STAGES=['sent','historical_complete','text_review_required','text_caption_expired'];
@@ -205,15 +206,26 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           s.text.reconciliation={day:reconciliationDay,channels};await save();
         }
         let supadataLimitReached=false, vidiqLimitReached=false;
+        let metadataHeld=0;
         const allRows=Object.values(s.videos);
         const rows=fastLane?(clock()-now>45_000?[]:allRows.filter(r=>r.stage==='text_summary'&&r.source?.method==='youtube_ui'&&r.source.videoId===r.video?.id&&
           /^[a-f0-9]{64}$/.test(r.source.sha256||'')&&r.video.visibility==='public'&&r.video.status==='completed'&&
           r.video.isShort===false&&r.video.isRebroadcast===false&&
           r.recipient===c.recipient&&r.programmes?.some(usesYouTubeUiCaptions)&&!r.programmes.some(p=>c.disabledProgrammes?.includes(p))&&
-          !c.excludedVideoIds?.includes(r.video?.id)&&!reviewedVideoIds.includes(r.video?.id)&&r.hold!=='text_budget'&&
+          !c.excludedVideoIds?.includes(r.video?.id)&&!reviewedVideoIds.includes(r.video?.id)&&r.hold!=='text_budget'&&(!r.fastMetadata?.at||now-r.fastMetadata.at>=FAST_METADATA_RETRY_MS)&&
           Number.isFinite(r.video?.publishedAt)&&r.video.publishedAt<=now&&now-r.video.publishedAt<CAPTION_WAIT_MS)
           .sort((a,b)=>b.video.publishedAt-a.video.publishedAt||a.video.id.localeCompare(b.video.id)).slice(0,1)):allRows;
         for(const r of rows){
+          if(fastLane){
+            r.fastMetadata={at:now,status:'pending'};await save();
+            let verified;
+            try{verified=await verifyDiscoveredVideo?.(r.video,now,false,true);}catch{/* unavailable is a hold, not verified absence */}
+            const comparable=verified?.id===r.video.id&&verified.channelId===r.video.channelId&&verified.publishedAt===r.video.publishedAt&&
+              verified.durationSeconds===r.video.durationSeconds&&verified.status==='completed'&&verified.visibility==='public'&&
+              verified.isShort===false&&verified.isRebroadcast===false;
+            r.fastMetadata.status=comparable?'verified':'held';await save();
+            if(!comparable){metadataHeld++;continue;}
+          }
           if(!r.video?.id||c.excludedVideoIds?.includes(r.video.id)||reviewedVideoIds.includes(r.video.id))continue;
           if(r.recipient!==c.recipient)continue;
           // 사용자가 끈 프로그램은 대기 중인 기록도 더 처리하지 않음.
@@ -358,7 +370,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         }
         if(fastLane){
           const publishedIds=new Set(publicSummaryLibrary(s,reviewedVideoSummaries()).videos.map(v=>v.id));
-          return {status:'fast_lane_processed',discovered:discovered.length,
+          return {status:'fast_lane_processed',discovered:discovered.length,metadataHeld,
             transcriptPending:Object.values(s.videos).filter(r=>r.stage==='text_waiting'&&r.hold==='youtube_ui_transcript_pending'&&
               Number.isFinite(r.video?.publishedAt)&&r.video.publishedAt<=now&&now-r.video.publishedAt<CAPTION_WAIT_MS).length,
             published:rows.filter(r=>publishedIds.has(r.video.id)).length};

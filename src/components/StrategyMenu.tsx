@@ -249,7 +249,9 @@ function isBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
   return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
 }
 
-function MarketHistoryDialog({indicator, title, onClose}: {indicator: MarketHistoryKey; title: string; onClose: () => void}) {
+function StrategyDialog({title, onClose, children, wide = false}: {
+  title: string; onClose: () => void; children: React.ReactNode; wide?: boolean;
+}) {
   const {t} = useLang();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -259,13 +261,13 @@ function MarketHistoryDialog({indicator, title, onClose}: {indicator: MarketHist
     if (element && !element.open) element.showModal();
   }, []);
   return <dialog ref={dialog} aria-labelledby={titleId} onClose={onClose}
-    className="m-auto max-h-[calc(100dvh_-_1.5rem)] w-[calc(100%_-_1.5rem)] max-w-3xl overflow-auto overscroll-contain rounded-2xl border border-slate-700 bg-slate-900 text-slate-200 shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+    className={`m-auto max-h-[calc(100dvh_-_1.5rem)] w-[calc(100%_-_1.5rem)] ${wide ? 'max-w-5xl' : 'max-w-3xl'} overflow-auto overscroll-contain rounded-2xl border border-slate-700 bg-slate-900 text-slate-200 shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm`}
     onPointerDown={event => { pressedBackdrop.current = isBackdrop(event); }}
     onClick={event => {
       if (pressedBackdrop.current && isBackdrop(event)) event.currentTarget.close();
       pressedBackdrop.current = false;
     }}>
-    <header className="sticky top-0 flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-3 py-1 sm:px-4">
+    <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-3 py-1 sm:px-4">
       <h2 id={titleId} className="text-sm font-semibold text-white sm:text-base">{title}</h2>
       <form method="dialog">
         <button autoFocus aria-label={t('닫기', 'Close')}
@@ -274,9 +276,7 @@ function MarketHistoryDialog({indicator, title, onClose}: {indicator: MarketHist
         </button>
       </form>
     </header>
-    <div className="p-3 sm:p-4">
-      {indicator === 'drawdown' ? <DrawdownHistory/> : <IndicatorHistory indicator={indicator}/>}
-    </div>
+    <div className="p-3 sm:p-4">{children}</div>
   </dialog>;
 }
 
@@ -343,12 +343,16 @@ function MarketIndicatorCards({live}: {live: Live | null}) {
       <Kpi title="QQQ RSI(14)" value={rsi ? rsi.value.toFixed(1) : '—'} average={indicatorHistory.rsi.mean.toFixed(2)}
         historyLabel={historyLabels.rsi} onOpen={() => setActiveIndicator('rsi')}/>
     </div>
-    {activeIndicator && <MarketHistoryDialog indicator={activeIndicator} title={historyLabels[activeIndicator]} onClose={() => setActiveIndicator(null)}/>}
+    {activeIndicator && <StrategyDialog title={historyLabels[activeIndicator]} onClose={() => setActiveIndicator(null)}>
+      {activeIndicator === 'drawdown' ? <DrawdownHistory/> : <IndicatorHistory indicator={activeIndicator}/>}
+    </StrategyDialog>}
   </>;
 }
 
 function LiveSection({live}: {live: Live}) {
   const {t} = useLang();
+  const title = t('실전 추적', 'Live tracking');
+  const [open, setOpen] = useState(false);
   const order = (live.order || ORDER).filter(k => live.virtual[k]);
   const [activeRule, setActiveRule] = useState<string | null>(null);
   const [tripod, setTripod] = useState<typeof tripodLiveSeed | null>(null);
@@ -385,9 +389,15 @@ function LiveSection({live}: {live: Live}) {
     </td>
   </tr>;
   return <>
-    <div className={card}>
-      <h2 className="text-base font-semibold text-white">{t('실전 추적', 'Live tracking')}</h2>
-      <div className="mt-3 space-y-2 sm:hidden" aria-label={t('모바일 전략별 실전 추적', 'Mobile strategy tracking')}>
+    <h2>
+      <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}
+        className={`${card} flex min-h-11 w-full cursor-pointer items-center gap-3 text-left text-base font-semibold text-white hover:border-cyan-400/60 focus-visible:outline focus-visible:outline-cyan-400`}>
+        <span className="flex-1">{title}</span>
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-slate-400"/>
+      </button>
+    </h2>
+    {open && <StrategyDialog title={title} onClose={() => setOpen(false)} wide>
+      <div className="space-y-2 sm:hidden" aria-label={t('모바일 전략별 실전 추적', 'Mobile strategy tracking')}>
         {[...order, 'tripod'].map(k => {
           const v = k === 'tripod' ? null : live.virtual[k];
           return <div key={k} className="grid grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-2 rounded-lg border border-slate-800 bg-slate-950/60 px-2">
@@ -399,7 +409,7 @@ function LiveSection({live}: {live: Live}) {
           </div>;
         })}
       </div>
-      <div className="mt-3 hidden sm:block"><Table head={[t('전략', 'Strategy'), t('수익률', 'Return'), t('최대낙폭', 'Max DD')]}>
+      <div className="hidden sm:block"><Table head={[t('전략', 'Strategy'), t('수익률', 'Return'), t('최대낙폭', 'Max DD')]}>
 
         {order.map(k => { const v = live.virtual[k]; return <React.Fragment key={k}><tr><td className={tdL}>{strategyButton(k, k === 'mubot' ? <>{t('무한매수', 'Infinite Buying')}<span className="hidden sm:inline">{t(' 20분할', ' (20)')}</span></> : label(k, v.label))}</td><td className={td}>{pct(v.twr)}</td><td className={td}>{pct(v.mdd)}</td>
           </tr>{ruleRow(k)}</React.Fragment>; })}
@@ -413,8 +423,7 @@ function LiveSection({live}: {live: Live}) {
         {ruleRow('tripod')}
       </Table></div>
       <div className="mt-4"><LineChart lines={lines} yFormat={v => v.toFixed(1)} height={220} showHint={false} ariaLabel={t('실전 추적 가상 계좌 단위가치', 'Live tracking unit value')}/></div>
-
-    </div>
+    </StrategyDialog>}
   </>;
 }
 

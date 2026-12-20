@@ -118,7 +118,7 @@ export default function App() {
   return (
     <div className="app-shell flex min-h-screen flex-col bg-[#090d16] pb-[var(--main-nav-space)] font-sans text-slate-100 selection:bg-cyan-500 selection:text-white">
       
-      <Header />
+      <Header search={mainView === 'news' ? <FilterBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} /> : undefined} />
 
       <nav className="app-navigation fixed inset-x-0 bottom-0 z-40 h-[var(--main-nav-space)] border-t border-slate-800 bg-[#0b1220]" aria-label={t('주 메뉴', 'Main menu')}>
         <div className="mx-auto grid h-full max-w-7xl grid-cols-5 gap-0.5 px-2 py-1 sm:gap-1 sm:px-6 lg:px-8">
@@ -164,9 +164,8 @@ export default function App() {
           {t('미국 기업 시총 상위 10', 'Top 10 US companies by market cap')}
           {' · '}{US_MARKET_CAP_SNAPSHOT.date} {t('종가', 'close')} <span aria-hidden="true">↗</span>
         </a>
-        <div className="news-filters mb-3 flex min-w-0 flex-col gap-2 sm:mb-4 sm:flex-row sm:items-center sm:gap-3">
+        <div className="news-filters mb-3 min-w-0 sm:mb-4">
           <CompanyTabs companies={orderedNewsCompanies} selectedCompany={selectedCompany} onSelectCompany={setSelectedCompany} />
-          <FilterBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
         </div>
 
         {/* Events Feed */}

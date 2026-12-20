@@ -22,15 +22,18 @@ export function vidiqCaptions({ callTool, typedError=()=>({status:'unavailable'}
     return {status:'ok',segments:parseVidiqTranscript(data)};
   }};
 }
-export function youtubeDiscovery({ apiKey, approved=false, fetcher=fetch,allowedChannels=[CHANNEL] }) {
-  async function get(resource,params) {
+export function createYouTubeDataReader({apiKey, approved=false, fetcher=fetch, timeoutMs=20_000}) {
+  return async (resource, params) => {
     required(approved);
-    const url=new URL('https://www.googleapis.com/youtube/v3/'+resource);
+    const url = new URL('https://www.googleapis.com/youtube/v3/' + resource);
     Object.entries({...params,key:apiKey}).forEach(([k,v])=>url.searchParams.set(k,String(v)));
-    const r=await fetcher(url,{signal:AbortSignal.timeout(20000)});
-    if(!r.ok) throw Error('youtube_request_failed');
-    return r.json();
-  }
+    const response = await fetcher(url,{signal:AbortSignal.timeout(timeoutMs)});
+    if (!response.ok) throw Error('youtube_request_failed');
+    return response.json();
+  };
+}
+export function youtubeDiscovery({ apiKey, approved=false, fetcher=fetch,allowedChannels=[CHANNEL] }) {
+  const get = createYouTubeDataReader({apiKey, approved, fetcher});
   return { async list(channelId) {
     if(!allowedChannels.includes(channelId)) throw Error('unapproved_channel');
     const channel=await get('channels',{part:'contentDetails',id:channelId});

@@ -145,6 +145,7 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
     async importTranscript(input){if(!config.enabled)return {status:'disabled'};runtime ||= textRuntime();return (await runtime).importTranscript(input);},
     async run(options={}) {
       if(config.enabled!==true) return {status:'disabled'};
+      if(options.fastLane&&(config.fastLaneEnabled!==true||config.mode!=='caption_text'||(config.discoverySource||'official_rss')!=='official_rss'))return {status:'fast_lane_disabled'};
       if(config.mode==='caption_text'){runtime ||= textRuntime();return (await runtime).run(options);}
       if(options.manualRunId)throw Error('manual_run_requires_caption_text_mode');
       if(!runtime) {

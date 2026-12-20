@@ -35,7 +35,7 @@ test('the outlook timeline shows the latest assessment first and filters unrelat
   assert.match(timeline, /<CeoProfileDialog person=\{profilePerson\}/);
   assert.doesNotMatch(source, /isLeopold|긍정 · 연구·생산성|부정 · 일자리·AI 통제 위험/);
 
-  const { CeoTimeline } = await tsImport('./CeoTimelineCandidate.tsx', import.meta.url);
+  const { CeoTimeline, CeoNewsStatement, findCeoNewsStatement } = await tsImport('./CeoTimelineCandidate.tsx', import.meta.url);
   const personId = 'fixture-person';
   const statements = [
     ['notice', '2026-12-30', 'Tesla Christmas/Holiday Update'],
@@ -46,16 +46,41 @@ test('the outlook timeline shows the latest assessment first and filters unrelat
     referenceDate: { value: day, precision: 'day', basis: 'written' },
     evidence: [{ url: `https://example.com/${statementId}`, sourceName: 'Fixture' }],
   }));
-  const markup = renderToStaticMarkup(createElement(CeoTimeline, { dataset: {
+  const dataset = {
     persons: [{ personId, displayName: 'Forecast fixture' }],
     roles: [{ personId, companyName: 'Tesla' }], statements,
-  } }));
+  };
+  const markup = renderToStaticMarkup(createElement(CeoTimeline, { dataset, onOpenNewsStatement() {} }));
   assert.match(markup, /data-person="fixture-person"[^>]*aria-pressed="true"/);
-  assert.match(markup, /aria-label="최근 전망".*aria-label="전망 발언".*판단 근거.*Tesla expects revenue to rise next quarter\..*부정/s);
+  assert.match(markup, /aria-label="최근 전망".*aria-label="전망 발언".*Tesla expects revenue to rise next quarter\..*부정/s);
   assert.equal(markup.match(/Tesla expects revenue to rise next quarter\./g)?.length, 1);
   assert.match(markup, /role="meter"[^>]*aria-valuemin="-2"[^>]*aria-valuemax="2"[^>]*aria-valuenow="1"[^>]*aria-valuetext="긍정"[^>]*>.*left:75%/s);
-  assert.equal(markup.match(/https:\/\/example\.com\/latest/g)?.length, 1);
-  assert.doesNotMatch(markup, /Christmas|new app|전망 미확인/);
+  assert.match(markup, /aria-label="뉴스피드에서 발언 보기"/);
+  assert.doesNotMatch(markup, /Christmas|new app|전망 미확인|판단 근거|https:\/\/example\.com/);
+  const row = findCeoNewsStatement(dataset, personId, 'latest');
+  assert.ok(row);
+  const news = renderToStaticMarkup(createElement(CeoNewsStatement, { row, personName: 'Forecast fixture' }));
+  assert.match(news, /We launched a new app\. Tesla expects revenue to rise next quarter\./);
+  assert.match(news, /href="https:\/\/example\.com\/latest"/);
+  assert.doesNotMatch(news, /최근 전망|role="meter"/);
+});
+
+test('the reviewed Ackman wording appears in the news story with its original source', async () => {
+  const { CeoNewsStatement, findCeoNewsStatement } = await tsImport('./CeoTimelineCandidate.tsx', import.meta.url);
+  const url = 'https://x.com/BillAckman/status/2132179476377129026';
+  const statement = {
+    statementId: 'xp_f8b986aea795ba6f', personId: 'bill-ackman', kind: 'social_post',
+    quoteText: 'Why individual and corporate flight is a real risk to NY.', quoteLanguage: 'en',
+    aiTranslationKo: '개인 및 기업 항공편이 뉴욕에 실질적인 위험인 이유.',
+    evidence: [{ url, sourceName: 'X @BillAckman' }],
+  };
+  const row = findCeoNewsStatement({ statements: [statement] }, statement.personId, statement.statementId);
+  assert.ok(row);
+  const news = renderToStaticMarkup(createElement(CeoNewsStatement, { row, personName: '빌 애크먼' }));
+  assert.match(news, /개인과 기업이 뉴욕을 떠나는 현상/);
+  assert.match(news, /Why individual and corporate flight/);
+  assert.ok(news.includes(url));
+  assert.doesNotMatch(news, /항공편/);
 });
 
 test('the reviewed Trump and Leopold outlooks are attached to their existing timeline cards', async () => {

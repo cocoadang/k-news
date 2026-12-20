@@ -7,9 +7,7 @@ import { useLang } from '../../i18n';
 type PublicCeoView = Pick<CeoApiResponse, 'dataset' | 'status'>;
 let lastPublicDataset: { view: PublicCeoView; fetchedAt: number } | undefined;
 
-/** The public CEO screen reads statement history only. */
-export function CeoMenu(props: Omit<ComponentProps<typeof CeoTimeline>, 'dataset'>) {
-  const { t } = useLang();
+export function useCeoPublicView() {
   const [view, setView] = useState<PublicCeoView | null>(() => lastPublicDataset
     && Date.now() - lastPublicDataset.fetchedAt < 120_000 ? lastPublicDataset.view : null);
   const [failed, setFailed] = useState(false);
@@ -33,6 +31,14 @@ export function CeoMenu(props: Omit<ComponentProps<typeof CeoTimeline>, 'dataset
     void load();
     return () => { seq.current++; };
   }, [load]);
+
+  return { view, failed, load };
+}
+
+/** The public CEO screen reads statement history only. */
+export function CeoMenu(props: Omit<ComponentProps<typeof CeoTimeline>, 'dataset'>) {
+  const { t } = useLang();
+  const { view, failed, load } = useCeoPublicView();
 
   return (
     <div>

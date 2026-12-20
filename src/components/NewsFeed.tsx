@@ -1,0 +1,129 @@
+import { useEffect, useMemo, useState, type MouseEventHandler } from 'react';
+import { useLang } from '../i18n';
+import { isNewsForCompany, newsTime } from '../newsFeed';
+import type { CompanyProfile, NewsEvent } from '../types';
+import { companyProfileOptions } from './CompanyTabs';
+import { EventCard } from './EventCard';
+import { useCeoPublicView } from './ceo/CeoMenu';
+import { CeoNewsStatement, findCeoNewsStatement, useCeoTimeline, type NewsStatementEntry } from './ceo/timeline/CeoTimelineCandidate';
+import portraits from './ceo/timeline/portraits.json';
+import { ProfileFilters } from './ui';
+
+export type NewsSelection = { kind: 'all' } | { kind: 'company'; id: string } |
+  { kind: 'person'; id: string; statementId?: string; outlookKey?: string };
+
+const PAGE_SIZE = 40;
+const portraitIds = new Set(portraits);
+const statementTime = (row: NewsStatementEntry) =>
+  Date.parse(row.entry.publishedAt || '') || Date.parse(row.entry.date || '') || 0;
+
+type FeedItem = { date: number } & (
+  { kind: 'event'; event: NewsEvent } | { kind: 'statement'; row: NewsStatementEntry; personName: string }
+);
+
+export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent, onVideoClick }: {
+  events: NewsEvent[];
+  companies: CompanyProfile[];
+  selection: NewsSelection;
+  onSelect: (selection: NewsSelection) => void;
+  onOpenEvent: (event: NewsEvent) => void;
+  onVideoClick: MouseEventHandler<HTMLAnchorElement>;
+}) {
+  const { t } = useLang();
+  const { view, failed, load } = useCeoPublicView();
+  const dataset = view?.dataset ?? null;
+  const { people, newsByPerson } = useCeoTimeline(dataset);
+  const filter = selection.kind === 'all' ? 'all' : `${selection.kind}:${selection.id}`;
+  const personId = selection.kind === 'person' ? selection.id : undefined;
+  const companyId = selection.kind === 'company' ? selection.id : undefined;
+  const statementId = selection.kind === 'person' ? selection.statementId : undefined;
+  const statementKey = personId && statementId ? `${personId}:${statementId}`
+    : selection.kind === 'person' ? selection.outlookKey : undefined;
+  const [pagination, setPagination] = useState({ filter, limit: PAGE_SIZE });
+  const limit = pagination.filter === filter ? pagination.limit : PAGE_SIZE;
+
+  const options = useMemo(() => {
+    const companyOptions = companyProfileOptions(companies).map(option => {
+      const latest = events.find(event => isNewsForCompany(event, option.id));
+      return { ...option, id: `company:${option.id}`, latestAt: latest ? newsTime(latest) : 0 };
+    });
+    const personOptions = people
+      .filter(person => (person.isBusinessLeader && newsByPerson.has(person.id)) || person.id === personId)
+      .map(person => ({
+        id: `person:${person.id}`, label: person.name,
+        image: portraitIds.has(person.id) ? `/ceo-portraits/${person.id}.webp` : undefined,
+        latestAt: (newsByPerson.get(person.id) ?? []).reduce((latest, row) => Math.max(latest, statementTime(row)), 0),
+      }));
+    return [{ id: 'all', label: t('전체', 'All') }, ...[...companyOptions, ...personOptions].sort((a, b) => b.latestAt - a.latestAt)];
+  }, [companies, events, newsByPerson, people, personId, t]);
+
+  const items = useMemo(() => {
+    const list: FeedItem[] = [];
+    if (personId === undefined) {
+      for (const event of events) {
+        if (!companyId || isNewsForCompany(event, companyId)) list.push({ kind: 'event', event, date: newsTime(event) });
+      }
+    }
+    if (companyId === undefined) {
+      for (const person of people) {
+        if (personId ? person.id !== personId : !person.isBusinessLeader) continue;
+        const rows = newsByPerson.get(person.id) ?? [];
+        for (const row of rows) {
+          list.push({ kind: 'statement', row, personName: person.name, date: statementTime(row) });
+        }
+        if (person.id === personId && statementId && !rows.some(row => row.entry.key === statementKey)) {
+          const exact = findCeoNewsStatement(dataset, personId, statementId);
+          if (exact) list.push({ kind: 'statement', row: exact, personName: person.name, date: statementTime(exact) });
+        }
+      }
+    }
+    return list.sort((a, b) => b.date - a.date);
+  }, [companyId, dataset, events, newsByPerson, people, personId, statementId, statementKey]);
+
+  const matchIndex = statementKey ? items.findIndex(item => item.kind === 'statement' && item.row.entry.key === statementKey) : -1;
+  const focusId = statementKey && matchIndex >= 0 ? `news-statement-${encodeURIComponent(statementKey)}` : undefined;
+  const visibleItems = items.slice(0, limit);
+  if (matchIndex >= limit) visibleItems.unshift(items[matchIndex]);
+
+  useEffect(() => {
+    if (!focusId) return;
+    const frame = requestAnimationFrame(() => {
+      const item = document.getElementById(focusId);
+      item?.scrollIntoView({ block: 'center' });
+      item?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusId]);
+
+  const chooseFilter = (id: string) => {
+    const next = id === filter ? 'all' : id;
+    setPagination({ filter: next, limit: PAGE_SIZE });
+    if (next.startsWith('company:')) onSelect({ kind: 'company', id: next.slice('company:'.length) });
+    else if (next.startsWith('person:')) onSelect({ kind: 'person', id: next.slice('person:'.length) });
+    else onSelect({ kind: 'all' });
+  };
+
+  return <section className="space-y-3 sm:space-y-4" aria-label={t('뉴스 피드', 'News feed')}>
+    <ProfileFilters label={t('기업·인물 선택', 'Select company or person')} options={options} selected={filter} onSelect={chooseFilter}/>
+    {visibleItems.length ? <ul className="space-y-3 sm:space-y-4">
+      {visibleItems.map(item => item.kind === 'event'
+        ? <li key={`event:${item.event.id}`}><EventCard event={item.event} onOpenDetail={onOpenEvent}/></li>
+        : <CeoNewsStatement key={`statement:${item.row.entry.key}`} row={item.row} personName={item.personName} onVideoClick={onVideoClick}
+          focusId={item.row.entry.key === statementKey ? focusId : undefined}/>)}
+    </ul> : <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-sm text-slate-300">
+      <p role="status">{personId && !view && !failed ? t('발언을 불러오는 중…', 'Loading statements…')
+        : personId && failed ? t('발언을 불러오지 못했습니다.', 'Could not load statements.')
+        : personId ? t('선택한 인물의 발언이 없습니다.', 'No statements for the selected person.')
+        : companyId ? t('선택한 기업의 뉴스가 없습니다.', 'No news for the selected company.')
+        : t('표시할 뉴스가 없습니다.', 'There is no news to show.')}</p>
+      {personId && failed && <button type="button" onClick={() => void load()}
+        className="mt-2 min-h-11 rounded-lg border border-slate-700 px-3 text-cyan-200 hover:bg-slate-800">
+        {t('다시 시도', 'Retry')}
+      </button>}
+    </div>}
+    {items.length > limit && <button type="button" onClick={() => setPagination({ filter, limit: limit + PAGE_SIZE })}
+      className="min-h-11 rounded-lg border border-slate-700 px-3 text-sm text-cyan-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-cyan-400">
+      {t('더 보기', 'Show more')}
+    </button>}
+  </section>;
+}

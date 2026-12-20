@@ -10,7 +10,7 @@ import { investorArchive, type InvestorEntry } from './investorArchive';
 import type { CeoDataset, CeoStatement } from '../../../ceo/types';
 import { archivedOutlookKey } from '../../../ceo/timelineKeys';
 import { leopoldProfile } from './filingProfiles';
-import { useLang, tr, getLang } from '../../../i18n';
+import { useLang, tr } from '../../../i18n';
 import { assessStatementStance, sortStatementTimeline, sortPeopleByLatestOutlookUpdate } from './statementStance.mjs';
 import { creatorProfiles, creatorOutlookEntries } from './creatorVideoOutlooks.mjs';
 import { reviewedCollectedOutlook, isSupersededCollectedOutlook } from './collectedOutlookReviews';
@@ -22,6 +22,9 @@ type TimelineEntry = { key: string; personId: string; date: string | null; publi
 type Assessment = ReturnType<typeof assessStatementStance>;
 type ConfirmedOutlook = Assessment & { level: NonNullable<Assessment['level']>; scope: NonNullable<Assessment['scope']> };
 type OutlookEntry = { entry: TimelineEntry; assessment: ConfirmedOutlook };
+export type NewsStatementEntry = { entry: TimelineEntry };
+type OpenNewsStatement = (personId: string, statementId?: string, outlookKey?: string) => void;
+type PublishedStatement = CeoStatement & { curatedSummaryKo?: string; relatedHeadlines?: string[] };
 
 const fmt = (d: string | null) => (d ? d.replace(/-/g, '.') : tr('날짜 미확인', 'Date unconfirmed'));
 const DATE_BASIS_EN: Record<string, string> = { posted: 'Interview published · recording date unknown', spoken: 'Spoken', released: 'Press release', written: 'Posted', reported: 'Reported', video: 'Video posted', unknown: 'Date unconfirmed' };
@@ -40,14 +43,18 @@ function stanceEvidenceFor(entry: TimelineEntry) {
   return { original: quoteText || '', translation: translationKo?.status === 'reviewed' ? translationKo.text : '' };
 }
 
-function Source({ s }: { s: any }) {
-  const e = statementSource(s);
-  if (!e?.url) return null;
-  const sourceName = e.sourceName || tr('출처', 'Source');
-  const action = s.kind === 'video_quote' ? tr('영상 보기', 'Watch video')
-    : s.kind === 'reported_headline' ? tr('보도 보기', 'View report') : tr('원문 보기', 'View original');
-  const label = `${action} · ${sourceName}`;
-  return <a className="tl-source" href={e.url} target="_blank" rel="noreferrer">{label} ↗</a>;
+function StatementSources({ statement: s }: { statement: CeoStatement }) {
+  const unique = new Map(s.evidence?.filter(source => /^https?:\/\//i.test(source.url ?? '')).map(source => [source.url, source]));
+  const kind = String(s.kind);
+  const action = kind === 'video_quote' ? tr('영상 보기', 'Watch video')
+    : kind === 'reported_headline' || kind === 'reported_excerpt' ? tr('보도 보기', 'View report') : tr('원문 보기', 'View original');
+  if (!unique.size) return null;
+  return <ul className="mt-2 flex flex-wrap gap-x-3">
+    {[...unique].map(([url, source]) => <li key={url}>
+      <a className="inline-flex min-h-11 items-center break-words text-sm text-cyan-300 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-400"
+        href={url} target="_blank" rel="noreferrer">{action} · {source.sourceName || tr('출처', 'Source')} ↗</a>
+    </li>)}
+  </ul>;
 }
 
 const reviewedPostSummaries = [
@@ -73,6 +80,11 @@ const reviewedPostSummaries = [
     en: 'Ackman criticized Nvidia’s board for what he saw as insufficient fact-finding and consideration of stakeholders before its decision on Jensen Huang.',
   },
   {
+    personId: 'bill-ackman', sourceUrl: 'https://x.com/BillAckman/status/2132179476377129026',
+    ko: '빌 애크먼은 개인과 기업이 뉴욕을 떠나는 현상이 뉴욕에 실질적인 위험이 된다고 봤습니다.',
+    en: 'Ackman warned that people and businesses leaving New York pose a real risk there.',
+  },
+  {
     personId: 'ray-dalio', matches: /(?:Thanksgiving|추수감사절)[\s\S]*(?:meaningful|의미 있는)/i,
     ko: '달리오는 추수감사절을 맞아 가족, 친구, 공동체에 감사를 전했습니다. 갈등이 있더라도 서로를 대하는 방식이 중요하다고 강조했습니다.',
     en: 'In a Thanksgiving message, Dalio expressed gratitude for family, friends, and community. He emphasized the importance of how people treat one another amid conflict.',
@@ -80,7 +92,7 @@ const reviewedPostSummaries = [
 ];
 
 function shortExcerpt(text: string) {
-  const normalized = text.replace(/\s+/g, ' ').trim();
+  const normalized = text.replace(/https?:\/\/\S+/gu, '').replace(/\s+/g, ' ').trim();
   if (normalized.length <= 155) return normalized;
   const opening = normalized.slice(0, 155);
   const sentenceEnd = opening.search(/[.!?。！？](?=\s|$)/u);
@@ -89,12 +101,11 @@ function shortExcerpt(text: string) {
   return `${opening.slice(0, wordEnd >= 110 ? wordEnd : opening.length)}…`;
 }
 
-function Body({ s, basis }: { s: any; basis?: Assessment['basis'] }) {
-  const english = getLang() === 'en';
+function statementCopy(s: PublishedStatement, english: boolean) {
   const original = String(s.quoteText || '');
   const display = displayText(s);
   const sourceUrl = statementSource(s)?.url;
-  const curatedPost = s.kind === 'social_post' && reviewedPostSummaries.find(item => {
+  const curatedPost = String(s.kind) === 'social_post' && reviewedPostSummaries.find(item => {
     if (item.personId !== s.personId) return false;
     if (item.sourceUrl) return item.sourceUrl === sourceUrl;
     return item.matches?.test(original) || item.matches?.test(display.text);
@@ -103,72 +114,78 @@ function Body({ s, basis }: { s: any; basis?: Assessment['basis'] }) {
   const reviewed = !english ? reviewedCollectedOutlook(s) : undefined;
   const editorial = reviewed?.basis.translation || (curatedPost ? (english ? curatedPost.en : curatedPost.ko) : '');
   const summary = editorial || (!english ? s.curatedSummaryKo?.trim() || displaySummary(s)?.summary || saved : '');
-  const body = english ? original : display.text;
-  const excerpt = shortExcerpt(body);
-  const useEvidenceTranslation = Boolean(basis?.translation && (!english || !basis.original));
-  const evidence = useEvidenceTranslation ? basis?.translation : basis?.original;
-  const fallbackSummary = !evidence && !summary && !excerpt ? String(s.summaryKo || '').trim() : '';
-  const text = evidence || summary || excerpt || fallbackSummary;
-  const showExcerpt = !summary && excerpt !== body.trim();
-  const noSource = !statementSource(s);
-  const showStoredText = noSource && original && (original.trim() !== text || showExcerpt);
-  const lang = evidence ? (useEvidenceTranslation ? 'ko' : s.quoteLanguage || 'en')
-    : fallbackSummary ? 'ko' : english || (!summary && display.kind === 'original') ? (s.quoteLanguage || 'en') : 'ko';
-  return <>
-    {text && <p className="tl-text" lang={lang}>
-      {evidence && <span className="tl-muted">{s.kind === 'reported_headline'
-        ? tr('판단 근거 · 보도 제목', 'Assessment basis · Reported headline') : tr('판단 근거', 'Assessment basis')} </span>}{text}
-    </p>}
-    {s.kind === 'reported_excerpt' && <span className="tl-tag tl-warn">{tr('기사 요약 속 인용 · 공식 원문 아님', 'Quote inside an article summary · not an official source')}{s.context ? ` · ${tr('기사', 'Article')}: ${s.context}` : ''}</span>}
-    {showStoredText && <details className="tl-original">
-      <summary>{tr('원문 발췌 보기', 'View original excerpt')}</summary>
-      <blockquote lang={s.quoteLanguage || 'en'}>{original}</blockquote>
-    </details>}
-    {s.kind === 'reported_headline' && Array.isArray(s.relatedHeadlines) && s.relatedHeadlines.length > 0 &&
-      <details className="tl-original">
-        <summary>{tr(`같은 내용의 다른 헤드라인 ${s.relatedHeadlines.length}건`, `${s.relatedHeadlines.length} other headlines on this`)}</summary>
-        <ul className="tl-related">{s.relatedHeadlines.map((headline: string) => <li key={headline} lang="en">{headline}</li>)}</ul>
-      </details>}
-  </>;
+  const body = (english ? original : display.text).trim();
+  const originalLanguage = s.quoteLanguage || 'en';
+  const bodyLanguage = english || display.kind === 'original' ? originalLanguage : 'ko';
+  const fallback = String(s.summaryKo || '').trim();
+  const preferOriginal = editorial && display.kind === 'ai_translation' && original.trim();
+  const detail = preferOriginal || (display.kind !== 'ai_title' ? body : '');
+  return {
+    original: original.trim(), originalLanguage,
+    savedSummary: summary,
+    summary: summary || body || fallback, summaryLanguage: summary ? (english ? 'en' : 'ko') : body ? bodyLanguage : 'ko',
+    detail: detail || summary || body || fallback,
+    detailLanguage: preferOriginal ? originalLanguage : detail ? bodyLanguage : summary ? (english ? 'en' : 'ko') : body ? bodyLanguage : 'ko',
+  };
 }
 
 const financePeople = new Set(['bill-ackman', 'ray-dalio', druckenmillerPersonId, ...Object.keys(investorProfiles), leopoldProfile.id]);
 const PAGE_SIZE = 40;
 const outlookDirections = [['부정', 'Negative'], ['중립·신중', 'Neutral / cautious'], ['긍정', 'Positive']] as const;
 
-function StatementHistoryEntry({ statement, dateBasis, assessment, showBasis, focusId }: {
+function StatementHistoryEntry({ statement, dateBasis, assessment, focusId, onOpen }: {
   statement: CeoStatement;
   dateBasis: ReturnType<typeof effectiveDate>;
   assessment?: ConfirmedOutlook;
-  showBasis?: boolean;
   focusId?: string;
+  onOpen?: () => void;
 }) {
-  const { lang } = useLang();
+  const { lang, t } = useLang();
+  const copy = statementCopy(statement, lang === 'en');
+  const useTranslatedBasis = Boolean(assessment?.basis?.translation && (lang === 'ko' || !assessment?.basis?.original));
+  const excerpt = useTranslatedBasis ? assessment?.basis?.translation : assessment?.basis?.original;
+  const text = copy.savedSummary || excerpt || copy.summary;
+  const textLanguage = !copy.savedSummary && excerpt ? (useTranslatedBasis ? 'ko' : copy.originalLanguage) : copy.summaryLanguage;
   return <HistoryEntry date={dateBasis.value} dateLabel={fmt(dateBasis.value)} focusId={focusId}
     dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
-    source={<Source s={statement}/>}>
+    openDetails={onOpen && {label: t('뉴스피드에서 발언 보기', 'View statement in news feed'), onClick: onOpen}}>
     {assessment && <StatementAssessment assessment={assessment}/>}
-    <Body s={statement} basis={showBasis ? assessment?.basis : undefined}/>
+    {text && <p className="tl-text" lang={textLanguage}>{shortExcerpt(text)}</p>}
   </HistoryEntry>;
 }
 
-function OutlookHistoryEntry({ row, latest, onVideoClick, focusId }: {
+function OutlookHistoryEntry({ row, onVideoClick, onOpenNewsStatement, focusId }: {
   row: OutlookEntry;
-  latest?: OutlookEntry;
   onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
+  onOpenNewsStatement?: OpenNewsStatement;
   focusId?: string;
 }) {
+  const { t } = useLang();
   const { entry, assessment } = row;
-  if ('sourced' in entry) return <SourcedInvestorEntry entry={entry.sourced} focusId={focusId}
-    assessment={<StatementAssessment assessment={assessment}/>} videoId={entry.creatorVideoId} onVideoClick={onVideoClick}/>;
+  if ('sourced' in entry) {
+    const badge = <StatementAssessment assessment={assessment}/>;
+    if (entry.creatorVideoId && !onOpenNewsStatement) return <SourcedInvestorEntry entry={entry.sourced} focusId={focusId}
+      assessment={badge} videoId={entry.creatorVideoId} onVideoClick={onVideoClick}/>;
+    return <HistoryEntry date={entry.date} dateLabel={fmt(entry.date)} focusId={focusId}
+      openDetails={onOpenNewsStatement && /^https?:\/\//i.test(entry.sourced.url) ? {
+        label: t('뉴스피드에서 발언 보기', 'View statement in news feed'),
+        onClick: () => onOpenNewsStatement(entry.personId, undefined, entry.key),
+      } : undefined}>
+      {badge}
+      {!entry.sourced.hideHeadline && <h4 className="tl-milestone">{t(...entry.sourced.headline)}</h4>}
+      <p className="tl-text">{shortExcerpt(t(...entry.sourced.text))}</p>
+    </HistoryEntry>;
+  }
   return <StatementHistoryEntry statement={entry.statement} dateBasis={entry.dateBasis} focusId={focusId}
-    assessment={assessment} showBasis={row === latest}/>;
+    assessment={assessment} onOpen={onOpenNewsStatement && statementSource(entry.statement)
+      ? () => onOpenNewsStatement(entry.personId, entry.statement.statementId)
+      : undefined}/>;
 }
 
-function TimelineList({ entries, latest, onVideoClick, target }: {
+function TimelineList({ entries, onVideoClick, onOpenNewsStatement, target }: {
   entries: OutlookEntry[];
-  latest?: OutlookEntry;
   onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
+  onOpenNewsStatement?: OpenNewsStatement;
   target?: { key: string; focusId: string };
 }) {
   const { t } = useLang();
@@ -189,8 +206,9 @@ function TimelineList({ entries, latest, onVideoClick, target }: {
   if (!entries.length) return null;
   return <>
     <HistoryPanel title={t('전망 발언', 'Outlook statements')}>
-      {entries.slice(0, limit).map(row => <OutlookHistoryEntry key={row.entry.key} row={row} latest={latest}
-        onVideoClick={onVideoClick} focusId={row.entry.key === target?.key ? target.focusId : undefined}/>)}
+      {entries.slice(0, limit).map(row => <OutlookHistoryEntry key={row.entry.key} row={row}
+        onVideoClick={onVideoClick} onOpenNewsStatement={onOpenNewsStatement}
+        focusId={row.entry.key === target?.key ? target.focusId : undefined}/>)}
     </HistoryPanel>
     {limit < entries.length && <button ref={more} type="button" className="tl-more tl-pick"
       onClick={() => setLimit(previous => previous + PAGE_SIZE)}>
@@ -233,26 +251,14 @@ function LatestOutlook({ row }: { row?: OutlookEntry }) {
   </section>;
 }
 
-export function CeoTimeline({
-  dataset, onVideoClick, selectedId, onSelect, businessLeadersOnly = false, preferredStatementId, preferredOutlookKey,
-}: {
-  dataset: CeoDataset;
-  onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
-  selectedId?: string;
-  onSelect?: (personId: string) => void;
-  businessLeadersOnly?: boolean;
-  preferredStatementId?: string;
-  preferredOutlookKey?: string;
-}) {
+export function useCeoTimeline(dataset: CeoDataset | null) {
   const { t, lang } = useLang();
-  const [localSelectedId, setLocalSelectedId] = useState('');
-  const [profilePersonId, setProfilePersonId] = useState('');
-  const { people, outlookByPerson } = useMemo(() => {
-    const profiles = new Map((dataset.persons || []).map(person => [person.personId, person]));
+  return useMemo(() => {
+    const profiles = new Map((dataset?.persons ?? []).map(person => [person.personId, person]));
     const peopleById = new Map<string, { name: string; companies: Set<string> }>();
-    for (const role of dataset.roles || []) {
+    for (const role of dataset?.roles ?? []) {
       const profile = profiles.get(role.personId);
-      if (businessLeadersOnly && (role.personId === 'donald-trump' || profile?.isExample)) continue;
+      if (profile?.isExample) continue;
       const person = peopleById.get(role.personId) ?? {
         name: (lang === 'en' ? profile?.nameVariants?.[0] : null) || profile?.displayName || role.personId,
         companies: new Set<string>(),
@@ -272,10 +278,8 @@ export function CeoTimeline({
         name: t(...leopoldProfile.name), companies: new Set([leopoldProfile.company]),
       });
     }
-    if (!businessLeadersOnly) {
-      for (const [personId, channel] of creatorProfiles) {
-        peopleById.set(personId, { name: t(channel.name, channel.nameEn), companies: new Set(['YouTube']) });
-      }
+    for (const [personId, channel] of creatorProfiles) {
+      peopleById.set(personId, { name: t(channel.name, channel.nameEn), companies: new Set(['YouTube']) });
     }
 
     const entries = new Map<string, TimelineEntry>();
@@ -309,9 +313,9 @@ export function CeoTimeline({
         add({ key: archivedOutlookKey(personId, entry), personId, date: entry.date, sourced: entry });
       }
     }
-    for (const statement of dataset.statements || []) {
+    for (const statement of dataset?.statements ?? []) {
       const { personId } = statement;
-      if (!peopleById.has(personId) || !isComparableClaim(statement) || isSupersededCollectedOutlook(statement)) continue;
+      if (!peopleById.has(personId) || statement.isExample || !isComparableClaim(statement) || isSupersededCollectedOutlook(statement)) continue;
       if (sourcedByPerson.get(personId)?.some(entry => matchesSourcedEntry(statement, entry))) continue;
       const dateBasis = effectiveDate(statement);
       const publishedAt = dateBasis.basis === 'spoken' ? null : statementSource(statement)?.articlePublishedAt;
@@ -319,8 +323,14 @@ export function CeoTimeline({
     }
     const rank = (personId: string) => creatorProfiles.has(personId) ? 3 : personId === 'donald-trump' ? 2 : financePeople.has(personId) ? 1 : 0;
     const outlookByPerson = new Map<string, OutlookEntry[]>();
+    const newsByPerson = new Map<string, NewsStatementEntry[]>();
     const visibleUpdates: Parameters<typeof sortPeopleByLatestOutlookUpdate>[1] = [];
     for (const entry of sortStatementTimeline([...entries.values()])) {
+      if ('sourced' in entry ? /^https?:\/\//i.test(entry.sourced.url) : statementSource(entry.statement)) {
+        const personNews = newsByPerson.get(entry.personId) ?? [];
+        personNews.push({entry});
+        newsByPerson.set(entry.personId, personNews);
+      }
       const reviewed = 'statement' in entry ? reviewedCollectedOutlook(entry.statement) : undefined;
       const assessment = reviewed ?? assessStatementStance(stanceEvidenceFor(entry));
       if (assessment.level === null || !assessment.scope) continue;
@@ -333,9 +343,83 @@ export function CeoTimeline({
     const fallbackOrder = [...peopleById].map(([id, person]) => ({
         id, name: person.name, company: [...person.companies].join('·'), hasStatements: outlookByPerson.has(id),
         hasProfile: !creatorProfiles.has(id),
+        isBusinessLeader: rank(id) <= 1 && !profiles.get(id)?.isExample,
       })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
-    return { people: sortPeopleByLatestOutlookUpdate(fallbackOrder, visibleUpdates), outlookByPerson };
-  }, [dataset, lang, t, businessLeadersOnly]);
+    return { people: sortPeopleByLatestOutlookUpdate(fallbackOrder, visibleUpdates), outlookByPerson, newsByPerson };
+  }, [dataset, lang, t]);
+}
+
+export function findCeoNewsStatement(dataset: CeoDataset | null, personId: string, statementId: string): NewsStatementEntry | undefined {
+  const statement = dataset?.statements.find(item =>
+    item.personId === personId && item.statementId === statementId && !item.isExample && statementSource(item));
+  if (!statement) return undefined;
+  const dateBasis = effectiveDate(statement);
+  return {entry: {key: `${personId}:${statementId}`, personId, date: dateBasis.value, dateBasis, statement,
+    publishedAt: dateBasis.basis === 'spoken' ? null : statementSource(statement)?.articlePublishedAt}};
+}
+
+export function CeoNewsStatement({ row, personName, focusId, onVideoClick }: {
+  row: NewsStatementEntry;
+  personName: string;
+  focusId?: string;
+  onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
+}) {
+  const { t, lang } = useLang();
+  const { entry } = row;
+  const statement: PublishedStatement | undefined = 'statement' in entry ? entry.statement : undefined;
+  const copy = statement ? statementCopy(statement, lang === 'en') : undefined;
+  const showOriginal = copy?.original && copy.original !== copy.detail && copy.original !== copy.summary;
+  const sourceKind = String(statement?.kind ?? '');
+  const kind = sourceKind === 'reported_headline' ? t('보도 제목', 'Reported headline')
+    : sourceKind === 'reported_excerpt' ? t('기사에 인용된 발언', 'Excerpt reported in the article') : '';
+  return <li id={focusId} tabIndex={focusId ? -1 : undefined} className="min-w-0 scroll-mt-24 rounded-xl focus:outline-2 focus:outline-cyan-400">
+    <article className="min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 px-4 pb-2 pt-3 text-slate-200 sm:px-5">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
+        <h3 className="font-semibold text-cyan-300">{personName}</h3>
+        {entry.date && <time dateTime={entry.date} className="text-slate-400">{fmt(entry.date)}</time>}
+      </div>
+      {'sourced' in entry ? <>
+        {!entry.sourced.hideHeadline && <h4 className="mb-1 font-semibold text-white">{t(...entry.sourced.headline)}</h4>}
+        <p className="break-words text-base leading-6">{t(...entry.sourced.text)}</p>
+        <div className="mt-2 flex flex-wrap gap-x-4">
+          <a className="inline-flex min-h-11 items-center break-words text-sm text-cyan-300 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-400"
+            href={entry.sourced.url} target="_blank" rel="noreferrer">{t('원문 보기', 'View original')} · {entry.sourced.source} ↗</a>
+          {entry.creatorVideoId && <a className="inline-flex min-h-11 items-center text-sm text-cyan-300 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-400"
+            href={`/?video=${entry.creatorVideoId}`} onClick={onVideoClick}>{t('유튜브 요약 보기', 'View YouTube summary')}</a>}
+        </div>
+      </> : statement && copy && <>
+        {kind && <p className="mb-1 text-xs text-slate-400">{kind}</p>}
+        {copy.summary !== copy.detail && <p lang={copy.summaryLanguage} className="mb-2 break-words text-base leading-6">{copy.summary}</p>}
+        <p lang={copy.detailLanguage} className="whitespace-pre-wrap break-words text-base leading-6">{copy.detail}</p>
+        {showOriginal && <details className="mt-2 text-sm">
+          <summary className="flex min-h-11 cursor-pointer items-center text-slate-300">{t('원문 발췌 보기', 'View original excerpt')}</summary>
+          <blockquote lang={copy.originalLanguage} className="whitespace-pre-wrap break-words border-l-2 border-slate-700 pl-3">{copy.original}</blockquote>
+        </details>}
+        {Array.isArray(statement.relatedHeadlines) && statement.relatedHeadlines.length ? <details className="mt-2 text-sm">
+          <summary className="flex min-h-11 cursor-pointer items-center text-slate-300">{t('함께 보도된 제목', 'Related headlines')}</summary>
+          <ul className="space-y-1 pl-3">{statement.relatedHeadlines.map(headline => <li key={headline} lang="en">{headline}</li>)}</ul>
+        </details> : null}
+        <StatementSources statement={statement}/>
+      </>}
+    </article>
+  </li>;
+}
+
+export function CeoTimeline({
+  dataset, onVideoClick, onOpenNewsStatement, selectedId, onSelect, preferredStatementId, preferredOutlookKey,
+}: {
+  dataset: CeoDataset;
+  onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
+  onOpenNewsStatement?: OpenNewsStatement;
+  selectedId?: string;
+  onSelect?: (personId: string) => void;
+  preferredStatementId?: string;
+  preferredOutlookKey?: string;
+}) {
+  const { t } = useLang();
+  const [localSelectedId, setLocalSelectedId] = useState('');
+  const [profilePersonId, setProfilePersonId] = useState('');
+  const { people, outlookByPerson } = useCeoTimeline(dataset);
   const selected = people.find(person => person.id === (selectedId ?? localSelectedId))
     ?? people.find(person => person.hasStatements)
     ?? people[0];
@@ -368,13 +452,16 @@ export function CeoTimeline({
     <LatestOutlook row={latest}/>
     {profilePerson && <CeoProfileDialog person={profilePerson} onClose={() => setProfilePersonId('')}/>}
     {showMatchedResult && <HistoryPanel title={t('검색한 발언', 'Matched statement')}>
-      {matchedOutlook ? <OutlookHistoryEntry row={matchedOutlook} latest={latest} onVideoClick={onVideoClick} focusId={targetId}/>
+      {matchedOutlook ? <OutlookHistoryEntry row={matchedOutlook} onVideoClick={onVideoClick}
+        onOpenNewsStatement={onOpenNewsStatement} focusId={targetId}/>
         : preferredStatement && <StatementHistoryEntry statement={preferredStatement}
-          dateBasis={effectiveDate(preferredStatement)} focusId={targetId}/>}
+          dateBasis={effectiveDate(preferredStatement)} focusId={targetId} onOpen={onOpenNewsStatement
+            ? () => onOpenNewsStatement(scopeKey, preferredStatement.statementId)
+            : undefined}/>}
     </HistoryPanel>}
     <TimelineList key={scopeKey}
       entries={showMatchedResult && matchedOutlook ? entries.filter(row => row !== matchedOutlook) : entries}
-      latest={latest} onVideoClick={onVideoClick}
+      onVideoClick={onVideoClick} onOpenNewsStatement={onOpenNewsStatement}
       target={!showMatchedResult && matchedOutlook && targetId ? {key: matchedOutlook.entry.key, focusId: targetId} : undefined}/>
   </section>;
 }

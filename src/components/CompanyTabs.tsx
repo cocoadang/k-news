@@ -17,6 +17,18 @@ const companyLogos = new Map([
   ['meta', 'meta'],
 ]);
 
+export function companyProfileOptions(companies: CompanyProfile[]) {
+  return companies.filter(company => company.enabled).map(company => {
+    const logo = companyLogos.get(company.id);
+    return {
+      id: company.id,
+      label: newsCompanyDisplayName(company.name),
+      image: logo ? `/company-logos/${logo}.webp` : undefined,
+      contain: true,
+    };
+  });
+}
+
 interface CompanyTabsProps {
   companies: CompanyProfile[];
   selectedCompany: string; // 'all' or company id
@@ -31,15 +43,7 @@ export const CompanyTabs: React.FC<CompanyTabsProps> = ({
   const { t } = useLang();
   const options = [
     { id: 'all', label: t('전체', 'All') },
-    ...companies.filter(comp => comp.enabled).map(comp => {
-      const logo = companyLogos.get(comp.id);
-      return {
-        id: comp.id,
-        label: newsCompanyDisplayName(comp.name),
-        image: logo ? `/company-logos/${logo}.webp` : undefined,
-        contain: true,
-      };
-    }),
+    ...companyProfileOptions(companies),
   ];
 
   return <ProfileFilters label={t('기업 선택', 'Select company')} options={options}

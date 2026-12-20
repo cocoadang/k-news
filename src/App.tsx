@@ -1,11 +1,10 @@
 import { startVisiblePolling } from './screenPolling';
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef, type MouseEvent } from 'react';
 import { Header } from './components/Header';
-import { CompanyTabs } from './components/CompanyTabs';
 import { FilterBar } from './components/FilterBar';
-import { EventCard } from './components/EventCard';
-import { groupNewsFeed, isNewsForCompany, orderNewsCompanies } from './newsFeed';
+import { groupNewsFeed, isNewsForCompany } from './newsFeed';
 import { EventDetailModal } from './components/EventDetailModal';
+import type { NewsSelection } from './components/NewsFeed';
 import { CeoMenu } from './components/ceo/CeoMenu';
 import { useLang } from './i18n';
 import { NewsEvent, CompanyProfile } from './types';
@@ -15,7 +14,7 @@ import { Newspaper, PlaySquare, MessagesSquare, TrendingUp, Landmark } from 'luc
 const YoutubeMenu = lazy(() => import('./components/YoutubeMenu').then(module => ({ default: module.YoutubeMenu })));
 const StrategyMenu = lazy(() => import('./components/StrategyMenu').then(module => ({ default: module.StrategyMenu })));
 const SystemHealthMenu = lazy(() => import('./components/SystemHealthMenu').then(module => ({ default: module.SystemHealthMenu })));
-const NewsCeoFeed = lazy(() => import('./components/NewsCeoFeed').then(module => ({ default: module.NewsCeoFeed })));
+const NewsFeed = lazy(() => import('./components/NewsFeed').then(module => ({ default: module.NewsFeed })));
 const GlobalSearchDialog = lazy(() => import('./components/GlobalSearchDialog').then(module => ({ default: module.GlobalSearchDialog })));
 
 const mainNavigation = [
@@ -37,13 +36,10 @@ export default function App() {
   const [events, setEvents] = useState<NewsEvent[]>([]);
   const [companies, setCompanies] = useState<CompanyProfile[]>([]);
 
-  // Multi-Company Tab State
-  const [selectedCompany, setSelectedCompany] = useState<string>('all');
-
   // Filter States
   const [searchQuery, setSearchQuery] = useState('');
   const [submittedSearch, setSubmittedSearch] = useState('');
-  const [newsView, setNewsView] = useState<'companies' | 'people'>('companies');
+  const [newsSelection, setNewsSelection] = useState<NewsSelection>({ kind: 'all' });
 
   // Modals
   const [detailEvent, setDetailEvent] = useState<NewsEvent | null>(null);
@@ -109,6 +105,11 @@ export default function App() {
     openView('ceo');
   };
 
+  const openNewsStatement = (personId: string, statementId?: string, outlookKey?: string) => {
+    setNewsSelection({ kind: 'person', id: personId, statementId, outlookKey });
+    openView('news');
+  };
+
   const openSearchResult = (result: GlobalSearchResult) => {
     setSubmittedSearch('');
     switch (result.menu) {
@@ -119,8 +120,9 @@ export default function App() {
         openVideo(result.videoId);
         break;
       case 'news':
-        setNewsView('companies');
-        if (selectedCompany !== 'all' && !isNewsForCompany(result.event, selectedCompany)) setSelectedCompany('all');
+        if (newsSelection.kind === 'person' || (newsSelection.kind === 'company' && !isNewsForCompany(result.event, newsSelection.id))) {
+          setNewsSelection({ kind: 'all' });
+        }
         setDetailEvent(result.event);
         openView('news');
         break;
@@ -169,18 +171,12 @@ export default function App() {
     return () => { mounted = false; };
   }, []);
 
-  // Only the company news screen needs the recurring news refresh.
   useEffect(() => {
-    if (mainView !== 'news' || newsView !== 'companies') return;
+    if (mainView !== 'news') return;
     return startVisiblePolling(() => { void fetchEvents(); });
-  }, [mainView, newsView, fetchEvents]);
+  }, [mainView, fetchEvents]);
 
-  // Filtered Events
   const newsFeed = useMemo(() => groupNewsFeed(events), [events]);
-  const orderedNewsCompanies = useMemo(() => orderNewsCompanies(companies, newsFeed), [companies, newsFeed]);
-  const filteredEvents = selectedCompany === 'all'
-    ? newsFeed
-    : newsFeed.filter(event => isNewsForCompany(event, selectedCompany));
 
 
   return (
@@ -210,53 +206,17 @@ export default function App() {
         <ScreenBoundary key={mainView} message={t('화면을 불러오지 못했습니다. 새로고침해 주세요.', 'Could not load this screen. Please refresh.')}>
         <Suspense fallback={<p role="status" className="text-sm text-slate-400">{t('화면을 불러오는 중…', 'Loading…')}</p>}>
         {mainView === 'youtube' ? (<YoutubeMenu linkedVideoId={linkedVideoId} onCloseLinkedVideo={closeLinkedVideo} />) : mainView === 'ceo' ? (
-          <CeoMenu onVideoClick={openCreatorSummary} selectedId={ceoSelection.personId}
+          <CeoMenu onOpenNewsStatement={openNewsStatement} selectedId={ceoSelection.personId}
             preferredStatementId={ceoSelection.statementId} preferredOutlookKey={ceoSelection.outlookKey}
             onSelect={personId => setCeoSelection({personId})} />
         ) : mainView === 'strategy' ? (
           <StrategyMenu />
         ) : mainView === 'system' ? (
           <SystemHealthMenu />
-        ) : (<>
-        <div role="group" aria-label={t('뉴스피드 보기', 'News feed views')} className="mb-4 flex flex-wrap gap-2">
-          {([
-            ['companies', t('기업 뉴스', 'Company news')],
-            ['people', t('기술·금융 CEO 발언', 'Tech & finance CEO statements')],
-          ] as const).map(([view, label]) => (
-            <button key={view} type="button" aria-pressed={newsView === view} onClick={() => setNewsView(view)}
-              className={`min-h-11 rounded-lg border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-cyan-400 ${
-                newsView === view ? 'border-cyan-700 bg-cyan-950 text-cyan-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800'
-              }`}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {newsView === 'people' ? <NewsCeoFeed onOpenPerson={openPerson} /> : <>
-        <div className="news-filters mb-3 min-w-0 sm:mb-4">
-          <CompanyTabs companies={orderedNewsCompanies} selectedCompany={selectedCompany} onSelectCompany={setSelectedCompany} />
-        </div>
-
-        {/* Events Feed */}
-        {filteredEvents.length === 0 ? (
-          <div className="py-12 text-center bg-slate-900/50 rounded-2xl border border-slate-800 p-6">
-            <Newspaper className="w-8 h-8 text-slate-500 mx-auto mb-2" />
-            <h3 className="text-sm font-bold text-slate-300">
-              {t('선택한 기업의 뉴스가 없습니다.', 'No news for the selected company.')}
-            </h3>
-          </div>
         ) : (
-          <div className="space-y-3 sm:space-y-4">
-            {filteredEvents.map((event) => (
-              <EventCard
-                key={event.id}
-                event={event}
-                onOpenDetail={(evt) => setDetailEvent(evt)}
-              />
-            ))}
-          </div>
+          <NewsFeed events={newsFeed} companies={companies} selection={newsSelection}
+            onSelect={setNewsSelection} onOpenEvent={setDetailEvent} onVideoClick={openCreatorSummary} />
         )}
-        </>}
-        </>)}
         </Suspense>
         </ScreenBoundary>
       </main>
@@ -270,7 +230,7 @@ export default function App() {
       )}
       {submittedSearch && (
         <Suspense fallback={<span role="status" className="sr-only">{t('검색 화면을 불러오는 중…', 'Loading search…')}</span>}>
-          <GlobalSearchDialog query={submittedSearch} events={mainView === 'news' && newsView === 'companies' ? newsFeed : undefined}
+          <GlobalSearchDialog query={submittedSearch} events={mainView === 'news' ? newsFeed : undefined}
             onClose={() => setSubmittedSearch('')} onResult={openSearchResult} />
         </Suspense>
       )}

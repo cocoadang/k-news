@@ -5,13 +5,14 @@ export function HistoryPanel({ title, children }: { title: string; children: Rea
   </section>;
 }
 
-export function HistoryEntry({ date, dateLabel, dateBasis, source, summaryLink, children, focusId }: {
+export function HistoryEntry({ date, dateLabel, dateBasis, source, summaryLink, children, focusId, openDetails }: {
   focusId?: string;
   date: string | null;
   dateLabel: string;
   dateBasis?: string;
   source?: ReactNode;
   summaryLink?: { href: string; onClick?: MouseEventHandler<HTMLAnchorElement> };
+  openDetails?: { label: string; onClick: () => void };
   children: ReactNode;
 }) {
   return <li id={focusId} tabIndex={focusId ? -1 : undefined}
@@ -21,9 +22,11 @@ export function HistoryEntry({ date, dateLabel, dateBasis, source, summaryLink, 
     </div>
     {summaryLink ? <a className="tl-card tl-summary-card" href={summaryLink.href} onClick={summaryLink.onClick}>
       {children}
-    </a> : <div className="tl-card">
+    </a> : <div className={openDetails ? 'tl-card relative hover:border-cyan-700' : 'tl-card'}>
       {children}
       {source && <div className="tl-foot">{source}</div>}
+      {openDetails && <button type="button" className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:ring-2 focus-visible:ring-cyan-400"
+        aria-label={openDetails.label} onClick={openDetails.onClick}/>}
     </div>}
   </li>;
 }

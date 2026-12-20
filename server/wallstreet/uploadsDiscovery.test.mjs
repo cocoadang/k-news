@@ -25,3 +25,11 @@ test('maximum three playlist pages leaves coverage incomplete rather than claimi
  let pages=0,calls=0;const d=uploadsDiscovery({...config,fetcher:async url=>{calls++;return Response.json(url.pathname.endsWith('/channels')?{items:[{id:channel,contentDetails:{relatedPlaylists:{uploads:'UUhlv4GSd7OQl3js-jkLOnFA'}}}]}:{items:[],nextPageToken:'page'+(++pages)});}});
  const rows=await d.list(channel);assert.equal(pages,3);assert.equal(calls,4);assert.equal(rows.coverageComplete,false);
 });
+test('regular reconciliation excludes completed live archives without changing legacy discovery and flags incomplete metadata',async()=>{
+ const ended=video({liveStreamingDetails:{actualStartTime:'2026-10-29T01:00:00Z',actualEndTime:'2026-10-29T02:00:00Z'}});
+ const fetcher=async url=>Response.json(url.pathname.endsWith('/channels')?{items:[{id:channel,contentDetails:{relatedPlaylists:{uploads:'UUhlv4GSd7OQl3js-jkLOnFA'}}}]}:url.pathname.endsWith('/playlistItems')?{items:[{contentDetails:{videoId:id}},{contentDetails:{videoId:'unresolved1'}}]}:{items:[ended]});
+ const regular=await uploadsDiscovery({...config,fetcher,regularOnly:true}).list(channel);
+ assert.equal(regular.length,0);assert.equal(regular.coverageComplete,false);assert.equal(regular.coverage.metadataMissing,1);
+ const legacy=await uploadsDiscovery({...config,fetcher}).list(channel);
+ assert.equal(legacy.length,1);
+});

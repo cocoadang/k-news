@@ -13,6 +13,11 @@ on:
         description: 'Activate six-hour news and CEO collection after deployment'
         type: boolean
         default: false
+      youtube_fast_pilot:
+        description: 'Separate YouTube pilot action. Leave none for ordinary deployment'
+        type: choice
+        default: none
+        options: [none, activate, disable]
 permissions:
   contents: read
 jobs:
@@ -62,7 +67,7 @@ jobs:
 
   deploy:
     needs: validate
-    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.youtube_fast_pilot == 'none' || (!inputs.update_collection_schedule && contains(fromJSON('["activate","disable"]'), inputs.youtube_fast_pilot)))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     concurrency:
@@ -93,6 +98,9 @@ jobs:
           gcloud auth configure-docker asia-south1-docker.pkg.dev --quiet
           docker push "asia-south1-docker.pkg.dev/gen-lang-client-0064554427/knews-images/k-news:${GITHUB_SHA}"
       - name: Verify candidate then promote
+        env:
+          KNEWS_FAST_DEPLOY_ACTION: ${{ inputs.youtube_fast_pilot }}
+          KNEWS_GITHUB_FAST_CLOCK_ENDS_AT_MS: ${{ vars.KNEWS_GITHUB_FAST_CLOCK_ENDS_AT_MS }}
         run: python3 ops/deploy.py
       - name: Activate the six-hour collection schedule
         if: inputs.update_collection_schedule

@@ -1,0 +1,37 @@
+name: Optional YouTube recent-upload clock
+on:
+  schedule:
+    - cron: '7,37 * * * *' # UTC and KST share minute boundaries
+  workflow_dispatch:
+permissions: {}
+jobs:
+  youtube-fast-clock:
+    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.KNEWS_GITHUB_FAST_CLOCK_ENDS_AT_MS != '' || vars.KNEWS_GITHUB_FAST_IAM_PROBE_ENDS_AT_MS != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    concurrency:
+      group: knews-youtube-fast-clock
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      KNEWS_GITHUB_FAST_CLOCK_ENDS_AT_MS: ${{ vars.KNEWS_GITHUB_FAST_CLOCK_ENDS_AT_MS }}
+      KNEWS_GITHUB_FAST_IAM_PROBE_ENDS_AT_MS: ${{ vars.KNEWS_GITHUB_FAST_IAM_PROBE_ENDS_AT_MS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Evaluate hard deadline locally before any Google call
+        id: gate
+        run: python3 ops/youtube_fast_clock.py gate
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        if: steps.gate.outputs.mode != 'off'
+        with:
+          workload_identity_provider: projects/9298525505/locations/global/workloadIdentityPools/knews-github/providers/github-main
+          service_account: knews-github-deploy@gen-lang-client-0064554427.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+        if: steps.gate.outputs.mode != 'off'
+      - name: Read-only trust probe or approved exact fast-lane request
+        if: steps.gate.outputs.mode != 'off'
+        run: python3 ops/youtube_fast_clock.py execute

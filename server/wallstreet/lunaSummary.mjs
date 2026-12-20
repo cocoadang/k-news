@@ -26,7 +26,7 @@ function reviewPayload(items){
 }
 export function lunaSummarizer({client,approved=false,acceptMinimumItems=3,telegramDigestApproved=false}){
  const floor=Math.max(3,acceptMinimumItems);
- return {async summarize({segments,video,maxCostMicros,checkpoint={},saveCheckpoint=async()=>{}}){
+ return {async summarize({segments,video,maxCostMicros,checkpoint={},saveCheckpoint=async()=>{},deadlineAt}){
   if(!approved||!Number.isSafeInteger(maxCostMicros)||maxCostMicros<1||maxCostMicros>50000)throw Error('grounded_budget_config');
   const blocks=evidenceBlocks(segments),windows=(blocks.at(-1)?.start>1800)?segmentWindows(blocks):[blocks];
   if(!blocks.length||windows.length>30)throw Error('luna_transcript_limit');
@@ -47,6 +47,7 @@ export function lunaSummarizer({client,approved=false,acceptMinimumItems=3,teleg
    // Completed stages with older prompts may coexist with their replacements.
    // Keep that history bounded without charging cache hits against this run's call limit.
    if(Object.keys(checkpoint.entries).length>=2*(windows.length+(telegramDigestApproved?7:4)))throw Error('luna_checkpoint_limit');
+   if(Number.isFinite(deadlineAt)&&deadlineAt-Date.now()<1_000)throw Error('luna_fast_deadline');
    const input=client.estimateInputTokens(args);
    if(!Number.isSafeInteger(input)||input<1||input>250000)throw Error('luna_input_limit');
    // A fresh request may be billed at the cache-write rate for its input.
@@ -56,7 +57,7 @@ export function lunaSummarizer({client,approved=false,acceptMinimumItems=3,teleg
    const record={stage,ceiling,status:'inflight'};journal.calls.push(record);
    checkpoint.entries[key]={status:'inflight',ceiling};await saveCheckpoint();
    try{
-    const output=await client.generate(args),spent=lunaUsageCost(output.usage);
+    const output=await client.generate(Number.isFinite(deadlineAt)?{...args,timeoutMs:Math.max(1,Math.min(60_000,deadlineAt-Date.now()))}:args),spent=lunaUsageCost(output.usage);
     if(spent!==null&&spent<=ceiling){record.spentMicros=spent;record.usage=output.usage;}
     record.status='completed';
     const result=JSON.parse(output.text);

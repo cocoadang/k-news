@@ -30,7 +30,7 @@ export async function verifyDiscoveredVideo(video,{apiKey,fetcher=fetch,now=Date
  if(!apiKey||!video||!/^[\w-]{11}$/.test(video.id)||!PROGRAMMES.some(p=>p.channelId===video.channelId))return null;
  const data=await youtubeMetadata(fetcher,apiKey,'videos',{part:VIDEO_PARTS,id:video.id});
  const item=data.items.find(x=>x.id===video.id);
- return item?completedVideo(item,video.channelId,now,knownRecovery?0:now-7*86400000,knownRecovery):null;
+ return item?completedVideo(item,video.channelId,now,now-(knownRecovery?30:7)*86400000,knownRecovery):null;
 }
 // Official metadata only. No captions, content generation, retry or fallback.
 export function uploadsDiscovery({apiKey,approved=false,activatedAt,clock=Date.now,fetcher=fetch,maxAgeMs=172800000,regularOnly=false}={}){

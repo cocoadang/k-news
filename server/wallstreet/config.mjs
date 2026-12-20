@@ -16,6 +16,7 @@ export const wallstreetConfig=Object.freeze({enabled,intervalMs:null,activatedAt
     // failure may correct at the next schedule, inside the original video/day/month caps.
   automaticSummaryRetries:false,
   automaticSummaryRetryOnce:true,
+  fastLaneEnabled:process.env.KNEWS_YOUTUBE_FAST_LANE_ENABLED==='true',
   dailyCheckTimes:Object.freeze(['03:00','09:00','15:00','21:00']),scheduleTimeZone:'Asia/Seoul',
   // Supplement these already-sent summaries once per version bump, web only (no Telegram), reusing the stored result.
   resummarize:Object.freeze({version:2,ids:Object.freeze([])}),

@@ -34,7 +34,8 @@ function useMigwajangPortrait(enabled: boolean) {
 
 function Portrait({ person, remote }: { person: Person; remote?: string }) {
   const [failedSrc, setFailedSrc] = useState<string>();
-  const source = remote ?? (portraitIds.has(person.id) ? `/ceo-portraits/${person.id}.webp` : undefined);
+  const portraitFile = person.id === 'michael-burry' ? 'michael-burry-224-v1' : person.id;
+  const source = remote ?? (portraitIds.has(person.id) ? `/ceo-portraits/${portraitFile}.webp` : undefined);
   const initials = person.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('');
   return <span className="tl-person-avatar" aria-hidden="true">
     <span>{initials}</span>

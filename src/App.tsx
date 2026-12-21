@@ -121,8 +121,12 @@ export default function App() {
         openVideo(result.videoId);
         break;
       case 'news':
-        if ('statementId' in result) {
-          openNewsStatement(result.personId, result.statementId);
+        if ('personId' in result) {
+          if (result.statementId) openNewsStatement(result.personId, result.statementId);
+          else {
+            setNewsSelection({ kind: 'person', id: result.personId });
+            openView('news');
+          }
           break;
         }
         if (newsSelection.kind === 'person' || (newsSelection.kind === 'company' && !isNewsForCompany(result.event, newsSelection.id))) {

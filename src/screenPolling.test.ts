@@ -12,6 +12,9 @@ import { CeoNewsStatement } from './components/ceo/timeline/CeoTimelineCandidate
 import { marketCapLeaders } from '../shared/marketCapLeaders';
 import { US_MARKET_CAP_SNAPSHOT } from '../shared/marketCapCompanies';
 import { marketCapReleases } from '../server/ceo/marketCapReleases';
+import { withFounderArchive } from '../server/ceo/founderArchive';
+import { marketCapFounders } from '../shared/marketCapFounders';
+import { ceoSearchDocuments, searchDocuments } from './globalSearch';
 import type { CeoDataset } from './ceo/types';
 import { EventCard } from './components/EventCard';
 import { EventDetailModal } from './components/EventDetailModal';
@@ -442,6 +445,42 @@ test('the ten companies have nine distinct CEO profiles even before any statemen
   }
   assert.equal(ids.size, 9);
   assert.match(html, /spacex · tsla CEO/);
+});
+
+test('founder profiles cover the top ten and preserve existing statements on repeat reads', () => {
+  const empty = { roles: [], persons: [], statements: [] } as unknown as CeoDataset;
+  const archive = withFounderArchive(empty) as CeoDataset;
+  assert.deepEqual(new Set(archive.roles.map(role => role.companyId)), new Set(US_MARKET_CAP_SNAPSHOT.companyIds));
+  assert.equal(archive.persons.length, marketCapFounders.size);
+  assert.deepEqual(withFounderArchive(archive), archive);
+  assert.equal(empty.statements.length, 0);
+  assert.equal(new Set(archive.statements.map(s => s.statementId)).size, archive.statements.length);
+  for (const s of archive.statements) {
+    assert.ok(s.referenceDate.value >= '2020-01-01');
+    assert.equal(s.evidence[0].articlePublishedAt, s.referenceDate.value);
+    assert.match(s.evidence[0].url, /^https:\/\//);
+    assert.equal(s.roleTitleAtTime, '창업자');
+    assert.equal(s.kind === 'direct_quote', !!s.quoteText);
+  }
+  const existing = { ...archive.statements[0], statementId: 'original' };
+  const merged = withFounderArchive({ ...empty, statements: [existing] });
+  assert.equal(merged.statements.length, archive.statements.length);
+  assert.equal(merged.statements[0], existing);
+  const docs = ceoSearchDocuments(archive, 'ko');
+  for (const [name, id] of [['래리페이지', 'larry-page'], ['제프베조스', 'jeff-bezos'], ['Jeff Bezos', 'jeff-bezos']]) {
+    const [first] = searchDocuments(docs, name);
+    assert.equal(first.menu, 'news');
+    assert.equal(first.id, id);
+  }
+  assert.ok(searchDocuments(docs, '제프베조스 2020').length >= 2);
+  const statement = archive.statements.find(s => s.personId === 'larry-page' && s.kind === 'paraphrase');
+  const row = { entry: { key: 'founder', personId: statement.personId, statement, date: statement.referenceDate.value } };
+  const html = renderToStaticMarkup(createElement(CeoNewsStatement, {
+    row: row as unknown as Parameters<typeof CeoNewsStatement>[0]['row'], personName: '래리 페이지', onClose() {},
+  }));
+  assert.match(html, /게시일 .*발언 요약/s);
+  assert.doesNotMatch(html, /<blockquote|원문 발췌|<details/);
+  assert.equal(html.match(/<a /g)?.length, 1);
 });
 
 test('attributed company releases and translated posts show original excerpts immediately and only once', () => {

@@ -36,13 +36,26 @@ export function ProfileFilters({ label, options, selected, onSelect }: {
   selected: string;
   onSelect: (id: string) => void;
 }) {
+  const strip = React.useRef<HTMLUListElement>(null);
+  const activeIndex = options.findIndex(option => option.id === selected);
+  React.useEffect(() => {
+    const list = strip.current;
+    const active = list?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    if (!active || list.scrollWidth <= list.clientWidth) return;
+    const bounds = list.getBoundingClientRect();
+    const item = active.getBoundingClientRect();
+    if (item.left < bounds.left || item.right > bounds.right) {
+      list.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2;
+    }
+  }, [selected, activeIndex]);
+
   return <div role="group" aria-label={label} className="profile-filters min-w-0 max-w-full">
-    <ul className="tl-people">
+    <ul ref={strip} className="tl-people">
       {options.map(option => <li key={option.id}>
         <button type="button" className="tl-person" title={option.description} aria-description={option.description}
           aria-pressed={selected === option.id} onClick={() => onSelect(option.id)}>
           <span className={`tl-person-avatar${option.contain ? ' profile-filter-logo' : ''}`} aria-hidden="true">
-            {option.id === 'all' ? <LayoutGrid size={21} /> : <span>{option.label.trim().slice(0, 1)}</span>}
+            {option.id === 'all' ? <LayoutGrid size={21} /> : <span>{option.label.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('')}</span>}
             {option.image && <img src={option.image} alt="" draggable={false} decoding="async"
               onError={event => { event.currentTarget.hidden = true; }} />}
           </span>

@@ -8,6 +8,7 @@
  */
 import crypto from 'node:crypto';
 import { marketCapLeaders } from '../../shared/marketCapLeaders';
+import { marketCapFounders } from '../../shared/marketCapFounders';
 
 export interface HeadlineEvent {
   id?: string;
@@ -18,7 +19,19 @@ export interface HeadlineEvent {
 const VERBS = '(?:says|said|confirms|hints|warns|predicts|expects|tells|told|claims|admits|reveals|calls|sees|touts|insists|vows|urges|argues)';
 const KO_VERBS = '(?:말했|밝혔|밝혀|강조|언급|예고|전망|자신|경고|발언|답했|"|“|‘)';
 
-interface Speaker { personId: string; names: string; koNames: string; company: (text: string) => string | null; since?: string }
+interface Speaker { personId: string; names: string; koNames: string; company: (text: string) => string | null; since?: string; founder?: boolean }
+
+const leaders = new Set(Object.values(marketCapLeaders).map(p => p.id));
+const ambiguousNames = new Set(['ian-wright', 'jack-clark', 'tom-brown', 'chris-hughes', 'henry-nicholas', 'jared-kaplan']);
+const founderSpeakers: Speaker[] = [...marketCapFounders.values()].filter(p => !leaders.has(p.id)).map(person => {
+  const company = person.companies[0];
+  const context = new RegExp([company.name, company.ko, ...(company.id === 'meta' ? ['Facebook', '페이스북'] : [])].join('|'), 'i');
+  return {
+    personId: person.id, founder: true, since: company.year > '2020' ? company.year + '-01-01' : '2020-01-01',
+    names: person.en.replaceAll(' ', '\\s+'), koNames: person.ko.replaceAll(' ', '\\s*'),
+    company: text => ambiguousNames.has(person.id) && !context.test(text) ? null : company.id,
+  };
+});
 
 const TESLA = /\b(?:Tesla|Optimus|Cybercab|Robotaxi|FSD|Full Self-Driving|Megapacks?|Cybertruck)\b|테슬라|로보택시|옵티머스/i;
 const SPACEX = /\b(?:SpaceX|Starship|Starlink|Starshield|xAI|Grok)\b|스페이스X|스타링크|스타십/i;
@@ -36,6 +49,7 @@ export const SPEAKERS: Speaker[] = [
   { personId: marketCapLeaders.meta.id, names: '(?:Mark\\s+)?Zuckerberg', koNames: '(?:마크\\s*)?저커버그',
     company: t => /\b(?:Meta|Facebook|Mark Zuckerberg)\b|메타|페이스북|마크\s*저커버그/i.test(t) ? 'meta' : null },
   { personId: marketCapLeaders.ant.id, names: 'Dario\\s+Amodei', koNames: '다리오\\s*아모데이', company: () => 'anthropic' },
+  ...founderSpeakers,
 ];
 
 const attribution = (sp: Speaker) => new RegExp(
@@ -43,6 +57,7 @@ const attribution = (sp: Speaker) => new RegExp(
 // "After Musk said ..."처럼 다른 사람의 반응을 다룬 기사는 제외
 const REACTION = new RegExp(String.raw`\b(?:after|when|since)\s+(?:${SPEAKERS.map(sp => sp.names).join('|')})\s+(?:said|says)\b`, 'i');
 const BLOCKED_TIERS = new Set(['blocked', 'spam']);
+const matchers = SPEAKERS.map(speaker => ({ speaker, says: attribution(speaker) }));
 
 // Verified publisher URLs for Google News feed links that readers could not open.
 const publisherArticles = new Map([
@@ -78,12 +93,13 @@ export function reportedCeoStatements(events: HeadlineEvent[], { limitPerScope =
     const title = cleanHeadline(ps?.title || '');
     const at = ps?.publishedAt && !Number.isNaN(Date.parse(ps.publishedAt)) ? new Date(ps.publishedAt).toISOString() : null;
     if (!title || !at || !ps?.url || BLOCKED_TIERS.has(String(e.sourceTier || ''))) continue;
-    for (const sp of SPEAKERS) {
+    for (const {speaker: sp, says} of matchers) {
       if (sp.since && at.slice(0, 10) < sp.since) continue;
       const companyId = sp.company(`${title} ${ps.snippet || ''}`);
       if (!companyId) continue;
       let kind: G['kind'] | null = null, text = '', context: string | undefined;
-      if (attribution(sp).test(title) && !REACTION.test(title)) { kind = 'reported_headline'; text = title; }
+      if (says.test(title) && !REACTION.test(title)) { kind = 'reported_headline'; text = title; }
+      else if (sp.founder) continue; // A nearby quotation may belong to another speaker.
       else { const q = snippetQuote(ps.snippet || '', title, sp); if (q) { kind = 'reported_excerpt'; text = q; context = title; } }
       if (!kind) continue;
       const k = `${sp.personId}|${companyId}|${key(text)}`;
@@ -114,7 +130,8 @@ export function reportedCeoStatements(events: HeadlineEvent[], { limitPerScope =
       const day = new Date(Date.parse(g.date) + 9 * 3600_000).toISOString().slice(0, 10); // 한국시간
       return {
         statementId: 'rh_' + crypto.createHash('sha256').update(`${g.personId}|${g.companyId}|${key(g.text)}`).digest('hex').slice(0, 16),
-        personId: g.personId, companyId: g.companyId, roleTitleAtTime: 'CEO', roleStatusAtTime: 'current',
+        personId: g.personId, companyId: g.companyId,
+        roleTitleAtTime: leaders.has(g.personId) ? 'CEO' : '창업자', roleStatusAtTime: leaders.has(g.personId) ? 'current' : 'unknown',
         topicId: '기타', kind: g.kind, quoteText: g.text, quoteLanguage: /[가-힣]/.test(g.text) ? 'ko' : 'en',
         ...(g.context ? { context: g.context } : {}),
         sourceType: 'news_report',

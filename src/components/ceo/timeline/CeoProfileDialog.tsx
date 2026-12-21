@@ -4,6 +4,7 @@ import { useLang } from '../../../i18n';
 import { getQuarterlyComparison } from './quarterlyComparisons';
 import { CompanyEarnings, getCompanyEarnings } from './CompanyEarnings';
 import { leopoldProfile, portfolioIdByPerson } from './filingProfiles';
+import { founderLabel, marketCapFounders } from '../../../../shared/marketCapFounders';
 
 const ProfileHoldings = lazy(() => import('./ProfileHoldings'));
 
@@ -56,7 +57,7 @@ export function CeoProfileDialog({person, onClose}: {
   person: {id: string; name: string; company: string};
   onClose: () => void;
 }) {
-  const {t} = useLang();
+  const {t, lang} = useLang();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const pressedBackdrop = useRef(false);
@@ -88,10 +89,11 @@ export function CeoProfileDialog({person, onClose}: {
     </header>
     <div className="space-y-3 p-3 sm:p-4">
       <p className="text-sm text-slate-200">
-        {description ? t(...description) : t('등록된 회사 소개가 없습니다.', 'No company overview is available.')}
+        {description ? t(...description) : founderLabel(person.id, lang)
+          ?? t('등록된 회사 소개가 없습니다.', 'No company overview is available.')}
       </p>
       {earnings.length > 0 && <CompanyEarnings reports={earnings}/>}
-      {['john-ternus', 'andy-jassy', 'hock-tan', 'mark-zuckerberg'].includes(person.id) &&
+      {(marketCapFounders.has(person.id) || ['john-ternus', 'andy-jassy', 'hock-tan'].includes(person.id)) &&
         <a className="text-xs text-slate-400 hover:underline" href="/ceo-portraits/CREDITS.txt" target="_blank" rel="noopener noreferrer">
           {t('사진 출처', 'Photo credits')}
         </a>}

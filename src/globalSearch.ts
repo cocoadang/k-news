@@ -1,6 +1,7 @@
 import { INVESTING_CHANNELS } from '../server/wallstreet/programmes.mjs';
 import { isComparableClaim } from './components/ceo/timeline/companyQuestions.mjs';
 import { statementReferenceDate } from './ceo/dates';
+import { founderLabel, marketCapFounders } from '../shared/marketCapFounders';
 import { safeHttpUrl } from './ceo/text';
 import { newsArticle, newsSummaryPoints } from './newsFeed';
 import { archivedOutlookKey } from './ceo/timelineKeys';
@@ -34,7 +35,7 @@ export type GlobalSearchResult = ResultContent & (
   | { menu: 'ceo'; personId: string; statementId?: string; outlookKey?: string }
   | { menu: 'youtube'; videoId: string }
   | { menu: 'news'; event: NewsEvent }
-  | { menu: 'news'; personId: string; statementId: string }
+  | { menu: 'news'; personId: string; statementId?: string }
   | { menu: 'strategy' | 'system' }
 );
 
@@ -94,9 +95,10 @@ export function searchDocuments(documents: readonly SearchDocument[], query: str
       else if (/\p{Script=Hangul}/u.test(word) && compact(row.supportingText).includes(word)) score++;
       else return [];
     }
-    if (row.titles.includes(phrase)) {
+    if (row.titles.includes(phrase) ||
+        (/\p{Script=Hangul}/u.test(phrase) && row.titles.some(title => compact(title) === packedPhrase))) {
       score += 30;
-      if (row.result.menu === 'ceo' && row.result.id === row.result.personId) score += 15;
+      if ('personId' in row.result && row.result.id === row.result.personId) score += 15;
     }
     else if (row.titles.some(title => title.includes(phrase) || compact(title).includes(packedPhrase))) score += 8;
     else if (row.supportingText.includes(phrase)) score += 2;
@@ -185,6 +187,13 @@ export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang): Sear
   for (const [personId, person] of people) {
     const title = localeText(person.labels, lang);
     const companies = descriptor(person.companies);
+    const founder = marketCapFounders.get(personId);
+    if (founder) {
+      documents.push(document({ menu: 'news', id: personId, personId, title, summary: founderLabel(personId, lang),
+        label: lang === 'ko' ? '인물' : 'Profile' }, [...person.labels, ...person.aliases],
+      [founderLabel(personId, 'ko'), founderLabel(personId, 'en'), ...person.companies, personId]));
+      if (!dataset?.roles?.some(role => role.personId === personId && role.roleType === 'ceo')) continue;
+    }
     documents.push(document({ menu: 'ceo', id: personId, personId, title, summary: companies,
       label: lang === 'ko' ? '인물' : 'Profile' }, [...person.labels, ...person.aliases], [...person.companies, personId]));
   }
@@ -203,13 +212,14 @@ export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang): Sear
     const personName = localeText(person.labels, lang);
     const title = (lang === 'ko' && machine?.title) || (lang === 'ko' ? '발언' : 'Statement');
     const assessment = reviewed ?? assessStatementStance({ original: entry.quoteText || '', translation: human });
-    const target = isComparableClaim(entry) && assessment.level !== null && assessment.scope
+    const target = entry.sourceType !== 'founder_archive' && isComparableClaim(entry) && assessment.level !== null && assessment.scope
       ? { menu: 'ceo' as const, personId: entry.personId, statementId: entry.statementId }
       : { menu: 'news' as const, personId: entry.personId, statementId: entry.statementId };
     documents.push(document({ ...target, id: entry.statementId, title: `${personName} · ${title}`, summary,
       label: descriptor([person.companies[0], source.sourceName]) },
     [title, ...person.labels, ...person.aliases],
-    [entry.quoteText, entry.topicId, entry.roleTitleAtTime, ...person.companies, source.sourceName, local, source.excerpt],
+    [entry.quoteText, entry.topicId, entry.roleTitleAtTime, ...person.companies, source.sourceName, local, source.excerpt,
+      entry.referenceDate?.value, founderLabel(entry.personId, lang)],
     dateValue(statementReferenceDate(entry)?.value || source.articlePublishedAt)));
   }
 

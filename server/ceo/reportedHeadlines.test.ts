@@ -76,6 +76,17 @@ test('new market leaders are matched by attribution, not by company mentions or 
     'Tim Cook says Apple has more work to do', 'Tan says something about AI', 'Daniela Amodei says the industry will grow'];
   const results = reportedCeoStatements([...rows.map((line, i) => ev(line, '2026-12-01', 'https://example.org/' + i)),
     ev('John Ternus says the hardware team made progress', '2026-02-01', 'https://example.org/old')]);
-  assert.deepEqual(results.map(r => r.personId + '/' + r.companyId).sort(), ['andy-jassy/amzn', 'dario-amodei/anthropic',
+  assert.deepEqual(results.map(r => r.personId + '/' + r.companyId).sort(), ['andy-jassy/amzn', 'daniela-amodei/ant', 'dario-amodei/anthropic',
     'hock-tan/avgo', 'john-ternus/aapl', 'mark-zuckerberg/meta']);
+});
+
+test('founders require attributed headlines and are distinct from the current CEO', () => {
+  const rows = ['Larry Page says the design is changing', 'Jeff Bezos expects lower costs', '래리 페이지가 밝혔다',
+    'Page says sales rose', 'Amazon reported growth', 'Ian Wright says England will win', 'Tom Brown says sales rose',
+    'Shares rose after Jeff Bezos said costs would fall', 'Jensen Huang says demand is strong'];
+  const results = reportedCeoStatements([...rows.map((line, i) => ev(line, '2026-12-12', 'https://example.org/' + i)),
+    ev('Larry Page says this predates the archive', '2019-12-01', 'https://example.org/past')]);
+  assert.deepEqual(results.filter(r => r.roleTitleAtTime === '창업자').map(r => r.personId).sort(),
+    ['jeff-bezos', 'larry-page', 'larry-page']);
+  assert.equal(results.filter(r => r.personId === 'jensen-huang' && r.roleTitleAtTime === 'CEO').length, 1);
 });

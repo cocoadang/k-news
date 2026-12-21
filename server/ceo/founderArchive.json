@@ -1,0 +1,1130 @@
+[
+  {
+    "personId": "andrew-mccollum",
+    "date": "2021-05-21",
+    "source": "Philo",
+    "url": "https://www.philo.com/blog/package-and-price-changes",
+    "summaryKo": "앤드루 매컬럼은 필로의 신규 가입 요금을 25달러로 올리고 녹화 보관 기간을 30일에서 1년으로 늘리되 기존 가입자에게는 종전 요금을 적용한다고 밝혔습니다.",
+    "quote": "Everyone who is subscribed to Philo before June 8th will keep their current package and their price won’t change."
+  },
+  {
+    "personId": "andrew-mccollum",
+    "date": "2024-05-29",
+    "source": "Philo",
+    "url": "https://www.philo.com/blog/philo-adds-amc-and-new-package-changes/",
+    "summaryKo": "앤드루 매컬럼은 구독료를 인상할 때 이용자가 받는 혜택도 함께 늘린다는 필로의 가격 정책을 설명했습니다.",
+    "quote": "when we raise the price, we should also offer more value to our subscribers at the same time."
+  },
+  {
+    "personId": "andrew-mccollum",
+    "date": "2026-03-04",
+    "source": "Philo",
+    "url": "https://www.philo.com/blog/a-leadership-update",
+    "summaryKo": "앤드루 매컬럼은 11년 넘게 맡아 온 필로 최고경영자 자리를 마이크 키설링 최고운영책임자에게 넘기기로 했다고 밝혔습니다."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2020-09-29",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/work/accelerate-energy-innovation/reader/introducing-the-green-premiums",
+    "summaryKo": "청정 기술의 가격이 기존 제품보다 비싸면 비용을 줄이는 혁신이 필요하고, 가격 차이가 작다면 보급을 막는 다른 요인을 찾아야 한다고 설명했습니다.",
+    "quote": "In cases where the Green Premiums are big, we know we need innovations that will close the price gap."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2020-12-22",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/Year-in-Review-2020",
+    "summaryKo": "여러 기업이 코로나19 백신 개발에 동시에 뛰어들 수 있었던 이유 중 하나로 각국 정부 등이 개발 실패에 따른 재정 부담을 분담한 점을 꼽았습니다.",
+    "quote": "It also helped that others stepped up to bear some of the financial risk."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2021-02-14",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/meet-bill/accelerate-energy-innovation/reader/lowering-green-premiums",
+    "summaryKo": "당시 항공유 대신 첨단 바이오연료를 쓰면 비용이 140% 늘어난다며 친환경 대체재의 가격을 낮추는 일을 최우선 과제로 꼽았습니다.",
+    "quote": "We need to lower the Green Premiums."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2021-12-07",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/media/YIR2021/My-End-of-Year-Letter-2021.pdf#page=10",
+    "summaryKo": "기업이 출근과 원격근무 비율을 일괄 확정하기 전에 팀마다 다른 근무 방식을 시험하고 결과를 비교해 보자고 제안했습니다.",
+    "quote": "I don’t see any reason why companies need to make firm decisions right away."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2022-06-21",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/work/accelerate-energy-innovation/reader/clean-hydrogen",
+    "summaryKo": "철강·플라스틱·시멘트 제조와 화물 운송 등에서 탄소 배출을 줄이려면 값싼 청정 수소가 중요하다고 설명했습니다.",
+    "quote": "Cheap, green hydrogen would be a massive breakthrough in clean energy."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2022-10-18",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/work/accelerate-energy-innovation/reader/n2022_state_of_the_energy_transition",
+    "summaryKo": "민간과 공공 부문이 청정에너지에 투자하면서 기술 혁신이 기대보다 빠르게 진행되고 있다며 에너지 전환을 낙관했습니다.",
+    "quote": "Since then, an influx of private and public investment has accelerated innovation faster than I dared hope."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2023-03-21",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/the-age-of-ai-has-begun",
+    "summaryKo": "AI가 개인용 컴퓨터와 인터넷에 견줄 변화를 일으키고, 기업마다 AI를 활용하는 역량에 따라 경쟁력이 갈릴 것으로 전망했습니다.",
+    "quote": "Entire industries will reorient around it. Businesses will distinguish themselves by how well they use it."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2023-11-09",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/AI-agents",
+    "summaryKo": "사용자가 일상 언어로 요청하면 개인의 상황을 이해하는 AI 에이전트가 여러 앱에 걸친 작업을 대신할 것으로 전망했습니다.",
+    "quote": "You’ll simply tell your device, in everyday language, what you want to do."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2024-06-10",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/home/home-page-topic/reader/wyoming-terrapower-groundbreaking",
+    "summaryKo": "와이오밍주에서 테라파워의 첫 나트륨 원전 착공식에 참석해 2030년에 가동할 수 있기를 바란다고 밝혔습니다.",
+    "quote": "Construction will continue over the years ahead before the plant hopefully comes online in 2030."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2024-06-27",
+    "source": "The Guardian",
+    "url": "https://www.theguardian.com/technology/article/2024/jun/27/ai-bill-gates-climate-targets-datacentres-energy",
+    "summaryKo": "AI가 에너지 효율을 높여 데이터센터의 추가 전력 수요를 상쇄할 수 있고, 기술 기업들이 청정에너지 공급 확대에도 기여할 것으로 봤습니다.",
+    "quote": "The question is, will AI accelerate a more than 6% reduction? And the answer is: certainly."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2025-04-02",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/meet-bill/meet-bill-home-topic/reader/microsoft-original-source-code",
+    "summaryKo": "마이크로소프트 창립 50주년을 맞아 폴 앨런과 모든 가정에 컴퓨터가 보급될 미래를 내다보고 첫 제품인 알테어 베이직을 만들었다고 회고했습니다.",
+    "quote": "Before there was Office or Windows 95 or Xbox or AI, there was Altair BASIC."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2025-10-28",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/work/work-section-topic/reader/three-tough-truths-about-climate",
+    "summaryKo": "태양광·풍력·전력 저장·전기차의 비용이 화석연료 기반 대안과 비슷하거나 더 낮아진 점을 에너지 전환의 성과로 꼽았습니다.",
+    "quote": "By and large, they are just as cheap as, or even cheaper than, their fossil fuel counterparts."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2026-01-09",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/the-year-ahead-2026",
+    "summaryKo": "AI가 생산성을 높여 노동시간 단축이 가능해질 수 있다며 기술 악용과 고용 충격에 대비해야 한다고 강조했습니다.",
+    "quote": "AI capabilities will allow us to make far more goods and services with less labor."
+  },
+  {
+    "personId": "bill-gates",
+    "date": "2026-12-04",
+    "source": "Gates Notes",
+    "url": "https://www.gatesnotes.com/work/make-ai-work-for-everyone/reader/an-open-letter-to-congress",
+    "summaryKo": "미국 의회에 공개서한을 보내 AI가 고용에 미치는 영향을 조기에 파악하고 노동자 재교육과 지원에 지금부터 예산을 투입하라고 촉구했습니다.",
+    "quote": "Retraining and support for workers should be funded and start being put in place now."
+  },
+  {
+    "personId": "chris-hughes",
+    "date": "2025-08-28",
+    "source": "CNBC",
+    "url": "https://www.youtube.com/watch?v=MVNMFCqs8gE",
+    "summaryKo": "크리스 휴스는 미국 연준 이사 해임 시도가 연준의 독립성을 전례 없이 강하게 위협한다고 지적했습니다."
+  },
+  {
+    "personId": "chris-malachowsky",
+    "date": "2020-07-21",
+    "source": "University of Florida",
+    "url": "https://news.ufl.edu/2020/07/nvidia-partnership/",
+    "summaryKo": "크리스 말라코스키는 대학을 넘어 초중고교와 지역 대학, 기업도 AI를 활용할 수 있도록 교육 기회를 넓히겠다고 밝혔습니다.",
+    "quote": "UF’s leadership has a bold vision for making artificial intelligence accessible across its campus"
+  },
+  {
+    "personId": "chris-malachowsky",
+    "date": "2026-05-01",
+    "source": "University of Florida",
+    "url": "https://news.ufl.edu/2026/05/malachowskyspeech/",
+    "summaryKo": "크리스 말라코스키는 업무 일부가 자동화돼도 상황을 해석하고 판단하는 능력과 창의성은 여전히 중요하다고 강조했습니다.",
+    "quote": "AI does not replace your judgment."
+  },
+  {
+    "personId": "chris-olah",
+    "date": "2021-08-11",
+    "source": "80,000 Hours",
+    "url": "https://80000hours.org/podcast/episodes/chris-olah-unconventional-career-path/",
+    "summaryKo": "크리스 올라는 머신러닝 원리를 이해하고 도해를 그리는 능력을 함께 길러 복잡한 연구 내용을 다른 사람이 쉽게 이해할 수 있도록 설명했다고 회고했습니다.",
+    "quote": "I needed both to understand machine learning, and I needed to be able to draw."
+  },
+  {
+    "personId": "chris-olah",
+    "date": "2024-11-11",
+    "source": "Lex Fridman Podcast",
+    "url": "https://www.youtube.com/watch?v=ugvHCXCOmm4&t=15482s",
+    "summaryKo": "크리스 올라는 신경망이 학습을 통해 내부 동작 방식을 형성하기 때문에, AI가 어떻게 답을 만드는지 이해하려면 가중치와 활성화 패턴을 함께 분석해야 한다고 설명했습니다.",
+    "quote": "And so the project of mechanistic interpretability is to somehow figure out how do these weights correspond to algorithms?"
+  },
+  {
+    "personId": "chris-olah",
+    "date": "2025-03-27",
+    "source": "TIME",
+    "url": "https://time.com/7272092/ai-tool-anthropic-claude-brain-scanner/",
+    "summaryKo": "크리스 올라는 AI가 답을 도출하는 내부 알고리즘을 밝혀내면 사람이 정한 규칙을 AI가 일관되게 따르도록 만드는 데 도움이 될 수 있다고 설명했습니다.",
+    "quote": "What are the algorithms that are embedded in these models?"
+  },
+  {
+    "personId": "chris-olah",
+    "date": "2026-05-25",
+    "source": "Anthropic",
+    "url": "https://www.anthropic.com/news/chris-olah-pope-leo-encyclical",
+    "summaryKo": "크리스 올라는 AI가 대규모로 사람의 일자리를 대체할 수 있다고 경고했습니다. AI 개발이 일부 부유한 나라에 집중된 만큼 그 혜택을 세계적으로 나눌 방안이 필요하다고 말했습니다.",
+    "quote": "There is a real possibility that AI will displace human labor at very large scale."
+  },
+  {
+    "personId": "curtis-priem",
+    "date": "2024-05-19",
+    "source": "The Wall Street Journal",
+    "url": "https://www.wsj.com/tech/nvidia-quantum-computing-new-york-hudson-valley-8e079b2a",
+    "summaryKo": "커티스 프리엠은 미국 뉴욕주 허드슨밸리를 양자컴퓨팅 연구의 거점인 ‘퀀텀밸리’로 키우겠다는 구상을 밝혔습니다."
+  },
+  {
+    "personId": "curtis-priem",
+    "date": "2025-11-17",
+    "source": "RPI",
+    "url": "https://news.rpi.edu/2025/11/17/rpi-student-ai-club-hosts-future-computing-fireside-chat-nvidia-co-founder-and-rpi",
+    "summaryKo": "커티스 프리엠은 사람이 자신만의 창의성을 기술에 접목하듯 AI도 그렇게 할 수 있을지 질문을 던졌습니다.",
+    "quote": "We don’t teach creativity — you bring your creativity with you before you step on campus"
+  },
+  {
+    "personId": "daniela-amodei",
+    "date": "2023-07-12",
+    "source": "Stripe",
+    "url": "https://stripe.com/newsroom/stories/anthropic-interview",
+    "summaryKo": "다니엘라 아모데이는 클로드 첫 버전을 개발할 때 약 60명이던 직원이 140명 가까이로 늘었고, 주로 제품·고객 지원·안전 분야에서 채용했다고 밝혔습니다.",
+    "quote": "When we developed Claude v1, we were about 60 people."
+  },
+  {
+    "personId": "daniela-amodei",
+    "date": "2024-02-23",
+    "source": "Stanford eCorner",
+    "url": "https://www.youtube.com/watch?v=M6OMpKpGWuY",
+    "summaryKo": "다니엘라 아모데이는 보험·의료·법률 분야의 대기업이 클로드를 일찍 도입했다고 밝혔습니다. 고객에게 잘못된 정보를 제공할 위험을 낮추는 일이 이들 업종에 특히 중요하다고 설명했습니다.",
+    "quote": "large enterprise businesses have been some of our earliest adopters."
+  },
+  {
+    "personId": "daniela-amodei",
+    "date": "2025-12-04",
+    "source": "WIRED",
+    "url": "https://www.wired.com/story/big-interview-event-daniela-amodei-anthropic/",
+    "summaryKo": "다니엘라 아모데이는 기업이 AI를 일상 업무에 쓰기 시작하면 정확성과 안전성이 경쟁사 제품으로 전환할지 결정하는 기준이 된다고 봤습니다.",
+    "quote": "We have to make the risks manageable."
+  },
+  {
+    "personId": "daniela-amodei",
+    "date": "2026-05-19",
+    "source": "Anthropic",
+    "url": "https://www.anthropic.com/news/anthropic-kpmg",
+    "summaryKo": "다니엘라 아모데이는 KPMG가 임직원 27만 6천 명에게 클로드를 보급하고 세무와 사모펀드 관련 고객 업무에 활용하고 있다고 밝혔습니다.",
+    "quote": "They’re rolling Claude out to 276,000 people across the business"
+  },
+  {
+    "personId": "daniela-amodei",
+    "date": "2026-07-27",
+    "source": "Anthropic",
+    "url": "https://www.anthropic.com/news/cognizant-anthropic",
+    "summaryKo": "다니엘라 아모데이는 코그니전트와의 협력을 확대해 제조업과 생명과학 분야의 기업이 클로드를 일상 업무에 더 폭넓게 쓸 수 있을 것으로 기대했습니다.",
+    "quote": "Deepening our partnership with Cognizant will help more companies harness AI's growing capability"
+  },
+  {
+    "personId": "dario-amodei",
+    "date": "2021-05-28",
+    "source": "Anthropic",
+    "url": "https://www.anthropic.com/news/anthropic-raises-124-million-to-build-more-reliable-general-ai-systems",
+    "summaryKo": "다리오 아모데이는 앤트로픽의 목표가 다양한 일을 안정적으로 처리하는 AI를 개발해 사람들에게 도움이 되도록 활용하는 것이라며 당분간 기초 연구에 집중하겠다고 밝혔습니다.",
+    "quote": "expect to concentrate on research in the immediate term"
+  },
+  {
+    "personId": "dario-amodei",
+    "date": "2022-04-29",
+    "source": "Anthropic",
+    "url": "https://www.anthropic.com/news/anthropic-raises-series-b-to-build-safe-reliable-ai",
+    "summaryKo": "다리오 아모데이는 AI 모델의 규모를 키울 때 성능이 어떻게 변하는지, 예상하지 못한 능력과 안전 문제가 어떻게 나타나는지 연구하겠다고 밝혔습니다.",
+    "quote": "while closely examining the unpredictable ways in which capabilities and safety issues can emerge at-scale"
+  },
+  {
+    "personId": "dario-amodei",
+    "date": "2023-02-03",
+    "source": "Anthropic",
+    "url": "https://www.anthropic.com/news/anthropic-partners-with-google-cloud",
+    "summaryKo": "다리오 아모데이는 더 많은 사람이 앤트로픽의 AI를 사용할 수 있도록 구글 클라우드와 협력해 필요한 연산 인프라를 확보했다고 설명했습니다.",
+    "quote": "This partnership gives us the cloud infrastructure performance and scale we need."
+  },
+  {
+    "personId": "dario-amodei",
+    "date": "2024-11-22",
+    "source": "Amazon",
+    "url": "https://www.aboutamazon.com/news/aws/amazon-invests-additional-4-billion-anthropic-ai",
+    "summaryKo": "다리오 아모데이는 아마존과의 협력이 클로드 보급에 큰 역할을 했다며 AWS의 트레이니엄 칩으로 첨단 AI 모델을 훈련하고 구동할 계획이라고 밝혔습니다.",
+    "quote": "We’re looking forward to working with Amazon to train and power our most advanced AI models using AWS Trainium"
+  },
+  {
+    "personId": "dario-amodei",
+    "date": "2025-11-12",
+    "source": "Anthropic",
+    "url": "https://www.anthropic.com/news/anthropic-invests-50-billion-in-american-ai-infrastructure",
+    "summaryKo": "다리오 아모데이는 과학적 발견을 앞당기고 복잡한 문제를 해결하는 AI를 개발하려면 지속적인 연구를 뒷받침할 인프라가 필요하다고 설명했습니다.",
+    "quote": "Realizing that potential requires infrastructure that can support continued development at the frontier"
+  },
+  {
+    "personId": "dario-amodei",
+    "date": "2026-04-20",
+    "source": "Anthropic",
+    "url": "https://www.anthropic.com/news/anthropic-amazon-compute",
+    "summaryKo": "다리오 아모데이는 클로드 수요가 빠르게 증가해 인프라 확충이 필요하다며 아마존과의 협력으로 AI 연구와 고객 서비스를 함께 확대하겠다고 밝혔습니다.",
+    "quote": "we need to build the infrastructure to keep pace with rapidly growing demand"
+  },
+  {
+    "personId": "dustin-moskovitz",
+    "date": "2020-12-09",
+    "source": "Asana",
+    "url": "https://investors.asana.com/node/6911/pdf#page=1",
+    "summaryKo": "더스틴 모스코비츠는 아사나의 분기 매출이 전년 동기보다 55% 늘었고, 연간 5천 달러 이상을 지출하는 고객군의 매출은 80% 넘게 증가했다고 밝혔습니다.",
+    "quote": "We reported a very strong quarter, with total revenue growth of 55 percent year over year"
+  },
+  {
+    "personId": "dustin-moskovitz",
+    "date": "2025-03-10",
+    "source": "Asana",
+    "url": "https://asana.gcs-web.com/news-releases/news-release-details/asana-announces-fourth-quarter-and-fiscal-year-2025-results",
+    "summaryKo": "더스틴 모스코비츠는 다양한 업종과 지역에서 AI 스튜디오를 도입한 고객이 늘면서 초기 실적이 예상을 웃돌았다고 말했습니다.",
+    "quote": "The early momentum with AI Studio has exceeded our expectations"
+  },
+  {
+    "personId": "eduardo-saverin",
+    "date": "2023-01-19",
+    "source": "B Capital",
+    "url": "https://b.capital/news-article/b-capital-closes-third-growth-fund-series-at-2-1-billion/",
+    "summaryKo": "에두아르도 세버린은 B캐피털이 출범 때부터 첨단 기술 기업에 투자했으며, 세 번째 성장 펀드에서도 산업을 변화시키는 기업에 주목했다고 설명했습니다.",
+    "quote": "Since its inception, B Capital has been committed to investing in cutting-edge technology companies"
+  },
+  {
+    "personId": "eduardo-saverin",
+    "date": "2025-02-25",
+    "source": "CNBC",
+    "url": "https://www.youtube.com/watch?v=tfpVogssMKo",
+    "summaryKo": "에두아르도 세버린은 혁신이 특정 지역에 국한되지 않으며 세계 어디에서나 나올 수 있고 또 그래야 한다고 말했습니다."
+  },
+  {
+    "personId": "elon-musk",
+    "date": "2020-01-30",
+    "source": "The Motley Fool",
+    "url": "https://www.fool.com/earnings/call-transcripts/2020/01/30/tesla-inc-tsla-q4-2019-earnings-call-transcript.aspx",
+    "summaryKo": "일론 머스크는 테슬라가 2019년 4분기에 차량 11만 2천 대 이상을 인도했으며 광고비를 쓰지 않고도 높은 수요를 이끌어냈다고 말했습니다.",
+    "quote": "Our deliveries reached over 112,000 vehicles in a single quarter."
+  },
+  {
+    "personId": "elon-musk",
+    "companyId": "spacex",
+    "date": "2020-02-21",
+    "source": "Ars Technica",
+    "url": "https://arstechnica.com/science/2020/02/elon-musk-says-spacex-driving-toward-orbital-starship-flight-in-2020/",
+    "summaryKo": "일론 머스크는 스페이스X가 2020년 안에 스타십의 궤도 비행을 목표로 삼고, 여러 시제품을 연달아 제작해 설계를 개선하고 있다고 설명했습니다.",
+    "quote": "Building many rockets allows for successive approximation"
+  },
+  {
+    "personId": "elon-musk",
+    "date": "2021-01-27",
+    "source": "The Motley Fool",
+    "url": "https://www.fool.com/earnings/call-transcripts/2021/01/27/tesla-tsla-q4-2020-earnings-call-transcript/",
+    "summaryKo": "일론 머스크는 어려운 경영 여건에도 테슬라가 2020년 한 해 약 50만 대의 차량을 생산하고 인도했다고 설명했습니다.",
+    "quote": "Despite a challenging environment, we reached an important milestone of producing and delivering 0.5 million cars."
+  },
+  {
+    "personId": "elon-musk",
+    "companyId": "spacex",
+    "date": "2021-06-29",
+    "source": "Mobile World Live",
+    "url": "https://www.mobileworldlive.com/t-mobile-us/musk-operators-starlink/",
+    "summaryKo": "일론 머스크는 스페이스X의 스타링크가 5G와 광섬유망이 닿지 않는 지역에 인터넷을 제공해 기존 통신망을 보완할 것이라고 설명했습니다.",
+    "quote": "You can think of Starlink as filling in the gaps between 5G and fibre"
+  },
+  {
+    "personId": "elon-musk",
+    "date": "2022-01-27",
+    "source": "The Motley Fool",
+    "url": "https://www.fool.com/earnings/call-transcripts/2022/01/27/tesla-tsla-q4-2021-earnings-call-transcript/",
+    "summaryKo": "일론 머스크는 장기적으로 완전 자율주행 기술이 테슬라의 가장 중요한 수익원이 될 것으로 내다봤습니다.",
+    "quote": "So, over time, we think full self-driving will become the most important source of profitability for Tesla."
+  },
+  {
+    "personId": "elon-musk",
+    "companyId": "spacex",
+    "date": "2022-08-25",
+    "source": "T-Mobile",
+    "url": "https://www.t-mobile.com/news/un-carrier/t-mobile-takes-coverage-above-and-beyond-with-spacex",
+    "summaryKo": "일론 머스크는 스페이스X가 T모바일과 함께 추진하는 스타링크 위성과 휴대전화의 직접 연결로 통신 음영 지역을 없애겠다는 목표를 밝혔습니다.",
+    "quote": "there are no dead zones anywhere in the world for your cell phone"
+  },
+  {
+    "personId": "elon-musk",
+    "date": "2023-01-26",
+    "source": "The Motley Fool",
+    "url": "https://www.fool.com/earnings/call-transcripts/2023/01/26/tesla-tsla-q4-2022-earnings-call-transcript/",
+    "summaryKo": "일론 머스크는 테슬라의 1월 주문 속도가 생산 속도의 두 배에 가깝다며 이런 추세가 지속될지는 예측하기 어렵다고 말했습니다.",
+    "quote": "We currently are seeing orders at almost twice the rate of production."
+  },
+  {
+    "personId": "elon-musk",
+    "companyId": "spacex",
+    "date": "2023-11-02",
+    "source": "TechCrunch",
+    "url": "https://techcrunch.com/2023/11/02/musk-spacexs-starlink-has-achieved-breakeven-cash-flow/",
+    "summaryKo": "일론 머스크는 스페이스X의 위성 인터넷 사업인 스타링크가 현금흐름 기준으로 손익분기점에 도달했다고 밝혔습니다.",
+    "quote": "Excited to announce that @SpaceX @Starlink has achieved breakeven cash flow!"
+  },
+  {
+    "personId": "elon-musk",
+    "date": "2024-01-24",
+    "source": "The Motley Fool",
+    "url": "https://www.fool.com/earnings/call-transcripts/2024/01/24/tesla-tsla-q4-2023-earnings-call-transcript/",
+    "summaryKo": "일론 머스크는 테슬라의 2023년 차량 생산량과 인도량이 각각 180만 대를 넘어서며 회사가 제시한 목표에 부합했다고 설명했습니다.",
+    "quote": "We achieved a record production and deliveries of over 1.8 million vehicles, in line with our official guidance."
+  },
+  {
+    "personId": "elon-musk",
+    "companyId": "spacex",
+    "date": "2024-10-16",
+    "source": "Space.com",
+    "url": "https://www.space.com/spacex-starship-upper-stage-chopstick-catch-elon-musk",
+    "summaryKo": "일론 머스크는 스페이스X가 슈퍼 헤비 부스터를 발사탑에서 회수한 데 이어 2025년 초에는 스타십 상단 우주선도 같은 방식으로 회수하기를 기대한다고 말했습니다.",
+    "quote": "Hopefully early next year, we will catch the ship too"
+  },
+  {
+    "personId": "elon-musk",
+    "date": "2025-01-29",
+    "source": "The Motley Fool",
+    "url": "https://www.fool.com/earnings/call-transcripts/2025/01/29/tesla-tsla-q4-2024-earnings-call-transcript/",
+    "summaryKo": "일론 머스크는 2024년 테슬라가 제조·AI·로봇 분야에 집행한 투자가 앞으로 큰 성과로 이어질 것으로 전망했습니다.",
+    "quote": "We made many critical investments in 2024 in manufacturing, AI and robotics that will bear immense fruit in the future"
+  },
+  {
+    "personId": "elon-musk",
+    "companyId": "spacex",
+    "date": "2025-05-30",
+    "source": "Space.com",
+    "url": "https://www.space.com/space-exploration/private-spaceflight/elon-musk-says-spacex-will-launch-its-biggest-starship-yet-this-year-but-mars-in-2026-is-50-50",
+    "summaryKo": "일론 머스크는 스페이스X가 2026년 말 스타십 5대를 화성으로 보내는 것을 목표로 삼았지만 당시 그 일정에 맞춰 발사할 가능성은 절반 정도로 봤습니다.",
+    "quote": "I think we probably have a 50/50 chance right now."
+  },
+  {
+    "personId": "elon-musk",
+    "date": "2026-01-28",
+    "source": "The Motley Fool",
+    "url": "https://www.fool.com/earnings/call-transcripts/2026/01/28/tesla-tsla-q4-2025-earnings-call-transcript/",
+    "summaryKo": "일론 머스크는 차량 자율주행 기능을 높이고 휴머노이드 로봇 옵티머스의 양산을 시작하기 위해 대규모 설비투자를 진행하고 있다고 밝혔습니다.",
+    "quote": "As we increase vehicle autonomy and begin to produce Optimus robots at scale, we are making very big investments."
+  },
+  {
+    "personId": "elon-musk",
+    "companyId": "spacex",
+    "date": "2026-02-02",
+    "source": "Via Satellite",
+    "url": "https://www.satellitetoday.com/connectivity/2026/02/02/spacex-acquires-xai-to-pursue-orbital-data-center-constellation/",
+    "summaryKo": "일론 머스크는 스페이스X가 xAI를 인수해 AI와 로켓, 위성 인터넷, 휴대전화 직접 연결 기술을 한 회사에서 개발하겠다고 밝혔습니다.",
+    "quote": "SpaceX has acquired xAI to form the most ambitious, vertically-integrated innovation engine on (and off) Earth"
+  },
+  {
+    "personId": "henry-samueli",
+    "date": "2021-04-30",
+    "source": "IEEE Spectrum",
+    "url": "https://spectrum.ieee.org/how-broadcoms-henry-samueli-is-giving-away-billions",
+    "summaryKo": "헨리 새뮤얼리는 창업 초기에는 좋은 기술과 고객 기반을 확보하는 일이 우선이며, 매출이 늘면서 조직의 구조와 경영진을 성장 단계에 맞춰야 한다고 설명했습니다.",
+    "quote": "The most important thing is developing good technology and building a customer base."
+  },
+  {
+    "personId": "henry-samueli",
+    "date": "2022-03-24",
+    "source": "Samueli Family Philanthropies",
+    "url": "https://www.prnewswire.com/news-releases/the-samueli-family-philanthropies-announces-new-president-lindsey-spindle-301510220.html",
+    "summaryKo": "헨리·수전 새뮤얼리 부부는 자선사업을 확대하기 위해 린지 스핀들을 신임 대표로 선임했다며, 그가 재단의 조직 역량과 사회적 기여를 높일 적임자라고 밝혔습니다."
+  },
+  {
+    "personId": "henry-samueli",
+    "date": "2025-04-21",
+    "source": "IEEE Spectrum",
+    "url": "https://spectrum.ieee.org/henry-samueli-moh",
+    "summaryKo": "새뮤얼리는 브로드컴 창업 초기에 벤처 투자를 받지 않아 지분 희석을 피할 수 있었고, 그 덕분에 거의 모든 직원에게 주식을 나눠 줬다고 설명했습니다.",
+    "quote": "We gave stock to virtually everybody in the company."
+  },
+  {
+    "personId": "henry-samueli",
+    "source": "National Inventors Hall of Fame",
+    "url": "https://www.youtube.com/watch?v=Qy3Y66i7-SQ",
+    "date": "2026-06-04",
+    "summaryKo": "새뮤얼리는 미국 발명가 명예의 전당 헌액 연설에서 지식재산권을 보호하고 새로운 기술과 창업을 장려하는 문화를 조성하는 것이 중요하다고 강조했습니다."
+  },
+  {
+    "personId": "ian-wright",
+    "source": "Aurecon · Engineering Reimagined",
+    "url": "https://podcasts.apple.com/au/podcast/innovation-unpacked-what-does-it-take-to-build-tesla/id1450207189?i=1000506593905",
+    "date": "2021-01-26",
+    "summaryKo": "이언 라이트는 테슬라가 첫 차량을 출고하기까지 필요한 자금을 초기 사업계획서에서 2,500만 달러로 예상했지만 실제로는 약 10억 달러가 들었다고 회고했습니다.",
+    "quote": "The original business plan said we needed $25 million to get to shipping cars."
+  },
+  {
+    "personId": "ian-wright",
+    "date": "2021-11-10",
+    "source": "Forbes",
+    "url": "https://www.forbes.com/sites/alanohnsman/2021/11/10/tesla-had-5-founders-only-two-got-really-rich/",
+    "summaryKo": "라이트는 2021년 인터뷰 당시 테슬라 주식을 더 이상 보유하지 않았으며, 창업 때 회사 가치가 1조 달러에 달할 줄 상상하지 못했다고 말했습니다.",
+    "quote": "Of course I could not imagine a $1 trillion valuation!"
+  },
+  {
+    "personId": "jack-clark",
+    "date": "2021-12-27",
+    "source": "Import AI",
+    "url": "https://jack-clark.net/2021/12/27/import-ai-278-can-we-ever-trust-an-ai-what-the-future-of-semiconductors-looks-like-better-images-of-ai/",
+    "summaryKo": "잭 클라크는 AI 연산 수요가 늘면서 대형 기술 기업의 자체 칩 투자가 향후 몇 년 안에 고성능 맞춤형 반도체로 이어질 것으로 내다봤습니다.",
+    "quote": "there are more gains to be had from creating specialized architectures."
+  },
+  {
+    "personId": "jack-clark",
+    "date": "2022-03-07",
+    "source": "Import AI",
+    "url": "https://jack-clark.net/2022/03/07/import-ai-287-10-exaflop-supercomputer-google-deploys-differential-privacy-humans-can-outsmart-deepfakes-pretty-well/",
+    "summaryKo": "잭 클라크는 AI 산업의 성장을 제약하는 요인으로 인재 부족을 꼽았습니다. 투자금이 늘어도 연구를 수행할 사람을 구하기가 어렵다고 봤습니다.",
+    "quote": "the development of a good AI ecosystem is less blocked on funding than it is on talent"
+  },
+  {
+    "personId": "jack-clark",
+    "date": "2023-03-06",
+    "source": "Import AI",
+    "url": "https://importai.substack.com/p/import-ai-319-sovereign-ai-facebooks",
+    "summaryKo": "잭 클라크는 구글·마이크로소프트·아마존의 클라우드가 AI 기술의 주요 유통 경로가 될 수 있다며 AWS와 허깅페이스의 제휴에 주목했습니다.",
+    "quote": "being the major distribution platforms for some AI technologies, so AWS partnering with HuggingFace is worth noting."
+  },
+  {
+    "personId": "jack-clark",
+    "date": "2024-05-13",
+    "source": "Import AI",
+    "url": "https://importai.substack.com/p/import-ai-372-gibberish-jailbreak",
+    "summaryKo": "잭 클라크는 딥시크 V2가 동급 AI 모델보다 연산 효율이 뛰어나다며 대규모 모델 훈련에 필요한 인프라를 잘 이해하는 팀이라고 평가했습니다.",
+    "quote": "It's significantly more efficient than other models in its class, gets great scores"
+  },
+  {
+    "personId": "jack-clark",
+    "date": "2025-01-20",
+    "source": "Import AI",
+    "url": "https://importai.substack.com/p/import-ai-396-80bn-on-ai-infrastructure",
+    "summaryKo": "잭 클라크는 마이크로소프트의 800억 달러 규모 데이터센터 투자 계획을 두고 AI 인프라에서 대규모 매출을 낼 수 있다는 자신감이 반영됐다고 봤습니다.",
+    "quote": "Microsoft is very, very confident it can turn this AI infrastructure into massive revenues."
+  },
+  {
+    "personId": "jack-clark",
+    "date": "2026-12-11",
+    "source": "Anthropic",
+    "url": "https://www.anthropic.com/podcast/welcome-to-anthropic",
+    "summaryKo": "잭 클라크는 신입 직원에게 AI의 가능성을 낙관하면서도 위험을 경계하라고 당부했습니다. 기술에서 문제를 발견하면 외부와 공유해 함께 해결해야 한다고 강조했습니다.",
+    "quote": "If we see challenging properties of our technology, tell the world about them so the world can work on it."
+  },
+  {
+    "personId": "jared-kaplan",
+    "date": "2023-10-24",
+    "source": "City A.M.",
+    "url": "https://www.cityam.com/anthropic-founder-calls-for-a-race-to-the-top-in-ai-safety/",
+    "summaryKo": "재러드 캐플런은 더 강력한 AI의 등장을 앞두고 기업들이 안전성과 윤리 기준을 높이는 방향으로 경쟁해야 한다고 강조했습니다.",
+    "quote": "There should be a race to the top on safer AI, more ethical AI"
+  },
+  {
+    "personId": "jared-kaplan",
+    "date": "2024-10-22",
+    "source": "Reuters",
+    "url": "https://www.reuters.com/technology/artificial-intelligence/anthropic-releases-ai-automate-mouse-clicks-coders-2024-10-22/",
+    "summaryKo": "재러드 캐플런은 클로드 3.5 소네트가 마우스를 움직이고 클릭하거나 글자를 입력해 복잡한 작업을 수행할 수 있지만, 여전히 실수할 수 있다고 설명했습니다.",
+    "quote": "where to move the mouse, where to click, what to type, in order to do quite complicated tasks"
+  },
+  {
+    "personId": "jared-kaplan",
+    "date": "2025-06-05",
+    "source": "TechCrunch",
+    "url": "https://techcrunch.com/2025/06/05/anthropic-co-founder-on-cutting-access-to-windsurf-it-would-be-odd-for-us-to-sell-claude-to-openai/",
+    "summaryKo": "재러드 캐플런은 오픈AI의 윈드서프 인수설과 한정된 연산 자원이 윈드서프의 클로드 직접 접속을 제한한 배경이라고 설명했습니다.",
+    "quote": "I think it would be odd for us to be selling Claude to OpenAI"
+  },
+  {
+    "personId": "jared-kaplan",
+    "date": "2025-07-30",
+    "source": "Business Insider",
+    "url": "https://www.businessinsider.com/anthropic-cofounder-dumb-questions-ai-breakthroughs-jared-kaplan-2025-7",
+    "summaryKo": "재러드 캐플런은 모델 크기와 연산량을 알면 AI 성능을 예측할 수 있는지 단순한 질문을 던진 것이 스케일링 법칙 연구의 출발점이었다고 회고했습니다.",
+    "quote": "This was something that came about because I was just sort of asking the dumbest possible question."
+  },
+  {
+    "personId": "jared-kaplan",
+    "date": "2026-12-04",
+    "source": "Anthropic",
+    "url": "https://www.anthropic.com/research/measuring-capabilities-pacing-frontier",
+    "summaryKo": "재러드 캐플런은 사전 학습 오차가 비슷한 클로드 모델도 실제 성능에 차이가 났다며, AI 개발 속도를 관리하려면 여러 과제에서 수행 능력을 직접 측정해야 한다고 제안했습니다.",
+    "quote": "That is an early sign that loss alone does not determine capability."
+  },
+  {
+    "personId": "jb-straubel",
+    "source": "Forbes",
+    "url": "https://www.forbes.com/sites/alanohnsman/2020/09/17/tesla-cofounders-battery-recycling-startup-wins-investment-from-amazon-climate-fund/",
+    "date": "2020-09-17",
+    "summaryKo": "스트라우벨은 아마존의 기후 기금 투자를 계기로 배터리와 전자제품의 수명이 끝나면 원료를 회수해 다시 쓰는 공급망을 구축하겠다고 밝혔습니다.",
+    "quote": "To fight climate change, we need to solve the impact products have on the environment"
+  },
+  {
+    "personId": "jb-straubel",
+    "source": "Forbes",
+    "url": "https://www.forbes.com/sites/alanohnsman/2021/05/06/tesla-tech-whiz-is-mining-riches-from-your-old-batteries/",
+    "date": "2021-05-06",
+    "summaryKo": "스트라우벨은 전기차와 배터리 수요가 급증하면서 장기적으로 세계 배터리 재활용 시장의 규모가 연간 수천억 달러에 이를 것으로 내다봤습니다."
+  },
+  {
+    "personId": "jb-straubel",
+    "source": "Euronews · Reuters",
+    "url": "https://www.euronews.com/next/2022/07/25/ev-battery-redwood",
+    "date": "2022-07-25",
+    "summaryKo": "스트라우벨은 2022년 말까지 네바다 시설에서 전기차 배터리 음극용 동박을 생산하는 것이 목표라며, 첫 고객은 파나소닉이 될 것이라고 밝혔습니다."
+  },
+  {
+    "personId": "jb-straubel",
+    "source": "Climate One",
+    "url": "https://www.youtube.com/watch?v=DZzwQZI1AJ4",
+    "date": "2023-07-17",
+    "summaryKo": "스트라우벨은 급증하는 배터리 수요를 감당하려면 당분간 책임 있는 광물 채굴을 병행하되, 장기적으로는 수명을 다한 모든 배터리를 재활용할 준비를 해야 한다고 말했습니다."
+  },
+  {
+    "personId": "jb-straubel",
+    "date": "2024-12-02",
+    "source": "Entrepreneur · Business Insider",
+    "url": "https://www.entrepreneur.com/business-news/tesla-cofounders-ev-battery-recycling-company-is-booming/483729",
+    "summaryKo": "스트라우벨은 레드우드 머티리얼즈의 2024년 매출이 2억 달러에 이를 것으로 예상했습니다."
+  },
+  {
+    "personId": "jb-straubel",
+    "source": "CNBC Television",
+    "url": "https://www.youtube.com/watch?v=4Mazhz6fUR4",
+    "date": "2025-06-27",
+    "summaryKo": "스트라우벨은 네바다주 AI 데이터센터에서 전기차 배터리를 활용하는 소규모 전력망을 구축하면 기존 전력망의 부담을 늘리지 않고도 AI 전력 수요에 빠르게 대응할 수 있다고 설명했습니다."
+  },
+  {
+    "personId": "jb-straubel",
+    "date": "2026-06-09",
+    "source": "Fortune",
+    "url": "https://www.fortune.com/2026/06/09/tesla-cofounder-really-worried-us-grid-china-speeds-power/",
+    "summaryKo": "스트라우벨은 AI 데이터센터 건설로 전력 수요가 전례 없는 속도로 늘어나면서 미국 전력망이 이를 감당하지 못할 수 있다고 우려했습니다.",
+    "quote": "I think the grid can’t handle it"
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2020-04-16",
+    "source": "Amazon",
+    "url": "https://www.aboutamazon.com/news/company-news/2019-letter-to-shareholders",
+    "summaryKo": "온라인 주문이 급증하자 아마존은 물류·배송 인력 10만 명을 채용한 데 이어 7만 5천 명을 추가로 뽑기로 했습니다.",
+    "quote": "In March, we opened 100,000 new positions across our fulfillment and delivery network."
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2020-07-28",
+    "source": "Amazon",
+    "url": "https://www.aboutamazon.com/news/policy-news-views/statement-by-jeff-bezos-to-the-u-s-house-committee-on-the-judiciary",
+    "summaryKo": "미 하원에 제출한 증언에서 아마존의 소매시장 점유율은 전 세계 1% 미만, 미국 4% 미만이라며 여러 기업이 함께 성장할 수 있다고 주장했습니다.",
+    "quote": "Unlike industries that are winner-take-all, there’s room in retail for many winners."
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2021-02-02",
+    "source": "Amazon",
+    "url": "https://www.aboutamazon.com/news/company-news/email-from-jeff-bezos-to-employees",
+    "summaryKo": "3분기에 아마존 CEO 자리를 앤디 재시에게 넘기고, 이사회 의장으로서 신제품과 초기 사업에 집중하겠다고 직원들에게 밝혔습니다.",
+    "quote": "In the Exec Chair role, I intend to focus my energies and attention on new products and early initiatives."
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2021-04-15",
+    "source": "Amazon",
+    "url": "https://www.aboutamazon.com/news/company-news/2020-letter-to-shareholders",
+    "summaryKo": "전 세계 아마존 프라임 회원이 2억 명을 넘었고, 중소 판매자 190만여 곳이 아마존 소매 매출의 약 60%를 차지한다고 밝혔습니다.",
+    "quote": "We have more than 200 million Prime members worldwide."
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2022-10-18",
+    "source": "GeekWire",
+    "url": "https://www.geekwire.com/2022/jeff-bezos-the-probabilities-in-this-economy-tell-you-to-batten-down-the-hatches/",
+    "summaryKo": "미국의 경기 침체 가능성을 거론한 골드만삭스 CEO의 발언에 동의하며 경제 상황이 악화될 경우에 대비해야 한다고 밝혔습니다.",
+    "quote": "Yep, the probabilities in this economy tell you to batten down the hatches."
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2022-11-14",
+    "source": "CNN Business · WRAL",
+    "url": "https://www.wral.com/archive/20575634/",
+    "summaryKo": "경기 침체가 길어질 때를 대비해 가계는 자동차 등 고가품 구매를, 중소기업은 대규모 투자나 인수를 미루는 방안을 제시했습니다.",
+    "quote": "Just a little bit of risk reduction could make the difference."
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2023-05-19",
+    "source": "GeekWire",
+    "url": "https://www.geekwire.com/2023/blue-origin-lunar-landing-system/",
+    "summaryKo": "블루오리진이 NASA의 달 착륙선 사업에 선정되자 장기 탐사에 필요한 액체산소·액체수소의 증발 문제를 함께 해결하겠다고 밝혔습니다.",
+    "quote": "Honored to be on this journey with @NASA to land astronauts on the Moon — this time to stay."
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2023-12-14",
+    "source": "GeekWire",
+    "url": "https://www.geekwire.com/2023/jeff-bezos-on-ai-large-language-models-are-not-inventions-theyre-discoveries/",
+    "summaryKo": "개발자조차 예상하지 못한 능력이 계속 드러난다는 점에서 대규모 언어 모델은 발명보다 발견에 가깝다고 평가했습니다.",
+    "quote": "Large language models are much more like discoveries. We’re constantly getting surprised by their capabilities."
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2024-10-28",
+    "source": "The Washington Post",
+    "url": "https://www.washingtonpost.com/opinions/2024/10/28/jeff-bezos-washington-post-trust/",
+    "summaryKo": "워싱턴포스트의 대선 후보 지지 선언이 언론의 독립성에 대한 의심을 키운다며 지지 선언 중단 결정을 설명했습니다.",
+    "quote": "What presidential endorsements actually do is create a perception of bias."
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2024-12-04",
+    "source": "GeekWire",
+    "url": "https://www.geekwire.com/2024/jeff-bezos-is-very-optimistic-about-trump-and-that-blue-origin-will-be-bigger-than-amazon/",
+    "summaryKo": "아마존에서 자신이 하는 일의 95%가 AI와 관련돼 있고, 사내에서 AI 응용 프로그램 1천 개를 개발하고 있다고 밝혔습니다.",
+    "quote": "We’re literally working on 1,000 applications internally"
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2025-01-13",
+    "source": "Reuters",
+    "url": "https://www.reuters.com/technology/space/bezos-optimistic-about-trumps-space-agenda-not-concerned-about-musk-influence-2025-01-13/",
+    "summaryKo": "NASA가 달 탐사 사업을 중단하지 말고 화성 탐사도 함께 추진해야 한다고 밝혔습니다.",
+    "quote": "We should continue with the lunar program for sure"
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2025-10-03",
+    "source": "Axios",
+    "url": "https://www.axios.com/2025/10/03/amazon-jeff-bezos-ai-solomon-goldman",
+    "summaryKo": "AI 투자 열기를 산업 거품으로 진단하면서도 과열이 가라앉은 뒤에는 기술 발전의 혜택이 남을 수 있다고 봤습니다.",
+    "quote": "This is a kind of industrial bubble"
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2025-10-06",
+    "source": "GeekWire",
+    "url": "https://www.geekwire.com/2025/jeff-bezos-orbital-data-centers-next-step/",
+    "summaryKo": "태양광을 지속적으로 활용할 수 있는 지구 궤도에 20년 안에 기가와트급 AI 학습용 데이터센터를 짓기 시작할 것으로 내다봤습니다.",
+    "quote": "We’re going to start building these giant gigawatt data centers in space."
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2026-07-28",
+    "source": "GeekWire",
+    "url": "https://www.geekwire.com/2026/jeff-bezos-says-this-business-is-becoming-amazons-next-pillar/",
+    "summaryKo": "자체 반도체 사업이 마켓플레이스·프라임·AWS에 이어 아마존의 다음 핵심 사업으로 성장하고 있다고 봤습니다.",
+    "quote": "our chips business, our silicon business, is lining up to be our next pillar."
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2026-10-07",
+    "source": "Reuters · Investing.com",
+    "url": "https://www.investing.com/news/stock-market-news/bezos-says-blue-origin-likely-to-pursue-ipo-in-coming-years-4937760",
+    "summaryKo": "블루오리진을 상장하는 방안이 합리적일 수 있다며 실제 기업공개까지는 몇 년이 더 걸릴 것으로 예상했습니다.",
+    "quote": "But it probably makes sense for Blue Origin to be a public company at some point"
+  },
+  {
+    "personId": "jeff-bezos",
+    "date": "2026-11-30",
+    "source": "GeekWire",
+    "url": "https://www.geekwire.com/2026/amazon-blue-origin-what-jeff-bezos-said-when-asked-about-following-musks-merger-playbook/",
+    "summaryKo": "11월 17일 행사에서 아마존·블루오리진·프로메테우스의 합병 가능성을 묻자 현재로서는 그렇게 될 것 같지 않다고 답했습니다.",
+    "quote": "I don’t see that right now."
+  },
+  {
+    "personId": "jensen-huang",
+    "date": "2020-02-13",
+    "source": "NVIDIA",
+    "url": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2020",
+    "summaryKo": "젠슨 황은 엔비디아의 가속 컴퓨팅 도입이 늘면서 데이터센터 부문 매출이 사상 최고치를 기록했다고 밝혔습니다.",
+    "quote": "Adoption of NVIDIA accelerated computing drove excellent results, with record data center revenue"
+  },
+  {
+    "personId": "jensen-huang",
+    "date": "2021-02-24",
+    "source": "NVIDIA",
+    "url": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2021",
+    "summaryKo": "젠슨 황은 엔비디아의 컴퓨팅 플랫폼이 크게 성장한 한 해를 사상 최대 분기 실적으로 마무리했다고 평가했습니다.",
+    "quote": "Q4 was another record quarter, capping a breakout year for NVIDIA’s computing platforms"
+  },
+  {
+    "personId": "jensen-huang",
+    "date": "2022-02-16",
+    "source": "NVIDIA",
+    "url": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2022",
+    "summaryKo": "젠슨 황은 엔비디아의 컴퓨팅 플랫폼에 대한 수요가 매우 강하다며 AI·자율주행·로봇 등으로 활용 범위가 넓어지고 있다고 설명했습니다.",
+    "quote": "We are seeing exceptional demand for NVIDIA computing platforms"
+  },
+  {
+    "personId": "jensen-huang",
+    "date": "2023-02-22",
+    "source": "NVIDIA",
+    "url": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2023",
+    "summaryKo": "젠슨 황은 AI가 전 산업으로 확산될 전환점에 도달했다며 스타트업부터 대기업까지 생성형 AI에 관심을 보인다고 말했습니다.",
+    "quote": "AI is at an inflection point, setting up for broad adoption reaching into every industry"
+  },
+  {
+    "personId": "jensen-huang",
+    "date": "2024-02-21",
+    "source": "NVIDIA",
+    "url": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2024/",
+    "summaryKo": "젠슨 황은 가속 컴퓨팅과 생성형 AI가 본격적인 확산 단계에 들어섰고 세계 각국과 여러 산업에서 수요가 급증하고 있다고 밝혔습니다.",
+    "quote": "Accelerated computing and generative AI have hit the tipping point. Demand is surging worldwide across companies, industries and nations"
+  },
+  {
+    "personId": "jensen-huang",
+    "date": "2025-02-26",
+    "source": "NVIDIA",
+    "url": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2025",
+    "summaryKo": "젠슨 황은 블랙웰 AI 슈퍼컴퓨터의 양산을 확대해 첫 분기에 수십억 달러의 매출을 올렸다고 밝혔습니다.",
+    "quote": "We’ve successfully ramped up the massive-scale production of Blackwell AI supercomputers"
+  },
+  {
+    "personId": "jensen-huang",
+    "date": "2026-02-25",
+    "source": "NVIDIA",
+    "url": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-fourth-quarter-and-fiscal-2026/",
+    "summaryKo": "젠슨 황은 기업들이 AI 에이전트 도입을 늘리면서 컴퓨팅 수요가 기하급수적으로 커지고 있다고 평가했습니다.",
+    "quote": "Computing demand is growing exponentially — the agentic AI inflection point has arrived."
+  },
+  {
+    "personId": "larry-page",
+    "date": "2022-12-11",
+    "source": "Business Insider",
+    "url": "https://www.businessinsider.com/larry-page-sergey-brin-post-google-investments-businesses-wealth-2022-12",
+    "summaryKo": "비즈니스 인사이더에 따르면 래리 페이지는 2022년 여름 키티호크 기술진에게 3D 프린터로 기체 골격을 만드는 전기 자율비행 항공기를 제안했습니다."
+  },
+  {
+    "personId": "larry-page",
+    "date": "2023-01-20",
+    "source": "The New York Times · Moneycontrol",
+    "url": "https://www.moneycontrol.com/news/world/google-calls-in-help-from-larry-page-and-sergey-brin-for-a-i-fight-9904231.html",
+    "summaryKo": "뉴욕타임스에 따르면 래리 페이지와 세르게이 브린은 2022년 12월 구글 경영진에게 검색 서비스에 챗봇 기능을 더 많이 도입하는 방안을 제안했습니다."
+  },
+  {
+    "personId": "larry-page",
+    "date": "2023-04-16",
+    "source": "Business Insider",
+    "url": "https://www.businessinsider.com/inside-kittyhawk-google-founder-billionaire-larry-page-flying-car-company-2023-4",
+    "summaryKo": "키티호크 전 직원들은 래리 페이지가 2021년 말 경영진에게 비행 자동차 한 대를 만드는 데 수십만 달러가 드는 이유를 묻고, 알루미늄을 활용해 생산비를 낮출 방법을 검토하자고 제안했다고 전했습니다."
+  },
+  {
+    "personId": "larry-page",
+    "date": "2023-08-07",
+    "source": "Business Insider España",
+    "url": "https://www.businessinsider.es/tecnologia/ascenso-caida-kittyhawk-empresa-coches-voladores-larry-page-1231582.amp.html",
+    "summaryKo": "비즈니스 인사이더에 따르면 래리 페이지는 2022년 여름 키티호크 직원들에게 수직으로 이륙한 뒤 공중에서 기체를 수평으로 돌려 비행하는 항공기 설계를 검토해 달라고 요청했습니다."
+  },
+  {
+    "personId": "larry-page",
+    "date": "2024-08-31",
+    "source": "The Motley Fool",
+    "url": "https://www.fool.com/investing/2024/08/31/thinking-of-selling-nvidia-stock-larry-page-quote/",
+    "summaryKo": "투자사 아트레이디스의 최고투자책임자 개빈 베이커는 래리 페이지가 구글 내부에서 AI 경쟁에 지느니 파산 위험까지 감수하겠다는 뜻을 밝혔다고 전했습니다."
+  },
+  {
+    "personId": "marc-tarpenning",
+    "date": "2021-02-08",
+    "source": "InsideEVs · CNBC",
+    "url": "https://insideevs.com/features/486635/tesla-founders-talk-early-days/",
+    "summaryKo": "마크 타페닝은 마틴 에버하드와 함께 창업 당시 부품 업체들이 테슬라와의 거래를 그토록 꺼릴 줄 몰랐다며, 로터스가 첫 로드스터의 부품 조달을 도왔다고 회고했습니다."
+  },
+  {
+    "personId": "marc-tarpenning",
+    "date": "2025-09-09",
+    "source": "Inevitable",
+    "url": "https://podcasts.apple.com/us/podcast/tesla-co-founder-marc-tarpenning/id1462776122?i=1000725680239",
+    "summaryKo": "타페닝은 GM 전기차 EV1의 단종과 토요타 프리우스의 인기를 보며, 내연기관차보다 뛰어난 전기차라면 수요가 있을 것이라고 판단한 과정을 설명했습니다."
+  },
+  {
+    "personId": "marc-tarpenning",
+    "date": "2026-07-23",
+    "source": "Forbes",
+    "url": "https://www.forbes.com/sites/alanohnsman/2026/07/23/teslas-founders-are-backing-the-anti-cybertruck/",
+    "summaryKo": "타페닝은 테슬라가 특히 사이버트럭에서 방향을 일부 잃었다고 평가하며 디자인 결정에 의문을 제기했습니다.",
+    "quote": "I personally think Tesla's lost its way a bit, especially with the Cybertruck"
+  },
+  {
+    "personId": "mark-zuckerberg",
+    "date": "2020-01-29",
+    "source": "Facebook",
+    "url": "https://investor.atmeta.com/investor-news/press-release-details/2020/Facebook-Reports-Fourth-Quarter-and-Full-Year-2019-Results/default.aspx",
+    "summaryKo": "마크 저커버그는 페이스북 이용자와 사업 규모가 함께 성장했으며 가까운 사람들과 연락을 이어갈 수 있는 서비스에 집중하겠다고 밝혔습니다.",
+    "quote": "We remain focused on building services that help people stay connected to those they care about."
+  },
+  {
+    "personId": "mark-zuckerberg",
+    "date": "2021-01-27",
+    "source": "Facebook",
+    "url": "https://investor.atmeta.com/investor-news/press-release-details/2021/Facebook-Reports-Fourth-Quarter-and-Full-Year-2020-Results/default.aspx",
+    "summaryKo": "마크 저커버그는 어려운 여건에도 개인과 기업이 페이스북 서비스를 꾸준히 이용한 덕분에 2020년 말 좋은 실적을 거뒀다고 평가했습니다.",
+    "quote": "We had a strong end to the year as people and businesses continued to use our services"
+  },
+  {
+    "personId": "mark-zuckerberg",
+    "date": "2022-02-02",
+    "source": "Meta",
+    "url": "https://investor.atmeta.com/investor-news/press-release-details/2022/Meta-Reports-Fourth-Quarter-and-Full-Year-2021-Results/default.aspx",
+    "summaryKo": "마크 저커버그는 메타버스 구축을 위해 2022년에도 릴스와 전자상거래, 가상현실 분야에 투자를 이어가겠다고 밝혔습니다.",
+    "quote": "in a number of important growth areas like Reels, commerce, and virtual reality"
+  },
+  {
+    "personId": "mark-zuckerberg",
+    "date": "2023-02-01",
+    "source": "Meta",
+    "url": "https://investor.atmeta.com/investor-news/press-release-details/2023/Meta-Reports-Fourth-Quarter-and-Full-Year-2022-Results/",
+    "summaryKo": "마크 저커버그는 페이스북의 하루 이용자가 20억 명에 도달한 배경으로 AI 추천 기술과 릴스의 발전을 꼽았습니다.",
+    "quote": "Facebook just reached the milestone of 2 billion daily actives"
+  },
+  {
+    "personId": "mark-zuckerberg",
+    "date": "2024-02-01",
+    "source": "Meta",
+    "url": "https://investor.atmeta.com/investor-news/press-release-details/2024/Meta-Reports-Fourth-Quarter-and-Full-Year-2023-Results-Initiates-Quarterly-Dividend/default.aspx",
+    "summaryKo": "마크 저커버그는 이용자와 사업 규모가 꾸준히 성장했고 AI와 메타버스 기술 개발도 상당히 진전됐다고 평가했습니다.",
+    "quote": "We've made a lot of progress on our vision for advancing AI and the metaverse."
+  },
+  {
+    "personId": "mark-zuckerberg",
+    "date": "2025-01-29",
+    "source": "Meta",
+    "url": "https://investor.atmeta.com/investor-news/press-release-details/2025/Meta-Reports-Fourth-Quarter-and-Full-Year-2024-Results/default.aspx",
+    "summaryKo": "마크 저커버그는 AI와 스마트 안경, 소셜미디어 분야에서 성과를 내고 있다며 2025년에는 사업 규모가 더 커질 것으로 기대했습니다.",
+    "quote": "We continue to make good progress on AI, glasses, and the future of social media"
+  },
+  {
+    "personId": "mark-zuckerberg",
+    "date": "2026-01-28",
+    "source": "Meta",
+    "url": "https://investor.atmeta.com/investor-news/press-release-details/2026/Meta-Reports-Fourth-Quarter-and-Full-Year-2025-Results/",
+    "summaryKo": "마크 저커버그는 메타가 2025년에 좋은 실적을 거뒀으며 2026년에는 세계 각지의 이용자에게 개인용 초지능을 제공하는 데 힘쓰겠다고 밝혔습니다.",
+    "quote": "I'm looking forward to advancing personal superintelligence for people around the world in 2026."
+  },
+  {
+    "personId": "martin-eberhard",
+    "date": "2021-02-08",
+    "source": "InsideEVs · CNBC",
+    "url": "https://insideevs.com/features/486635/tesla-founders-talk-early-days/",
+    "summaryKo": "마틴 에버하드는 전자책 단말기에 리튬이온 배터리를 쓴 경험을 살려, 납축전지를 쓰던 AC 프로펄션에 리튬이온 전지를 탑재한 전기 스포츠카를 요청했다고 회고했습니다."
+  },
+  {
+    "personId": "martin-eberhard",
+    "date": "2023-02-18",
+    "source": "Fortune",
+    "url": "https://fortune.com/2023/02/18/tesla-cofounder-martin-eberhard-who-musk-ousted-calls-autonomous-driving-software-fsd-too-immature-for-road/",
+    "summaryKo": "에버하드는 안전을 위한 운전자 보조 장치에는 긍정적이지만, 제동이나 조향을 제어하는 자율주행 소프트웨어의 결함은 치명적일 수 있다며 출시 속도를 우려했습니다.",
+    "quote": "I think the technology is way too immature to be laying on the road"
+  },
+  {
+    "personId": "martin-eberhard",
+    "source": "Bloomberg Television",
+    "url": "https://www.youtube.com/watch?v=z8MLihRLfjs",
+    "date": "2024-04-09",
+    "summaryKo": "에버하드는 전기차 대중화를 위해 가격 인하가 중요하다며 테슬라가 보급형 전기차 계획을 포기하는 방향을 재고해야 한다고 말했습니다."
+  },
+  {
+    "personId": "martin-eberhard",
+    "date": "2025-07-28",
+    "source": "Electrek",
+    "url": "https://electrek.co/2025/07/28/tesla-founder-disapointed-musk-canceled-25000-ev-dumpster-lookin-truck/",
+    "summaryKo": "에버하드는 모델 3와 모델 Y 이후 더 저렴한 차량을 내놓는 것이 테슬라의 초기 구상이었다며, 보급형 전기차보다 사이버트럭을 우선한 선택에 아쉬움을 나타냈습니다."
+  },
+  {
+    "personId": "martin-eberhard",
+    "date": "2026-07-23",
+    "source": "Forbes",
+    "url": "https://www.forbes.com/sites/alanohnsman/2026/07/23/teslas-founders-are-backing-the-anti-cybertruck/",
+    "summaryKo": "에버하드는 전기차도 빠르고 운전이 즐거울 수 있다는 점은 이미 입증됐다며, 소형 전기 픽업트럭 업체 텔로가 대형 업체와 다른 틈새시장을 공략하는 전략을 높이 평가했습니다."
+  },
+  {
+    "personId": "ronald-wayne",
+    "date": "2026-12-19",
+    "source": "Fortune",
+    "url": "https://fortune.com/article/apple-third-cofounder-ronald-wayne-missed-billionaire-opportunity-no-regrets-gen-z-advice-steve-jobs-steve-wozniak/",
+    "summaryKo": "로널드 웨인은 애플 창업 지분을 매각한 당시의 판단을 설명하며, 일반 파트너십에서는 자신의 지분율을 넘어 채무 전액을 부담할 수도 있으므로 계약 전 위험을 검토하라고 조언했습니다.",
+    "quote": "Each partner can be held responsible for the full amount of any obligation."
+  },
+  {
+    "personId": "sam-mccandlish",
+    "date": "2026-11-05",
+    "source": "Associated Press",
+    "url": "https://apnews.com/article/9cf8c590ffc1abdb489179bdccc69c23",
+    "summaryKo": "샘 맥캔들리시는 AI의 발전 속도가 빨라질수록 고성능 모델에 따른 위험도 더 빠르게 커질 수 있다며, 개발 속도를 측정하는 일이 안전 관리에 중요하다고 밝혔습니다.",
+    "quote": "How quickly AI progress is accelerating has many important safety implications"
+  },
+  {
+    "personId": "sam-mccandlish",
+    "date": "2026-12-04",
+    "source": "Business Insider",
+    "url": "https://www.businessinsider.com/anthropic-claude-ai-training-compute-threshold-cofounder-2026-12",
+    "summaryKo": "샘 맥캔들리시는 2026년에 공개한 클로드 모델 대부분을 훈련하는 데 쓴 연산량이 일반적으로 예상하는 수준보다 적었다고 밝혔습니다.",
+    "quote": "People tend to overestimate how much compute goes into training Anthropic's models"
+  },
+  {
+    "personId": "sam-mccandlish",
+    "date": "2026-12-18",
+    "source": "Anthropic",
+    "url": "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+    "summaryKo": "샘 맥캔들리시는 다음 클로드 오퍼스부터 대규모 언어 모델의 사전 학습 연구에 쓰이는 요청을 제한한다고 발표했습니다. 차단된 작업은 이전 모델에서 이어갈 수 있다고 설명했습니다.",
+    "quote": "Starting with our next Opus model, we will block research on pretraining"
+  },
+  {
+    "personId": "sergey-brin",
+    "date": "2023-08-18",
+    "source": "The Verge",
+    "url": "https://www.theverge.com/2023/8/18/23837372/command-line-google-co-founder-sergey-brin-ai",
+    "summaryKo": "세르게이 브린은 팬데믹 초기에 사실상 은퇴했지만 컴퓨터 과학 분야에서 이처럼 큰 변화를 겪은 적이 없어 AI 개발에 다시 참여했다고 밝혔습니다.",
+    "quote": "This AI revolution is just incredible."
+  },
+  {
+    "personId": "sergey-brin",
+    "date": "2024-03-04",
+    "source": "Fortune",
+    "url": "https://fortune.com/2024/03/04/sergey-brin-google-definitely-messed-up-gemini-image-generation/",
+    "summaryKo": "세르게이 브린은 제미나이가 역사적 사실과 다른 이미지를 생성한 문제를 인정하고, 충분히 테스트하지 않은 점을 주된 원인으로 꼽았습니다.",
+    "quote": "We definitely messed up on the image generation and I think it was mostly due to not thorough testing"
+  },
+  {
+    "personId": "sergey-brin",
+    "date": "2024-09-10",
+    "source": "TechCrunch",
+    "url": "https://techcrunch.com/2024/09/10/sergey-brin-says-hes-working-at-google-pretty-much-every-day-on-ai/",
+    "summaryKo": "세르게이 브린은 최근 몇 년간 AI 알고리즘의 개선 속도가 모델 학습에 투입하는 연산 자원의 증가 속도를 앞질렀을 가능성이 있다고 말했습니다.",
+    "quote": "the algorithmic improvements that have come over the last few years maybe are actually even outpacing the increased compute"
+  },
+  {
+    "personId": "sergey-brin",
+    "date": "2025-02-28",
+    "source": "TechCrunch",
+    "url": "https://techcrunch.com/2025/02/28/sergey-brin-says-rto-is-key-to-google-winning-the-agi-race/",
+    "summaryKo": "테크크런치에 따르면 세르게이 브린은 범용 AI 개발 경쟁에서 앞서기 위해 평일마다 출근할 것을 직원들에게 권했습니다. 구글의 공식 근무 지침은 그대로였습니다."
+  },
+  {
+    "personId": "sergey-brin",
+    "date": "2025-12-12",
+    "source": "Stanford University",
+    "url": "https://stvp.stanford.edu/av/sergey-brin-google-alphabet-google-origins-and-ai-futures-entire-talk",
+    "summaryKo": "세르게이 브린은 스탠퍼드대 학생들에게 AI가 코딩을 잘한다는 이유로 컴퓨터 과학 전공을 포기할 필요는 없다고 조언했습니다. 프로그래밍 능력이 좋아지면 AI 개발에도 도움이 된다고 설명했습니다.",
+    "quote": "I wouldn't like not choose computer science just because, you know, AI can be decent at coding nowadays."
+  },
+  {
+    "personId": "sergey-brin",
+    "date": "2026-06-05",
+    "source": "Search Engine Journal",
+    "url": "https://www.searchenginejournal.com/googles-sergey-brin-sees-a-path-to-agi/578068/",
+    "summaryKo": "세르게이 브린은 사람처럼 다양한 일을 하는 AI를 만들려면 AI가 물리 세계를 이해하고 자신의 행동이 어떤 결과를 낳을지 예측할 수 있어야 한다고 설명했습니다.",
+    "quote": "you absolutely need to be able to understand and interact with the physical world."
+  },
+  {
+    "personId": "sergey-brin",
+    "date": "2026-08-12",
+    "source": "Reuters",
+    "url": "https://www.reuters.com/world/inside-google-executive-moves-that-led-its-big-ai-reshuffle-2026-08-12/",
+    "summaryKo": "로이터에 따르면 세르게이 브린은 앤트로픽의 새 AI 모델 공개 이후 4월 사내 회의에서 구글 딥마인드에 개발 속도를 높여 달라고 요청했습니다."
+  },
+  {
+    "personId": "sergey-brin",
+    "date": "2026-10-15",
+    "source": "Business Insider",
+    "url": "https://www.businessinsider.com/sergey-brin-google-gemini-ai-argon-recursive-self-improvement-rsi-2026-10",
+    "summaryKo": "세르게이 브린은 구글 연구진이 기존 AI 모델과 함께 차세대 모델을 개발한다고 밝혔습니다. AI가 후속 모델의 개선을 돕기 시작했다고 설명했습니다.",
+    "quote": "And now our researchers and the model work hand in hand to make the next version of the model"
+  },
+  {
+    "personId": "steve-wozniak",
+    "date": "2020-07-23",
+    "source": "Bloomberg Technology",
+    "url": "https://www.youtube.com/watch?v=gVHtUDWnyEo",
+    "summaryKo": "스티브 워즈니악은 사기범들이 자신의 이름과 사진을 도용해 비트코인을 준다는 가짜 영상을 올렸고, 유튜브가 이를 수개월간 방치했다고 지적했습니다."
+  },
+  {
+    "personId": "steve-wozniak",
+    "date": "2021-07-08",
+    "source": "VICE",
+    "url": "https://www.vice.com/en/article/watch-apples-co-founder-declare-his-support-for-right-to-repair/",
+    "summaryKo": "워즈니악은 기기를 직접 고칠 수 있는 개방적인 기술 환경에서 자란 덕분에 애플을 창업할 수 있었다며 소비자의 수리할 권리를 지지했습니다.",
+    "quote": "We wouldn’t have had Apple if I hadn’t grown up in a very open technology world"
+  },
+  {
+    "personId": "steve-wozniak",
+    "date": "2022-03-07",
+    "source": "Fortune",
+    "url": "https://fortune.com/2022/03/07/steve-wozniak-calls-bitcoin-pure-gold-mathematics-crypto-nfts/",
+    "summaryKo": "워즈니악은 비트코인이 수학적 원리에 따라 작동한다는 점을 높이 평가하면서도 다른 암호화폐와 NFT에는 신중한 입장을 보였습니다."
+  },
+  {
+    "personId": "steve-wozniak",
+    "date": "2023-05-09",
+    "source": "BBC News",
+    "url": "https://www.youtube.com/watch?v=jlbH2EQLDdI",
+    "summaryKo": "워즈니악은 인공지능이 그럴듯한 글을 만들어 내면서 사기와 허위 정보를 구별하기가 더 어려워질 수 있다고 경고했습니다."
+  },
+  {
+    "personId": "steve-wozniak",
+    "source": "Cal Poly",
+    "url": "https://www.calpoly.edu/news/getting-apples-core-steve-wozniak-shares-perspectives-cal-poly",
+    "date": "2024-12-05",
+    "summaryKo": "워즈니악은 AI가 만든 답변임을 이용자에게 알리고, 그 답변에 어떤 창작물이나 자료를 활용했는지 확인할 수 있어야 한다고 말했습니다.",
+    "quote": "You should know when the answers came from AI."
+  },
+  {
+    "personId": "steve-wozniak",
+    "date": "2025-03-06",
+    "source": "Fortune",
+    "url": "https://fortune.com/2025/03/06/apple-cofounder-steve-wozniak-lays-into-elon-musks-mass-firings-i-dont-know-what-got-into-his-head/",
+    "summaryKo": "워즈니악은 미국 정부효율부의 연방 공무원 대량 해고를 비판하며 대기업에서 성공한 경영자가 다른 사람의 일까지 일방적으로 결정하려는 태도를 경계했습니다."
+  },
+  {
+    "personId": "steve-wozniak",
+    "date": "2026-01-30",
+    "source": "Government Technology",
+    "url": "https://www.govtech.com/education/higher-ed/steve-wozniak-calls-for-ai-regulation-at-lehigh-university-event",
+    "summaryKo": "워즈니악은 AI가 정보의 출처를 제시할 수 있어야 한다며, 새로운 기술을 개발할 때 사람을 중심에 둬야 한다고 말했습니다."
+  },
+  {
+    "personId": "steve-wozniak",
+    "date": "2026-03-09",
+    "source": "9to5Mac",
+    "url": "https://9to5mac.com/2026/03/09/steve-wozniak-on-apple-at-50-we-didnt-foresee-the-future-but-we-took-the-first-step/",
+    "summaryKo": "워즈니악은 애플 창업 당시 컴퓨터 산업의 미래를 오늘날처럼 예측한 것은 아니었지만 당시 다른 이들보다 한발 앞서 나가려 했다고 회고했습니다."
+  },
+  {
+    "personId": "tom-brown",
+    "date": "2025-08-19",
+    "source": "Y Combinator",
+    "url": "https://www.youtube.com/watch?v=JdT78t1Offo",
+    "summaryKo": "톰 브라운은 AI 연산 수요에 대응해 인류 역사상 최대 규모의 인프라 구축이 진행될 것으로 내다봤습니다.",
+    "quote": "humanity is on track for like the largest infrastructure build-out of all time."
+  },
+  {
+    "personId": "tom-brown",
+    "date": "2026-07-23",
+    "source": "Reuters",
+    "url": "https://www.reuters.com/business/amd-expected-launch-next-generation-ai-infrastructure-challenge-nvidia-2026-07-23/",
+    "summaryKo": "톰 브라운은 AMD의 신제품 발표 행사에서 클로드가 주말 동안 AMD의 AI 서버를 스스로 설정하는 데 성공했다고 밝혔습니다."
+  }
+]

@@ -12,6 +12,8 @@ import type { CeoDataset, CeoStatement } from '../../../ceo/types';
 import { archivedOutlookKey } from '../../../ceo/timelineKeys';
 import { leopoldProfile } from './filingProfiles';
 import { useLang, tr } from '../../../i18n';
+import { marketCapFounders } from '../../../../shared/marketCapFounders';
+import { marketCapLeaders } from '../../../../shared/marketCapLeaders';
 import { assessStatementStance, sortStatementTimeline, sortPeopleByLatestOutlookUpdate } from './statementStance.mjs';
 import { creatorProfiles, creatorOutlookEntries } from './creatorVideoOutlooks.mjs';
 import { reviewedCollectedOutlook, isSupersededCollectedOutlook } from './collectedOutlookReviews';
@@ -307,7 +309,8 @@ export function useCeoTimeline(dataset: CeoDataset | null) {
     }
     for (const statement of dataset?.statements ?? []) {
       const { personId } = statement;
-      if (!peopleById.has(personId) || statement.isExample || !isComparableClaim(statement) || isSupersededCollectedOutlook(statement)) continue;
+      if (!peopleById.has(personId) || statement.isExample || isSupersededCollectedOutlook(statement)) continue;
+      if (statement.sourceType !== 'founder_archive' && !isComparableClaim(statement)) continue;
       if (sourcedByPerson.get(personId)?.some(entry => matchesSourcedEntry(statement, entry))) continue;
       const dateBasis = effectiveDate(statement);
       const publishedAt = dateBasis.basis === 'spoken' ? null : statementSource(statement)?.articlePublishedAt;
@@ -323,6 +326,8 @@ export function useCeoTimeline(dataset: CeoDataset | null) {
         personNews.push({entry});
         newsByPerson.set(entry.personId, personNews);
       }
+      // The archive contains historical summaries and short excerpts, not scored outlooks.
+      if ('statement' in entry && entry.statement.sourceType === 'founder_archive') continue;
       const reviewed = 'statement' in entry ? reviewedCollectedOutlook(entry.statement) : undefined;
       const assessment = reviewed ?? assessStatementStance(stanceEvidenceFor(entry));
       if (assessment.level === null || !assessment.scope) continue;
@@ -387,10 +392,13 @@ export function CeoNewsStatement({ row, personName, onClose }: {
   const hasSummary = copy.summary && copy.summary !== copy.detail;
   const useSummaryTitle = hasSummary && copy.summary.length <= 100;
   const firstSentence = copy.detail.match(/^.{12,85}?[.!?。！？](?=\s)/u)?.[0];
-  const splitTitle = copy.detailLanguage === 'ko' && !hasSummary && firstSentence && copy.detail.length > firstSentence.length + 12 ? firstSentence : '';
+  const archive = statement.sourceType === 'founder_archive';
+  const splitTitle = !archive && copy.detailLanguage === 'ko' && !hasSummary && firstSentence && copy.detail.length > firstSentence.length + 12 ? firstSentence : '';
   const source = statementSource(statement);
   const title = useSummaryTitle ? copy.summary : splitTitle || [source?.sourceName, heading].filter(Boolean).join(' · ');
-  return <DetailDialog source={personName} date={entry.date} title={title}
+  const posted = archive && entry.date ? t('게시일 ', 'Published ') + entry.date.replace(/-/g, '.') : undefined;
+  return <DetailDialog source={personName} date={entry.date} dateLabel={posted} title={archive && !copy.original
+    ? [source?.sourceName, t('발언 요약', 'Statement summary')].filter(Boolean).join(' · ') : title}
     onClose={onClose} href={source?.url}>
     {hasSummary && !useSummaryTitle && <p lang={copy.summaryLanguage}>{copy.summary}</p>}
     {(!showOriginal || copy.detail !== copy.original) &&
@@ -420,7 +428,9 @@ export function CeoTimeline({
   const { t } = useLang();
   const [localSelectedId, setLocalSelectedId] = useState('');
   const [profilePersonId, setProfilePersonId] = useState('');
-  const { people, outlookByPerson } = useCeoTimeline(dataset);
+  const { people: profiles, outlookByPerson } = useCeoTimeline(dataset);
+  const people = profiles.filter(person => person.hasStatements || !marketCapFounders.has(person.id)
+    || Object.values(marketCapLeaders).some(leader => leader.id === person.id));
   const selected = people.find(person => person.id === (selectedId ?? localSelectedId))
     ?? people.find(person => person.hasStatements)
     ?? people[0];

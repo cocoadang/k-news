@@ -12,7 +12,7 @@ import portraits from './ceo/timeline/portraits.json';
 import { ProfileFilters } from './ui';
 
 export type NewsSelection = { kind: 'all' } | { kind: 'company'; id: string } |
-  { kind: 'person'; id: string; statementId?: string; outlookKey?: string; openDetail?: boolean; year?: string };
+  { kind: 'person'; id: string; statementId?: string; outlookKey?: string; openDetail?: boolean };
 
 const PAGE_SIZE = 40;
 const portraitIds = new Set(portraits);
@@ -39,14 +39,12 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent }
   const filter = selection.kind === 'all' ? 'all' : `${selection.kind}:${selection.id}`;
   const personId = selection.kind === 'person' ? selection.id : undefined;
   const founder = personId && marketCapFounders.get(personId);
-  const year = selection.kind === 'person' ? selection.year : undefined;
   const companyId = selection.kind === 'company' ? selection.id : undefined;
   const statementId = selection.kind === 'person' ? selection.statementId : undefined;
   const statementKey = personId && statementId ? `${personId}:${statementId}`
     : selection.kind === 'person' ? selection.outlookKey : undefined;
   const [pagination, setPagination] = useState({ filter, limit: PAGE_SIZE });
-  const pageKey = year ? filter + ':' + year : filter;
-  const limit = pagination.filter === pageKey ? pagination.limit : PAGE_SIZE;
+  const limit = pagination.filter === filter ? pagination.limit : PAGE_SIZE;
 
   const options = useMemo(() => {
     const companyOptions = companyProfileOptions(companies).map(option => {
@@ -75,7 +73,7 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent }
     return [{ id: 'all', label: t('전체', 'All') }, ...[...companyOptions, ...personOptions].sort((a, b) => b.latestAt - a.latestAt)];
   }, [companies, events, newsByPerson, people, personId, t, lang]);
 
-  const allItems = useMemo(() => {
+  const items = useMemo(() => {
     const list: FeedItem[] = [];
     if (personId === undefined) {
       for (const event of events) {
@@ -98,10 +96,6 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent }
     return list.sort((a, b) => b.date - a.date);
   }, [companyId, dataset, events, newsByPerson, people, personId, statementId, statementKey]);
 
-  const years = founder ? [...new Set(allItems.flatMap(item =>
-    item.kind === 'statement' && item.row.entry.date ? [item.row.entry.date.slice(0, 4)] : []))].sort().reverse() : [];
-  const items = year && years.includes(year) ? allItems.filter(item =>
-    item.kind === 'statement' && item.row.entry.date?.startsWith(year)) : allItems;
   const matchIndex = statementKey ? items.findIndex(item => item.kind === 'statement' && item.row.entry.key === statementKey) : -1;
   const focusId = statementKey && matchIndex >= 0 ? `news-statement-${encodeURIComponent(statementKey)}` : undefined;
   const detail = detailKey && items.find(item => item.kind === 'statement' && item.row.entry.key === detailKey);
@@ -131,27 +125,6 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent }
 
   return <section className="space-y-3 sm:space-y-4" aria-label={t('뉴스 피드', 'News feed')}>
     <ProfileFilters label={t('기업·인물 선택', 'Select company or person')} options={options} selected={filter} onSelect={chooseFilter}/>
-    {founder && <div className="flex items-center justify-between gap-2 text-sm">
-      <div className="min-w-0">
-        <h2 className="font-semibold text-slate-200">{t(founder.ko, founder.en)}
-          <span className="ml-2 font-normal text-slate-400">{founderLabel(founder.id, lang)}</span>
-        </h2>
-        {portraitIds.has(founder.id) && !leaders.has(founder.id) &&
-          <a className="text-xs text-slate-400 hover:underline" href="/ceo-portraits/CREDITS.txt" target="_blank" rel="noopener noreferrer">
-            {t('사진 출처', 'Photo credits')}
-          </a>}
-      </div>
-      {years.length > 1 && <select aria-label={t('자료 연도 선택', 'Filter by year')}
-        className="min-h-11 rounded-lg border border-slate-700 bg-slate-900 px-3 text-slate-200"
-        value={years.includes(year) ? year : ''}
-        onChange={event => {
-          setPagination({ filter, limit: PAGE_SIZE });
-          onSelect({ kind: 'person', id: founder.id, year: event.target.value || undefined });
-        }}>
-        <option value="">{t('전체 연도', 'All years')}</option>
-        {years.map(value => <option key={value} value={value}>{value}{t('년', '')}</option>)}
-      </select>}
-    </div>}
     {visibleItems.length ? <ul className="space-y-3 sm:space-y-4">
       {visibleItems.map(item => item.kind === 'event'
         ? <li key={`event:${item.event.id}`}><EventCard event={item.event} onOpenDetail={onOpenEvent}/></li>
@@ -177,9 +150,13 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent }
     </div>}
     {detail && detail.kind === 'statement' && <CeoNewsStatement key={detail.row.entry.key}
       row={detail.row} personName={detail.personName} onClose={() => setDetailKey(undefined)} />}
-    {items.length > limit && <button type="button" onClick={() => setPagination({ filter: pageKey, limit: limit + PAGE_SIZE })}
+    {items.length > limit && <button type="button" onClick={() => setPagination({ filter, limit: limit + PAGE_SIZE })}
       className="min-h-11 rounded-lg border border-slate-700 px-3 text-sm text-cyan-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-cyan-400">
       {t('더 보기', 'Show more')}
     </button>}
+    {founder && portraitIds.has(founder.id) && !leaders.has(founder.id) &&
+      <a className="block text-xs text-slate-400 hover:underline" href="/ceo-portraits/CREDITS.txt" target="_blank" rel="noopener noreferrer">
+        {t('사진 출처', 'Photo credits')}
+      </a>}
   </section>;
 }

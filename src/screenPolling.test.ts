@@ -447,6 +447,16 @@ test('the ten companies have nine distinct CEO profiles even before any statemen
   assert.match(html, /spacex · tsla CEO/);
 });
 
+test('selecting a founder keeps the profile strip without a duplicate header or year selector', () => {
+  for (const { id, ko } of marketCapFounders.values()) {
+    const html = renderToStaticMarkup(createElement(NewsFeed, {
+      companies: [], events: [], selection: { kind: 'person', id }, onSelect() {}, onOpenEvent() {},
+    }));
+    assert.ok(html.includes('class="tl-person-name">' + ko + '</span>'));
+    assert.doesNotMatch(html, /<h2\b|<select\b/);
+  }
+});
+
 test('excluded founders stay out of the feed and search even with a cached roster', () => {
   const excluded = [
     'steve-wozniak', 'jb-straubel', 'daniela-amodei', 'jack-clark',

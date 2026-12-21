@@ -119,7 +119,7 @@ export function CeoPersonPicker({ people, selected, onSelect, onOpenProfile }: {
             }
           }}>
           <Portrait person={person} remote={person.id === creatorId ? creatorPhoto : undefined}/>
-          <span className="tl-person-name">{person.name}</span>
+          <span className="tl-person-name">{({ '이효석아카데미': '이효석', '박종훈의 지식한방': '박종훈', '전인구경제연구소': '전인구', '경제읽어주는남자': '경읽남' } as Record<string, string>)[person.name] ?? person.name}</span>
         </button>
       </li>)}
     </ul>

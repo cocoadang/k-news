@@ -1,3 +1,4 @@
+import { DetailDialog } from '../../DetailDialog';
 import { CeoProfileDialog } from './CeoProfileDialog';
 import { SourcedInvestorEntry, investorProfiles, reviewedStanceForEntry, stanceHistoryEntry } from './InvestorHistory';
 import { useEffect, useMemo, useRef, useState, type MouseEventHandler } from 'react';
@@ -49,10 +50,9 @@ function StatementSources({ statement: s }: { statement: CeoStatement }) {
   const action = kind === 'video_quote' ? tr('영상 보기', 'Watch video')
     : kind === 'reported_headline' || kind === 'reported_excerpt' ? tr('보도 보기', 'View report') : tr('원문 보기', 'View original');
   if (!unique.size) return null;
-  return <ul className="mt-2 flex flex-wrap gap-x-3">
+  return <ul className="flex min-w-0 flex-wrap gap-x-4">
     {[...unique].map(([url, source]) => <li key={url}>
-      <a className="inline-flex min-h-11 items-center break-words text-sm text-cyan-300 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-400"
-        href={url} target="_blank" rel="noreferrer">{action} · {source.sourceName || tr('출처', 'Source')} ↗</a>
+      <a href={url} target="_blank" rel="noopener noreferrer">{action} · {source.sourceName || tr('출처', 'Source')} ↗</a>
     </li>)}
   </ul>;
 }
@@ -358,51 +358,59 @@ export function findCeoNewsStatement(dataset: CeoDataset | null, personId: strin
     publishedAt: dateBasis.basis === 'spoken' ? null : statementSource(statement)?.articlePublishedAt}};
 }
 
-export function CeoNewsStatement({ row, personName, focusId, onVideoClick }: {
+export function statementPreview({ entry }: NewsStatementEntry, english: boolean) {
+  if ('sourced' in entry) {
+    const body = tr(...entry.sourced.text);
+    return entry.sourced.hideHeadline ? { title: shortExcerpt(body) }
+      : { title: tr(...entry.sourced.headline), summary: body };
+  }
+  const copy = statementCopy(entry.statement, english);
+  return { title: shortExcerpt(copy.summary) || tr('발언 보기', 'View statement') };
+}
+
+export function CeoNewsStatement({ row, personName, onClose, onVideoClick }: {
   row: NewsStatementEntry;
   personName: string;
-  focusId?: string;
+  onClose: () => void;
   onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
 }) {
   const { t, lang } = useLang();
   const { entry } = row;
-  const statement: PublishedStatement | undefined = 'statement' in entry ? entry.statement : undefined;
-  const copy = statement ? statementCopy(statement, lang === 'en') : undefined;
-  const showOriginal = copy?.original && copy.original !== copy.detail && copy.original !== copy.summary;
-  const sourceKind = String(statement?.kind ?? '');
-  const kind = sourceKind === 'reported_headline' ? t('보도 제목', 'Reported headline')
-    : sourceKind === 'reported_excerpt' ? t('기사에 인용된 발언', 'Excerpt reported in the article') : '';
-  return <li id={focusId} tabIndex={focusId ? -1 : undefined} className="min-w-0 scroll-mt-24 rounded-xl focus:outline-2 focus:outline-cyan-400">
-    <article className="min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 px-4 pb-2 pt-3 text-slate-200 sm:px-5">
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
-        <h3 className="font-semibold text-cyan-300">{personName}</h3>
-        {entry.date && <time dateTime={entry.date} className="text-slate-400">{fmt(entry.date)}</time>}
-      </div>
-      {'sourced' in entry ? <>
-        {!entry.sourced.hideHeadline && <h4 className="mb-1 font-semibold text-white">{t(...entry.sourced.headline)}</h4>}
-        <p className="break-words text-base leading-6">{t(...entry.sourced.text)}</p>
-        <div className="mt-2 flex flex-wrap gap-x-4">
-          <a className="inline-flex min-h-11 items-center break-words text-sm text-cyan-300 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-400"
-            href={entry.sourced.url} target="_blank" rel="noreferrer">{t('원문 보기', 'View original')} · {entry.sourced.source} ↗</a>
-          {entry.creatorVideoId && <a className="inline-flex min-h-11 items-center text-sm text-cyan-300 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-400"
-            href={`/?video=${entry.creatorVideoId}`} onClick={onVideoClick}>{t('유튜브 요약 보기', 'View YouTube summary')}</a>}
-        </div>
-      </> : statement && copy && <>
-        {kind && <p className="mb-1 text-xs text-slate-400">{kind}</p>}
-        {copy.summary !== copy.detail && <p lang={copy.summaryLanguage} className="mb-2 break-words text-base leading-6">{copy.summary}</p>}
-        <p lang={copy.detailLanguage} className="whitespace-pre-wrap break-words text-base leading-6">{copy.detail}</p>
-        {showOriginal && <details className="mt-2 text-sm">
-          <summary className="flex min-h-11 cursor-pointer items-center text-slate-300">{t('원문 발췌 보기', 'View original excerpt')}</summary>
-          <blockquote lang={copy.originalLanguage} className="whitespace-pre-wrap break-words border-l-2 border-slate-700 pl-3">{copy.original}</blockquote>
-        </details>}
-        {Array.isArray(statement.relatedHeadlines) && statement.relatedHeadlines.length ? <details className="mt-2 text-sm">
-          <summary className="flex min-h-11 cursor-pointer items-center text-slate-300">{t('함께 보도된 제목', 'Related headlines')}</summary>
-          <ul className="space-y-1 pl-3">{statement.relatedHeadlines.map(headline => <li key={headline} lang="en">{headline}</li>)}</ul>
-        </details> : null}
-        <StatementSources statement={statement}/>
-      </>}
-    </article>
-  </li>;
+  if ('sourced' in entry) {
+    const { sourced, creatorVideoId } = entry;
+    return <DetailDialog source={personName} date={entry.date} onClose={onClose}
+      title={sourced.hideHeadline ? t('발언 내용', 'Statement') : t(...sourced.headline)}
+      links={<>
+        <a href={sourced.url} target="_blank" rel="noopener noreferrer">{t('원문 보기', 'View original')} · {sourced.source} ↗</a>
+        {creatorVideoId && <a href={`/?video=${creatorVideoId}`} onClick={onVideoClick}>{t('유튜브 요약 보기', 'View YouTube summary')}</a>}
+      </>}>
+      <p className="whitespace-pre-wrap">{t(...sourced.text)}</p>
+    </DetailDialog>;
+  }
+
+  const statement: PublishedStatement = entry.statement;
+  const copy = statementCopy(statement, lang === 'en');
+  const showOriginal = copy.original && copy.original !== copy.detail && copy.original !== copy.summary;
+  const kind = String(statement.kind);
+  const heading = kind === 'reported_headline' ? t('보도 제목', 'Reported headline')
+    : kind === 'reported_excerpt' ? t('기사에 인용된 발언', 'Excerpt reported in the article')
+    : kind === 'social_post' ? t('게시글', 'Post')
+    : kind === 'video_quote' ? t('영상 속 발언', 'Video excerpt') : t('발언 내용', 'Statement');
+  const hasSummary = copy.summary && copy.summary !== copy.detail;
+  const useSummaryTitle = hasSummary && copy.summary.length <= 85 && !kind.startsWith('reported_');
+  return <DetailDialog source={personName} date={entry.date} title={useSummaryTitle ? copy.summary : heading}
+    onClose={onClose} links={<StatementSources statement={statement} />}>
+    {hasSummary && !useSummaryTitle && <p lang={copy.summaryLanguage}>{copy.summary}</p>}
+    <p lang={copy.detailLanguage} className="whitespace-pre-wrap">{copy.detail}</p>
+    {showOriginal && <details>
+      <summary>{t('원문 발췌 보기', 'View original excerpt')}</summary>
+      <blockquote lang={copy.originalLanguage} className="whitespace-pre-wrap border-l-2 border-slate-700 pl-3">{copy.original}</blockquote>
+    </details>}
+    {Array.isArray(statement.relatedHeadlines) && statement.relatedHeadlines.length > 0 && <details>
+      <summary>{t('함께 보도된 제목', 'Related headlines')}</summary>
+      <ul className="list-disc space-y-1 pl-5">{statement.relatedHeadlines.map(headline => <li key={headline} lang="en">{headline}</li>)}</ul>
+    </details>}
+  </DetailDialog>;
 }
 
 export function CeoTimeline({

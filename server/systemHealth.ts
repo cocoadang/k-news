@@ -27,14 +27,15 @@ async function recentFred(id: typeof fredIds[number], collectedAt: string): Prom
   return [...dates].sort(([a], [b]) => a.localeCompare(b)).slice(-8).map(([date, value]) => ({ date, value }));
 }
 
-export async function fetchSystemHealth() {
-  const collectedAt = new Date().toISOString();
+async function recentWorldBank(collectedAt: string) {
   const currentYear = Number(collectedAt.slice(0, 4));
   const request = `https://api.worldbank.org/v2/country/${economies.join(';')}/indicator/${[...indicators, debtId].join(';')}?source=2&format=json&date=2022:${currentYear}&per_page=500`;
-  const [wdiResponse, ...fred] = await Promise.all([source(request), ...fredIds.map(id => recentFred(id, collectedAt))] as const);
+  const wdiResponse = await source(request);
   const [metadata, records] = await wdiResponse.json() as [{ lastupdated: string; pages: number }, WorldBankRow[]];
   if (metadata?.pages !== 1 || !metadata.lastupdated || !Array.isArray(records)) throw new Error('Incomplete World Bank response');
-  const rows = records.filter(row => typeof row.value === 'number' && Number.isFinite(row.value) && row.obs_status !== 'F');
+  const rows = records.filter(row => Number.isFinite(row?.value) && row.obs_status !== 'F' &&
+    typeof row.date === 'string' && /^\d{4}$/.test(row.date) && Number(row.date) <= currentYear &&
+    economies.includes(row.countryiso3code) && row.indicator?.id);
   const values = new Map(rows.map(row => [`${row.countryiso3code}:${row.indicator.id}:${row.date}`, row.value]));
   const years = [...new Set(rows.filter(row => indicators.includes(row.indicator.id)).map(row => Number(row.date)))].sort((a, b) => a - b);
   const worldBank = Object.fromEntries(economies.map(code => [
@@ -44,8 +45,26 @@ export async function fetchSystemHealth() {
   if (latestYear === undefined) throw new Error('Missing comparable GDP observations');
   const debt = rows.filter(row => row.countryiso3code === 'USA' && row.indicator.id === debtId)
     .sort((a, b) => a.date.localeCompare(b.date)).slice(-8).map(({ date, value }) => ({ date, value: value! }));
-  const usHistory = { profits: fred[0], nfci: fred[1], dollar: fred[2], growth: fred[3], debt };
-  return { collectedAt, updated: metadata.lastupdated, years, latestYear, worldBank, usHistory,
-    us: { profits: fred[0].at(-1)!, nfci: fred[1].at(-1)!, dollar: fred[2].at(-1)!,
-      growth: fred[3].at(-1)!, debt: debt.at(-1) ?? null } };
+  return { updated: metadata.lastupdated, years, latestYear, worldBank, debt };
+}
+
+export async function fetchSystemHealth() {
+  const collectedAt = new Date().toISOString();
+  // Keep independent sources usable even if a provider times out or sends invalid data.
+  const [wdi, ...results] = await Promise.allSettled([
+    recentWorldBank(collectedAt),
+    ...fredIds.map(id => recentFred(id, collectedAt)),
+  ] as const);
+  const bank = wdi.status === 'fulfilled' ? wdi.value : undefined;
+  const fred = results.map(result => result.status === 'fulfilled' ? result.value : []);
+  if (!bank && fred.every(series => !series.length)) throw new Error('No system health data available');
+
+  const [profits, nfci, dollar, growth] = fred;
+  const debt = bank?.debt ?? [];
+  return {
+    collectedAt, updated: bank?.updated, years: bank?.years, latestYear: bank?.latestYear, worldBank: bank?.worldBank,
+    usHistory: { profits, nfci, dollar, growth, debt },
+    us: { profits: profits.at(-1) ?? null, nfci: nfci.at(-1) ?? null, dollar: dollar.at(-1) ?? null,
+      growth: growth.at(-1) ?? null, debt: debt.at(-1) ?? null },
+  };
 }

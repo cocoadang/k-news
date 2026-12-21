@@ -4,6 +4,8 @@ import { Header } from './components/Header';
 import { FilterBar } from './components/FilterBar';
 import { groupNewsFeed, isNewsForCompany } from './newsFeed';
 import { EventDetailModal } from './components/EventDetailModal';
+// Keep this small screen available to tabs opened before a new asset deployment.
+import { SystemHealthMenu } from './components/SystemHealthMenu';
 import type { NewsSelection } from './components/NewsFeed';
 import { CeoMenu } from './components/ceo/CeoMenu';
 import { useLang } from './i18n';
@@ -13,7 +15,6 @@ import { Newspaper, PlaySquare, MessagesSquare, TrendingUp, Landmark } from 'luc
 
 const YoutubeMenu = lazy(() => import('./components/YoutubeMenu').then(module => ({ default: module.YoutubeMenu })));
 const StrategyMenu = lazy(() => import('./components/StrategyMenu').then(module => ({ default: module.StrategyMenu })));
-const SystemHealthMenu = lazy(() => import('./components/SystemHealthMenu').then(module => ({ default: module.SystemHealthMenu })));
 const NewsFeed = lazy(() => import('./components/NewsFeed').then(module => ({ default: module.NewsFeed })));
 const GlobalSearchDialog = lazy(() => import('./components/GlobalSearchDialog').then(module => ({ default: module.GlobalSearchDialog })));
 
@@ -106,7 +107,7 @@ export default function App() {
   };
 
   const openNewsStatement = (personId: string, statementId?: string, outlookKey?: string) => {
-    setNewsSelection({ kind: 'person', id: personId, statementId, outlookKey });
+    setNewsSelection({ kind: 'person', id: personId, statementId, outlookKey, openDetail: true });
     openView('news');
   };
 

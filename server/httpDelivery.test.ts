@@ -7,6 +7,7 @@ import http from 'node:http';
 import { brotliDecompressSync, gunzipSync, brotliCompressSync } from 'node:zlib';
 import express from 'express';
 import { jsonCompression, packedCache, pickEncoding, publicCdnHeader, sendPacked, serveBuiltApp } from './httpDelivery';
+import { createMarketRouter } from './marketRoutes';
 
 function raw(port: number, p: string, enc?: string, etag?: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
   return new Promise((resolve, reject) => {
@@ -71,6 +72,10 @@ test('built app: precompressed hashed assets with long cache, index.html no-cach
     assert.match(String(g.headers['cache-control']), /max-age=31536000/);
     const t = await raw(port, '/assets/..%2Findex.html', 'br');
     assert.notEqual(t.headers['content-encoding'], 'br');
+    const missing = await raw(port, '/assets/SystemHealthMenu-old.js', 'br');
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers['cache-control'], 'no-store');
+    assert.equal(missing.body.length, 0);
     const i = await raw(port, '/some/page');
     assert.equal(i.status, 200); assert.match(i.body.toString(), /doctype/);
     assert.equal(i.headers['cache-control'], 'no-cache');
@@ -141,4 +146,75 @@ test('cache reads do not rebuild at half TTL; expiry coalesces refresh', async()
  let time=0,calls=0;const c=packedCache(async()=>({version:++calls}),100,()=>time);
  await c.get();time=70;await c.get();await new Promise(r=>setImmediate(r));assert.equal(calls,1);
  time=101;await Promise.all([c.get(),c.get(),c.get()]);assert.equal(calls,2);
+});
+
+async function systemHealthResponse(t: test.TestContext, blocked: string[], malformed?: string) {
+  const observations: Record<string, number> = { CP: 4200, NFCI: -0.2, DTWEXBGS: 120, A191RL1Q225SBEA: 3 };
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    const url = new URL(input);
+    const id = url.hostname === 'api.worldbank.org' ? 'WDI' : url.searchParams.get('id') ?? '';
+    if (blocked.includes(id)) return new Response('Access denied', { status: 403 });
+    if (id === malformed) return new Response('<html>Invalid response</html>');
+    if (id === 'WDI') {
+      const rows = ['USA', 'CHN', 'EUU', 'JPN', 'IND', 'KOR', 'WLD'].map(countryiso3code => ({
+        countryiso3code, date: '2024', indicator: { id: 'NY.GDP.MKTP.CD' }, value: 123,
+      }));
+      rows.push({ countryiso3code: 'USA', date: '2024', indicator: { id: 'GC.DOD.TOTL.GD.ZS' }, value: 115 });
+      return Response.json([{ pages: 1, lastupdated: '2025-01-15' }, rows]);
+    }
+    return new Response(`observation_date,${id}\n2024-01-01,1\n2024-04-01,${observations[id]}`);
+  });
+  const app = express();
+  app.use(createMarketRouter());
+  const server = app.listen(0);
+  try {
+    const response = await raw((server.address() as any).port, '/api/market/system-health');
+    return { ...response, data: JSON.parse(response.body.toString()) };
+  } finally { server.close(); }
+}
+
+test('system health includes the latest observations and histories for all providers', async t => {
+  const { status, data } = await systemHealthResponse(t, []);
+  assert.equal(status, 200);
+  assert.deepEqual(data.years, [2024]);
+  assert.equal(data.latestYear, 2024);
+  assert.deepEqual(data.worldBank.USA[0], [123, null, null, null, null]);
+  for (const [key, value] of Object.entries({ profits: 4200, nfci: -0.2, dollar: 120, growth: 3, debt: 115 })) {
+    assert.equal(data.us[key].value, value);
+    assert.deepEqual(data.usHistory[key].at(-1), data.us[key]);
+  }
+});
+
+test('one malformed FRED response does not discard other series', async t => {
+  const { status, data } = await systemHealthResponse(t, [], 'NFCI');
+  assert.equal(status, 200);
+  assert.equal(data.us.nfci, null);
+  assert.deepEqual(data.usHistory.nfci, []);
+  assert.equal(data.us.dollar.value, 120);
+  assert.equal(data.us.debt.value, 115);
+});
+
+test('World Bank comparisons and debt stay available when FRED denies all four requests', async t => {
+  const { status, data } = await systemHealthResponse(t, ['CP', 'NFCI', 'DTWEXBGS', 'A191RL1Q225SBEA']);
+  assert.equal(status, 200);
+  assert.equal(data.worldBank.WLD[0][0], 123);
+  assert.equal(data.us.debt.value, 115);
+  assert.equal(data.us.profits, null);
+  assert.deepEqual(data.usHistory.profits, []);
+});
+
+test('a single valid FRED series survives an invalid World Bank response', async t => {
+  const { status, data } = await systemHealthResponse(t, ['CP', 'NFCI', 'DTWEXBGS'], 'WDI');
+  assert.equal(status, 200);
+  for (const key of ['updated', 'years', 'latestYear', 'worldBank']) assert.ok(!(key in data));
+  assert.equal(data.us.debt, null);
+  assert.deepEqual(data.usHistory.debt, []);
+  assert.equal(data.us.growth.value, 3);
+  assert.equal(data.usHistory.growth.length, 2);
+});
+
+test('system health returns a non-cacheable 503 when every provider fails', async t => {
+  const { status, headers } = await systemHealthResponse(t, ['WDI', 'CP', 'NFCI', 'DTWEXBGS', 'A191RL1Q225SBEA']);
+  assert.equal(status, 503);
+  assert.equal(headers['cache-control'], 'no-store');
 });

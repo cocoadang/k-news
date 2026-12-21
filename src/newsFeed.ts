@@ -50,3 +50,21 @@ export function groupNewsFeed(events: NewsEvent[]): NewsEvent[] {
   }
   return feed;
 }
+
+// Unanalysed feed items may contain only the headline, publisher and a generated source line.
+export function newsSummaryPoints(event: NewsEvent) {
+  const normalize = (text: string) => text.replace(/\s+/g, ' ').trim();
+  const publisher = normalize(event.primarySource.name || '');
+  const titles = [event.title, event.originalTitle, event.titleKo, event.primarySource.title]
+    .filter(Boolean).map(normalize);
+  const distinct = (text: string) => {
+    const value = normalize(text);
+    return value && !/^출처:\s*.+\[TIER[123]\]\s*\(/i.test(value)
+      && !titles.some(title => value === title || value === title + ' ' + publisher);
+  };
+  for (const candidates of [event.summaryBulletPoints, event.factualPoints, [event.primarySource.snippet]]) {
+    const points = (candidates ?? []).filter(text => typeof text === 'string' && distinct(text));
+    if (points.length) return points;
+  }
+  return [];
+}

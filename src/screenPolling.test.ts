@@ -11,7 +11,7 @@ import { EventCard } from './components/EventCard';
 import { EventDetailModal } from './components/EventDetailModal';
 import { CompanyTabs } from './components/CompanyTabs';
 import { MarketScheduleCalendar } from './components/MarketScheduleCalendar';
-import { SystemHealthMenu } from './components/SystemHealthMenu';
+import { mergeHealthResponse, SystemHealthMenu } from './components/SystemHealthMenu';
 import { INVESTING_CHANNELS } from '../server/wallstreet/programmes.mjs';
 import { groupNewsFeed, isNewsForCompany, orderNewsCompanies } from './newsFeed';
 import type { CompanyProfile, NewsEvent } from './types';
@@ -246,4 +246,45 @@ test('strategy positioning shows just the open net chart with two labeled series
   assert.doesNotMatch(markup, /CFTC 신고대상 합계|CFTC reportable positions|원자료|href=/);
   assert.equal((markup.match(/<circle /g) ?? []).length, 4);
   assert.doesNotMatch(markup, /<(?:table|dl|details)\b|직전 대비|기준일별 값/);
+});
+
+test('system keeps complete comparison rows and valid readings across bad and partial refreshes', () => {
+  const initial = mergeHealthResponse(null);
+  const worldBank = Object.fromEntries(['USA', 'CHN', 'EUU', 'JPN', 'IND', 'KOR', 'WLD']
+    .map(code => [code, [[100, 2, null, 0, -10]]]));
+  const growth = { date: '2025-10-01', value: 0 };
+  const payload = { years: [2025], latestYear: 2025, worldBank, us: { growth }, usHistory: { growth: [null, growth] } };
+  const valid = mergeHealthResponse(payload, initial);
+  assert.equal(valid.comparison.worldBank, worldBank);
+  assert.deepEqual(valid.metrics.growth.history, [growth]);
+  assert.equal(valid.metrics.growth.current.value, 0);
+  for (const invalid of [
+    null, {}, { error: 'unavailable' }, { ...payload, latestYear: 2026 },
+    { ...payload, years: [] }, { ...payload, worldBank: { ...worldBank, WLD: [] } },
+    { ...payload, worldBank: { ...worldBank, USA: [[1, 'bad', null, 4, 1]] } },
+  ]) {
+    assert.equal(mergeHealthResponse(invalid).comparison, initial.comparison);
+    assert.equal(mergeHealthResponse(invalid, valid).comparison, valid.comparison);
+  }
+  const partial = mergeHealthResponse({ us: { growth: { date: null, value: 50 }, debt: { date: '2024', value: 112 } } }, valid);
+  assert.equal(partial.metrics.growth.current, growth);
+  assert.match(partial.metrics.growth.note, /이전 조회값/);
+  assert.equal(partial.metrics.debt.note, '');
+  assert.equal(partial.metrics.debt.current.value, 112);
+  assert.equal(mergeHealthResponse(payload, partial).metrics.growth.note, '');
+});
+
+test('article detail uses one native dialog and keeps sources without repeated placeholder lines', () => {
+  const event = {
+    id: 'short', title: 'A news headline', originalTitle: 'A news headline', category: '기타',
+    primarySource: { name: 'Publisher', url: 'https://example.org/a', publishedAt: '2026-12-20T22:00:00Z' },
+    relatedSources: [{ name: 'Wire', url: 'https://example.org/b' }],
+    summaryBulletPoints: ['A news headline   Publisher', '출처: Publisher [TIER3] (2026. 12. 20.)'],
+    importance: 0, analysisStatus: 'skipped', relatedCompanies: ['Google'], firstSeenAt: '2026-12-20T23:00:00Z',
+  } as NewsEvent;
+  const html = renderToStaticMarkup(createElement(EventDetailModal, { event, onClose() {} }));
+  assert.match(html, /<dialog[^>]+detail-dialog.*<header.*Publisher.*2026년 12월 21일.*method="dialog".*<h2/s);
+  assert.equal(html.match(/A news headline/g)?.length, 1);
+  assert.doesNotMatch(html, /출처: Publisher|뉴스 상세|\[TIER3\]/);
+  assert.match(html, /<footer.*https:\/\/example.org\/a.*https:\/\/example.org\/b/s);
 });

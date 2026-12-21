@@ -3,14 +3,14 @@ import { useLang } from '../i18n';
 import { isNewsForCompany, newsTime } from '../newsFeed';
 import type { CompanyProfile, NewsEvent } from '../types';
 import { companyProfileOptions } from './CompanyTabs';
-import { EventCard } from './EventCard';
+import { EventCard, FeedCard } from './EventCard';
 import { useCeoPublicView } from './ceo/CeoMenu';
-import { CeoNewsStatement, findCeoNewsStatement, useCeoTimeline, type NewsStatementEntry } from './ceo/timeline/CeoTimelineCandidate';
+import { CeoNewsStatement, findCeoNewsStatement, statementPreview, useCeoTimeline, type NewsStatementEntry } from './ceo/timeline/CeoTimelineCandidate';
 import portraits from './ceo/timeline/portraits.json';
 import { ProfileFilters } from './ui';
 
 export type NewsSelection = { kind: 'all' } | { kind: 'company'; id: string } |
-  { kind: 'person'; id: string; statementId?: string; outlookKey?: string };
+  { kind: 'person'; id: string; statementId?: string; outlookKey?: string; openDetail?: boolean };
 
 const PAGE_SIZE = 40;
 const portraitIds = new Set(portraits);
@@ -29,7 +29,8 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent, 
   onOpenEvent: (event: NewsEvent) => void;
   onVideoClick: MouseEventHandler<HTMLAnchorElement>;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const [detailKey, setDetailKey] = useState<string>();
   const { view, failed, load } = useCeoPublicView();
   const dataset = view?.dataset ?? null;
   const { people, newsByPerson } = useCeoTimeline(dataset);
@@ -82,18 +83,22 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent, 
 
   const matchIndex = statementKey ? items.findIndex(item => item.kind === 'statement' && item.row.entry.key === statementKey) : -1;
   const focusId = statementKey && matchIndex >= 0 ? `news-statement-${encodeURIComponent(statementKey)}` : undefined;
+  const detail = detailKey && items.find(item => item.kind === 'statement' && item.row.entry.key === detailKey);
   const visibleItems = items.slice(0, limit);
   if (matchIndex >= limit) visibleItems.unshift(items[matchIndex]);
 
   useEffect(() => {
-    if (!focusId) return;
+    if (!focusId || selection.kind !== 'person' || !selection.openDetail) return;
     const frame = requestAnimationFrame(() => {
       const item = document.getElementById(focusId);
       item?.scrollIntoView({ block: 'center' });
-      item?.focus({ preventScroll: true });
+      item?.querySelector('button')?.focus({ preventScroll: true });
+      setDetailKey(statementKey);
+      // Consume the navigation request once, keeping the focused story in the list.
+      onSelect({ ...selection, openDetail: false });
     });
     return () => cancelAnimationFrame(frame);
-  }, [focusId]);
+  }, [focusId, statementKey, selection, onSelect]);
 
   const chooseFilter = (id: string) => {
     const next = id === filter ? 'all' : id;
@@ -108,8 +113,10 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent, 
     {visibleItems.length ? <ul className="space-y-3 sm:space-y-4">
       {visibleItems.map(item => item.kind === 'event'
         ? <li key={`event:${item.event.id}`}><EventCard event={item.event} onOpenDetail={onOpenEvent}/></li>
-        : <CeoNewsStatement key={`statement:${item.row.entry.key}`} row={item.row} personName={item.personName} onVideoClick={onVideoClick}
-          focusId={item.row.entry.key === statementKey ? focusId : undefined}/>)}
+        : <li key={`statement:${item.row.entry.key}`} id={item.row.entry.key === statementKey ? focusId : undefined} className="scroll-mt-24">
+          <FeedCard label={[item.personName, item.row.entry.date?.replace(/-/g, '.')].filter(Boolean).join(' · ')}
+            {...statementPreview(item.row, lang === 'en')} onClick={() => setDetailKey(item.row.entry.key)} />
+        </li>)}
     </ul> : <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-sm text-slate-300">
       <p role="status">{personId && !view && !failed ? t('발언을 불러오는 중…', 'Loading statements…')
         : personId && failed ? t('발언을 불러오지 못했습니다.', 'Could not load statements.')
@@ -121,6 +128,8 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent, 
         {t('다시 시도', 'Retry')}
       </button>}
     </div>}
+    {detail && detail.kind === 'statement' && <CeoNewsStatement key={detail.row.entry.key}
+      row={detail.row} personName={detail.personName} onVideoClick={onVideoClick} onClose={() => setDetailKey(undefined)} />}
     {items.length > limit && <button type="button" onClick={() => setPagination({ filter, limit: limit + PAGE_SIZE })}
       className="min-h-11 rounded-lg border border-slate-700 px-3 text-sm text-cyan-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-cyan-400">
       {t('더 보기', 'Show more')}

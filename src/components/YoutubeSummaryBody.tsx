@@ -24,6 +24,8 @@ export function YoutubeSummaryBody({text,videoId}:{text:string;videoId:string}) 
         </div>;
       }
       if (evidenceIndices.has(i)) return null;
+      // The dialog footer already links to the full video.
+      if (block.kind === 'link' && block.url === `https://www.youtube.com/watch?v=${videoId}` && block.text === '원문 영상') return null;
       if(block.kind==='link') return <a className="youtube-time" key={i} href={block.url} target="_blank" rel="noopener noreferrer">{block.text} ↗</a>;
       return <p key={i} className={i===0&&/상세 요약$/.test(block.text)?'youtube-source-title':undefined}>{block.text.split(/(https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}(?:&t=\d+s)?)/g).map((part,j)=>new RegExp(`^https://www\\.youtube\\.com/watch\\?v=${videoId}(?:&t=\\d+s)?$`).test(part)?<a key={j} href={part} target="_blank" rel="noopener noreferrer">{part}</a>:part)}</p>;
     })}</div>

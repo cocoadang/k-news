@@ -26,28 +26,84 @@ const usMetricInfo = {
 type UsMetricKey = keyof typeof usMetricInfo;
 const usKeys = Object.keys(usMetricInfo) as UsMetricKey[];
 
+type Observation = NonNullable<SystemHealth['us'][UsMetricKey]>;
+type Comparison = Pick<SystemHealth, 'years' | 'worldBank' | 'latestYear'>;
+type HealthView = {
+  comparison: Comparison;
+  comparisonNote: string;
+  metrics: Partial<Record<UsMetricKey, { current: Observation; history: Observation[]; note: string }>>;
+};
+
+const initialHealth: HealthView = {
+  comparison: { years: seedYears, worldBank: seedWorldBank, latestYear: seedYears.at(-1)! },
+  comparisonNote: ' · 저장값',
+  metrics: {},
+};
+
+function validReading(key: UsMetricKey, reading: Observation | null | undefined): reading is Observation {
+  if (!reading || typeof reading.date !== 'string' || !Number.isFinite(reading.value)) return false;
+  return key === 'debt' ? /^\d{4}$/.test(reading.date)
+    : /^\d{4}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(reading.date) && Number.isFinite(Date.parse(reading.date));
+}
+
+// Validate the matrix as a unit. Never pair years from one response with rows from another.
+function comparisonFrom(data: Partial<SystemHealth>): Comparison | undefined {
+  const { years, latestYear, worldBank } = data;
+  if (!Array.isArray(years) || !years.length || !years.every(Number.isInteger)
+    || !years.includes(latestYear) || !worldBank) return;
+  for (const code of [...Object.keys(regions), 'WLD']) {
+    const rows = worldBank[code];
+    if (!Array.isArray(rows) || rows.length !== years.length
+      || !rows.every(row => Array.isArray(row) && row.length === 5
+        && row.every(value => value === null || Number.isFinite(value)))) return;
+  }
+  return { years, latestYear, worldBank };
+}
+
+export function mergeHealthResponse(payload: unknown, previous: HealthView = initialHealth): HealthView {
+  const data: Partial<SystemHealth> = payload && typeof payload === 'object' ? payload : {};
+  const comparison = comparisonFrom(data);
+  const metrics: HealthView['metrics'] = {};
+  for (const key of usKeys) {
+    const current = data.us?.[key];
+    const history = data.usHistory?.[key];
+    const last = previous.metrics[key];
+    if (validReading(key, current)) {
+      metrics[key] = { current, note: '', history: Array.isArray(history)
+        ? history.filter(item => validReading(key, item)) : [] };
+    } else if (last) {
+      metrics[key] = { ...last, note: ' · 이전 조회값' };
+    }
+  }
+  return {
+    comparison: comparison ?? previous.comparison,
+    comparisonNote: comparison ? '' : previous.comparisonNote || ' · 이전 조회값',
+    metrics,
+  };
+}
+
 function observationPeriod(key: UsMetricKey, date: string) {
   if (key === 'growth' || key === 'profits') return `${date.slice(0, 4)}년 ${Math.ceil(Number(date.slice(5, 7)) / 3)}분기`;
   return key === 'debt' ? `${date}년` : date;
 }
 
-function UsMetrics({ snapshot }: { snapshot?: SystemHealth }) {
+function UsMetrics({ metrics }: { metrics: HealthView['metrics'] }) {
   const [selected, setSelected] = useState<UsMetricKey | null>(null);
   const active = selected ? usMetricInfo[selected] : null;
-  const history = selected ? snapshot?.usHistory?.[selected] ?? [] : [];
+  const history = selected ? metrics[selected]?.history ?? [] : [];
   return <section className={panel}>
     <h2 className="font-semibold">미국 경제·금융 지표</h2>
     <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
       {usKeys.map(key => {
         const info = usMetricInfo[key];
-        const reading = snapshot ? snapshot.us[key] : info;
+        const reading = metrics[key]?.current ?? info;
         return <button key={key} id={`system-${key}`} type="button" data-open-from-search aria-expanded={selected === key}
           aria-controls={selected === key ? 'us-metric-detail' : undefined}
           className={`min-w-0 scroll-mt-24 rounded-lg border bg-slate-800/70 p-2.5 text-left focus-visible:outline-2 focus-visible:outline-cyan-400 ${selected === key ? 'border-cyan-400' : 'border-transparent hover:border-slate-500'}`}
           onClick={() => setSelected(current => current === key ? null : key)}>
           <span className="block text-xs text-cyan-300">{info.label}</span>
-          <strong className="mt-1 block tabular-nums">{format(scaled(reading?.value ?? null, info.scale), info.unit, info.digits)}</strong>
-          <span className="mt-1 block text-xs text-slate-400">{reading ? observationPeriod(key, reading.date) : '관측값 없음'}{!snapshot && ' · 저장값'}</span>
+          <strong className="mt-1 block tabular-nums">{format(scaled(reading.value, info.scale), info.unit, info.digits)}</strong>
+          <span className="mt-1 block text-xs text-slate-400">{observationPeriod(key, reading.date)}{metrics[key]?.note ?? ' · 저장값'}</span>
         </button>;
       })}
     </div>
@@ -91,22 +147,22 @@ const sections: readonly { id: string; title: string; rows: readonly SourceRow[]
 export function SystemHealthMenu() {
   const [selected, setSelected] = useState<Region>('USA');
   const [yearChoice, setYear] = useState<number>();
-  const [snapshot, setSnapshot] = useState<SystemHealth>();
+  const [snapshot, setSnapshot] = useState(initialHealth);
   useEffect(() => {
     const controller = new AbortController();
     let refreshing = false;
     const refresh = async () => {
       if (refreshing || document.visibilityState !== 'visible') return;
       refreshing = true;
+      let result: unknown;
       try {
         const response = await fetch('/api/market/system-health', {signal: controller.signal});
-        if (!response.ok) return;
-        const result: SystemHealth = await response.json();
-        if (!controller.signal.aborted) setSnapshot(result);
+        if (response.ok) result = await response.json();
       } catch {
-        // Retain the current snapshot or bundled values until the next refresh.
+        // Keep the last valid observations if the connection or JSON decoding fails.
       } finally {
         refreshing = false;
+        if (!controller.signal.aborted) setSnapshot(previous => mergeHealthResponse(result, previous));
       }
     };
     void refresh();
@@ -118,9 +174,8 @@ export function SystemHealthMenu() {
       document.removeEventListener('visibilitychange', refresh);
     };
   }, []);
-  const years = snapshot?.years ?? seedYears;
-  const worldBank = snapshot?.worldBank ?? seedWorldBank;
-  const year = yearChoice !== undefined && years.includes(yearChoice) ? yearChoice : snapshot?.latestYear ?? 2025;
+  const { years, worldBank, latestYear } = snapshot.comparison;
+  const year = yearChoice !== undefined && years.includes(yearChoice) ? yearChoice : latestYear;
   const index = years.indexOf(year);
   const [gdp, growth, productivity, fdi, equity] = worldBank[selected][index];
   const worldGdp = worldBank.WLD[index][0];
@@ -137,12 +192,12 @@ export function SystemHealthMenu() {
     .map(region => ({region, value: worldBank[region][index][column]}))
     .filter((row): row is {region: Region; value: number} => row.value !== null)
     .sort((a, b) => b.value - a.value);
-  const profits = snapshot ? snapshot.us.profits : usMetricInfo.profits;
-  const worldBankBasis = `${regions[selected]} · ${year}년 · 세계은행${snapshot ? '' : ' · 저장값'}`;
+  const profits = snapshot.metrics.profits?.current ?? usMetricInfo.profits;
+  const worldBankBasis = `${regions[selected]} · ${year}년 · 세계은행${snapshot.comparisonNote}`;
   const previews = {
-    profits: profits && {
+    profits: {
       value: `미국 세후 기업 이익 ${format(scaled(profits.value, usMetricInfo.profits.scale), usMetricInfo.profits.unit, usMetricInfo.profits.digits)}`,
-      basis: `${observationPeriod('profits', profits.date)} · BEA(FRED)${snapshot ? '' : ' · 저장값'}`,
+      basis: `${observationPeriod('profits', profits.date)} · BEA(FRED)${snapshot.metrics.profits?.note ?? ' · 저장값'}`,
     },
     gdp: (growth !== null || gdpShare !== null) && {
       value: [growth !== null && `실질 GDP 성장률 ${format(growth, '%', 2)}`, gdpShare !== null && `세계 명목 GDP 비중 ${format(gdpShare, '%', 2)}`].filter(Boolean).join(' · '),
@@ -153,10 +208,10 @@ export function SystemHealthMenu() {
   };
   return (
     <section className="space-y-5 text-slate-100" aria-label="미국 시스템">
-      <UsMetrics snapshot={snapshot}/>
+      <UsMetrics metrics={snapshot.metrics}/>
       <section id="system-country-comparison" tabIndex={-1} className={`${panel} scroll-mt-24`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">국가 비교</h2>
+          <h2 className="font-semibold">국가 비교{snapshot.comparisonNote && <span className="text-xs font-normal text-slate-400">{snapshot.comparisonNote}</span>}</h2>
           <select aria-label="기준연도" className="rounded border border-slate-600 bg-slate-900 p-1.5 text-xs text-slate-300" value={year} onChange={event => setYear(Number(event.target.value))}>
             {years.map(y => <option key={y} value={y}>{y}년</option>)}
           </select>

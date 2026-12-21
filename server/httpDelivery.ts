@@ -78,6 +78,8 @@ export function serveBuiltApp(app: express.Express, distPath: string) {
     });
   });
   app.use('/assets', express.static(assetsDir, { immutable: true, maxAge: '365d', index: false }));
+  // A missing chunk is never a client-side route. Do not return HTML as a script.
+  app.use('/assets', (_req, res) => { res.status(404).set('Cache-Control', 'no-store').end(); });
   app.use(express.static(distPath, {
     index: false,
     setHeaders: (res, file) => { if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); },

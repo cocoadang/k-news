@@ -147,11 +147,7 @@ export default function App() {
       if (!(target instanceof HTMLElement) || !main.contains(target)) return false;
       target.scrollIntoView({ block: 'start' });
       target.focus({ preventScroll: true });
-      if (target.matches('button, summary')) {
-        const expanded = target.getAttribute('aria-expanded') === 'true'
-          || (target.matches('summary') && target.parentElement instanceof HTMLDetailsElement && target.parentElement.open);
-        if (target.hasAttribute('data-open-from-search') && !expanded) target.click();
-      }
+      if (target.matches('button[data-open-from-search]:not([aria-expanded="true"])')) target.click();
       setSearchAnchor(undefined);
       return true;
     };

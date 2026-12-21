@@ -476,7 +476,10 @@ export function BacktestSection({bt, variant, setVariant}: {bt: Backtest; varian
         };
       })}/></div>
     <div className="mt-4"><LineChart key={variant} lines={lines} yFormat={v => won(v)} ariaLabel={t('백테스트 자산 곡선', 'Backtest equity curve')}/></div>
-    <details open className="mt-3 rounded-lg border border-slate-800 p-3"><summary id="strategy-start-years" data-open-from-search className="cursor-pointer scroll-mt-24 text-sm font-semibold text-slate-200">{t('매년 1월 시작 결과', 'Starting each January')} ({bt.startRange[0]}–{bt.startRange[1]})</summary>
+    <section aria-labelledby="strategy-start-years" className="mt-3 rounded-lg border border-slate-800 p-3">
+      <h3 id="strategy-start-years" tabIndex={-1} className="scroll-mt-24 text-sm font-semibold text-slate-200">
+        {t('매년 1월 시작 결과', 'Starting each January')} ({bt.startRange[0]}–{bt.startRange[1]})
+      </h3>
       <div className="mt-3"><ComparisonTable head={[t('전략', 'Strategy'), t('시작연도 평균', 'Avg by start yr'), t('최악 낙폭', 'Worst DD'), t('5년 평균', '5-yr avg'), t('5년 최저', '5-yr min'), t('5년 QQQ 이김', 'Beat QQQ (5-yr)')]}
         shortHead={[t('전략', 'Strategy'), t('시작 평균', 'Start avg'), t('최악 낙폭', 'Worst DD'), t('5년 평균', '5y avg'), t('5년 최저', '5y min'), t('QQQ 초과', 'Beat QQQ')]}
         columnWidths={['w-[19%] sm:w-[22%]']}
@@ -496,14 +499,17 @@ export function BacktestSection({bt, variant, setVariant}: {bt: Backtest; varian
           key: r.year, title: r.year,
           cells: historicalCells(order.map(k => r[k]?.[0]), order.map(k => r[k]?.[0] == null ? undefined : r[k][1])),
         }))}/></div>
-    </details>
-    <details open className="mt-2 rounded-lg border border-slate-800 p-3"><summary id="strategy-five-year" data-open-from-search className="cursor-pointer scroll-mt-24 text-sm font-semibold text-slate-200">{t('5년 보유 구간별 결과', '5-year holding windows')} ({lang === 'en' ? `starts ${bt.fiveRange[0]}–${bt.fiveRange[1]}` : `${bt.fiveRange[0]}~${bt.fiveRange[1]}년 시작`})</summary>
+    </section>
+    <section aria-labelledby="strategy-five-year" className="mt-2 rounded-lg border border-slate-800 p-3">
+      <h3 id="strategy-five-year" tabIndex={-1} className="scroll-mt-24 text-sm font-semibold text-slate-200">
+        {t('5년 보유 구간별 결과', '5-year holding windows')} ({lang === 'en' ? `starts ${bt.fiveRange[0]}–${bt.fiveRange[1]}` : `${bt.fiveRange[0]}~${bt.fiveRange[1]}년 시작`})
+      </h3>
       <div className="mt-3"><ComparisonTable historical head={[t('구간', 'Window'), ...order.map(k => label(k))]}
         shortHead={[t('구간', 'Window'), ...order.map(strategyShortName)]} columnWidths={['w-[24%] sm:w-[20%]']}
         rows={bt.fiveYear.map(r => ({
           key: r.year, title: `${r.year}~${r.year + 5}`,
           cells: historicalCells(order.map(k => r[k]), order.map(k => r.mdd?.[k])),
         }))}/></div>
-    </details>
+    </section>
   </section>;
 }

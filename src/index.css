@@ -72,8 +72,6 @@ html:has(.detail-dialog[open]) {overflow:hidden;scrollbar-gutter:stable;}
   .strategy-menu .strategy-card{padding:12px;}
   .strategy-menu .strategy-card>h2{line-height:1.5;}
   .strategy-menu .mt-4{margin-top:12px;}
-  .strategy-menu summary{min-height:44px;align-content:center;line-height:1.5;}
-  .strategy-menu details{padding:8px 12px;}
   .strategy-menu [aria-label="시작 시점"],.strategy-menu [aria-label="Start point"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
   .strategy-menu button{min-height:44px;justify-content:center;white-space:normal;padding:8px;font-size:13px;line-height:1.5;}
   .strategy-table{max-width:calc(100% + 8px);overscroll-behavior-x:contain;}

@@ -351,7 +351,7 @@ test('article rating is visible without a disclosure, hashtags or discovery time
   assert.doesNotMatch(html, /<details|<summary|#NVIDIA|최초 발견|오전 7:05/);
 });
 
-test('both backtest tables open by default and keep their search targets', async () => {
+test('both backtest tables are permanent sections with searchable headings', async () => {
   const { BacktestSection } = await import('./components/StrategyMenu');
   const html = renderToStaticMarkup(createElement(BacktestSection, {
     variant: 'sample', setVariant() {},
@@ -363,8 +363,9 @@ test('both backtest tables open by default and keep their search targets', async
       startYears: [{year: 2008, qqq: [12, -23]}], fiveYear: [{year: 2021, qqq: 15}],
     },
   }));
-  assert.match(html, /<details open=""[^>]*><summary id="strategy-start-years"[^>]*>매년 1월 시작 결과 .*?12\.00%/s);
-  assert.match(html, /<details open=""[^>]*><summary id="strategy-five-year"[^>]*>5년 보유 구간별 결과 .*?2021~2026.*?15\.00%/s);
+  assert.doesNotMatch(html, /<details|<summary|data-open-from-search/);
+  assert.match(html, /<h3 id="strategy-start-years"[^>]*>매년 1월 시작 결과 \(2008–2023\)<\/h3>.*?12\.00%/s);
+  assert.match(html, /<h3 id="strategy-five-year"[^>]*>5년 보유 구간별 결과 \(2008~2021년 시작\)<\/h3>.*?2021~2026.*?15\.00%/s);
 });
 
 test('strategy values overlay the chart without adding a row below it', async () => {

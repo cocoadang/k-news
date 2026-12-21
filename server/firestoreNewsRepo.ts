@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { getIsFirestoreAvailable, handleFirestoreError, initFirestore } from './firestoreConnection';
 import { computeUrlHash, computeNormalizedTitle, sanitizeForFirestore, stripTelegramLifecycleFields } from './firestoreValues';
 import { TELEGRAM_LIFECYCLE_KEYS, type NewsEvent, type RawArticle } from './types';
-import { currentScreen, hasLegacyScore, matchesReviewTarget, reviewedScreen, screenPatch } from './screeningAnalysis';
+import { screeningEvidenceKey, currentScreen, hasLegacyScore, matchesReviewTarget, reviewedScreen, screenPatch } from './screeningAnalysis';
 import { retryResult } from './analysisAutoRetry';
 import reviewArchive from './reviewedNews20261221.json';
 import targets from './reviewedNewsTargets20261221.json';
@@ -24,29 +24,56 @@ function readReviewProgress(raw: Record<string,unknown> | undefined) {
 }
 
 
-// Temporary, bounded release migration. Runs before the process loads any
-// feed cache, never from an HTTP handler. No analysis or delivery workers.
+// A second human review of the seven rows whose corroborating sources changed.
+// Keep the original manifest/checkpoint immutable. Bind each correction to both
+// the news ID and the entire updated screening input, not just a title.
+const corrections = new Map<string, { key:string; row:(string|number)[] }>([
+  ['evt-1797825925916-gdcvy', { key:'4d8471522d5bc6a6e1b4a654', row:[1,"aapl","0","에어팟 맥스 2의 399달러 할인 판매만으로 애플의 출고가나 이익 변화를 판단하기 어렵습니다."] }],
+  ['evt-1797825919326-5dkth', { key:'f37ff7d466a6cdf88c9490e1', row:[3,"spacex","-","발사대 문제와 악천후로 스타십 16차 시험 비행이 미뤄져 성능 검증 일정에 차질이 생겼습니다."] }],
+  ['evt-1797825923515-uonjt', { key:'1ad8c839cf00adc3d91f2167', row:[2,"meta","-","메타가 영국 온라인 안전법 과징금 관련 소송에서 패소해 규제 부담을 덜지 못했습니다."] }],
+  ['evt-1797782763139-nrjvk', { key:'aec54af56012a0cf61f79455', row:[3,"meta","0","뮤즈 대화를 맞춤 광고에 활용하면 타기팅이 개선될 수 있지만 매출 효과와 개인정보 보호 부담은 불분명합니다."] }],
+  ['evt-1797782746335-7e2g1', { key:'12515db7338ed3dd6d9afaa3', row:[1,"msft","0","코파일럿 목록에 앱헥스 플러그인이 올라왔지만 실제 도입 규모나 매출 기여도는 확인되지 않았습니다."] }],
+  ['evt-1797804324199-349g4', { key:'c3ce91dee83d4cd1471beaa4', row:[3,"tsla","+","보도된 판매 조건대로라면 테슬라는 사이버캡을 판매한 뒤에도 월 299달러의 구독 매출을 얻을 수 있습니다."] }],
+  ['evt-1797631231466-huziz', { key:'f3787c3ecaa4587c1a2b75f5', row:[1,"spacex,tsla","00","슈퍼헤비 부스터 24가 케네디 우주센터 발사 전 시험을 위해 이동했으며 시험 결과는 아직 확인되지 않았습니다.","부스터의 발사대 이동이 테슬라 사업에 직접 영향을 준다는 근거는 없습니다."] }],
+]);
+
 export async function finishDec21Review() {
   const service = 'spacex-intelligence-news-monitor';
-  const end = Date.parse('2026-12-22T00:00:00Z');
+  const end = Date.parse('2026-12-23T15:00:00Z');
   if (process.env.NODE_ENV !== 'production' || process.env.K_SERVICE !== service ||
       !process.env.K_REVISION?.startsWith(service + '-gh-') || Date.now() >= end ||
       reviewJob !== 'news-20261221-716cc34204100902' || targets.length !== 1288) return;
   const fs = initFirestore();
   if (!fs) throw Error('firestore_unavailable');
   const checkpoint = fs.collection('maintenance').doc(reviewJob);
-  const raw = (await checkpoint.get()).data();
-  if (!raw || raw.audit?.total === targets.length) return;
-  let state = readReviewProgress(raw);
-  if (state.cursor < 256) return;
-  const deadline = Math.min(Date.now() + 90_000, end);
-  for (let i = 0; i < 33 && state.remaining; i++) {
-    if (Date.now() >= deadline) return;
-    const { progress } = await firestoreNewsRepo.persistReviewPage(new Date());
-    if (progress.cursor <= state.cursor) throw Error('review_stalled');
-    state = progress;
-  }
-  if (state.remaining) return;
+  const deadline = Math.min(Date.now() + 60_000, end);
+  const auditNeeded = await fs.runTransaction(async tx => {
+    const raw = (await tx.get(checkpoint)).data();
+    if (!raw || raw.audit?.total !== targets.length || raw.audit?.verified !== 1281) return false;
+    const state = readReviewProgress(raw);
+    if (state.remaining) return false;
+    if (raw.corrected === corrections.size && state.saved === targets.length) return true;
+    if (state.changed !== corrections.size || state.saved !== targets.length - corrections.size) return false;
+    const docs = await tx.getAll(...Array.from(corrections.keys(), id => fs.collection('events').doc(id)));
+    const byId = new Map(docs.map(doc => [doc.id,doc]));
+    const now = new Date();
+    for (const [id,review] of corrections) {
+      const doc = byId.get(id);
+      if (!doc?.exists || !targets.some(([target]) => id === target)) throw Error('missing_review_target');
+      const event = { ...doc.data(), id } as NewsEvent;
+      if (event.analysisStatus !== 'screened' || !event.screening || event.screening.companyImpacts ||
+          event.telegramDispatchStatus === 'sending' || event.analysisAutoRetry ||
+          screeningEvidenceKey(event) !== review.key) throw Error('changed_review_source');
+      const screen = reviewedScreen(event, review);
+      if (!screen) throw Error('protected_review_source');
+      tx.update(doc.ref, sanitizeForFirestore({ ...screenPatch(event,screen,now), updatedAt:now.toISOString() }));
+    }
+    // Commit checkpoint and all seven corrections atomically. A crash before
+    // the independent readback can resume the audit without replaying writes.
+    tx.update(checkpoint, { saved:state.saved+corrections.size, changed:0, corrected:corrections.size });
+    return true;
+  });
+  if (!auditNeeded) return;
 
   // Verify actual stored fields against the archive, independently of the
   // read-time fallback. Keep only aggregate counts on the job document.
@@ -61,12 +88,15 @@ export async function finishDec21Review() {
     const byId = new Map(docs.map(doc => [doc.id,doc]));
     for (const [id,key] of page) {
       const doc = byId.get(id);
-      if (!doc?.exists || !archive[key]) continue;
+      const correction = corrections.get(id);
+      const expected = correction?.row ?? archive[key];
+      if (!doc?.exists || !expected) continue;
       const event = { ...doc.data(), id } as NewsEvent;
       const screen = event.screening;
-      if (!screen || !matchesReviewTarget(event) || !currentScreen(event) ||
+      if (!screen || screen.evidenceKey !== (correction?.key ?? key) || !currentScreen(event) ||
+          (correction && screen.score !== expected[0]) ||
           !Number.isInteger(screen.score) || screen.score < 1 || screen.score > 5) continue;
-      const [,ids,codes,...reasons] = archive[key];
+      const [,ids,codes,...reasons] = expected;
       const impacts = screen.companyImpacts!;
       if (typeof codes !== 'string' || screen.reason !== reasons.join(' ')) continue;
       if (ids === '_article'
@@ -88,7 +118,8 @@ export const firestoreNewsRepo = {
     const audit = data?.audit;
     if (!state.remaining && audit?.total === state.total && Number.isInteger(audit.verified) &&
         audit.verified >= 0 && audit.verified <= state.total) {
-      return { ...state, verified:audit.verified, unmatched:state.total-audit.verified };
+      return { ...state, verified:audit.verified, unmatched:state.total-audit.verified,
+        ...(data?.corrected === corrections.size ? {corrected:corrections.size} : {}) };
     }
     return state;
   },

@@ -139,7 +139,9 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
       acquisition:config.mode==='caption_text'?'routed_native_captions_and_ui_import':config.mode,
       summaryModel:config.model,summaryCredentialReady:config.model==='gpt-6-luna'?Boolean(env.OPENAI_API_KEY?.trim()):Boolean(env.GEMINI_API_KEY?.trim()),
       captionProviders:{wallstreet:config.vidiqApproved===true?'vidiq':'disabled',bullbear:config.supadataApproved===true?'supadata_native':'disabled',
-        ...Object.fromEntries(PROGRAMMES.filter(p=>usesYouTubeUiCaptions(p.id)).map(p=>[p.id,'youtube_ui_import']))},automaticCaptionsReady:false}),
+        ...Object.fromEntries(PROGRAMMES.filter(p=>usesYouTubeUiCaptions(p.id)).map(p=>[p.id,
+          p.id==='kimdante'&&config.kimDanteNativeCaptions===true&&config.supadataApproved===true&&env.SUPADATA_API_KEY&&env.YOUTUBE_API_KEY
+            ?'supadata_native_or_youtube_ui_import':'youtube_ui_import']))},automaticCaptionsReady:false}),
     async library(){const db=getFirestore();if(!db)throw Error("store_unavailable");const state=await new FirestoreWallstreetStore(db).read();return {...summaryLibrary(state),ceoScriptQueue:ceoScriptQueue(state,config),...(state.text?.reconciliation?{reconciliation:state.text.reconciliation}:{})};},
     async publicLibrary(){const db=getFirestore();if(!db)throw Error('store_unavailable');return publicSummaryLibrary(await new FirestoreWallstreetStore(db).read(),reviewedVideoSummaries());},
     async sendChannelTest(videoId){

@@ -12,6 +12,7 @@ import {queueCeoTranscript,runCeoVideoStep} from './ceoVideo.mjs';
 import {dailyScheduleSlot} from './schedule.mjs';
 import {renderGroundedBrief} from './groundedSummary.mjs';
 import {safeDiscoveryFailure} from './discoveryError.mjs';
+import {canCheckDante,fetchDanteCaptions,isKimDante,verifiedDanteSource} from './kimDanteCaptions.mjs';
 import {summaryRetryEligible} from './automaticRetry.mjs';
 // Diagnostic version only: deployments never reset a consumed retry allowance.
 export const SUMMARY_FIX_VERSION=8;
@@ -124,7 +125,8 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         if(!programmes.length||programmes.some(p=>c.disabledProgrammes?.includes(p)))throw Error('import_provenance');
         const usesUiCaptions=programmes.some(usesYouTubeUiCaptions);
         const eligibleExpired=usesUiCaptions&&old?.stage==='text_caption_expired'&&!old.transcript&&old.hold==='caption_not_obtained_within_48h';
-        if(old&&old.stage!=='text_waiting'&&!eligibleExpired)return {status:'already_recorded'};
+        const interruptedNative=old&&isKimDante(old)&&old.danteClosed&&old.stage==='text_review_required'&&old.hold==='caption_outcome_unknown_no_retry'&&!old.transcript;
+        if(old&&old.stage!=='text_waiting'&&!eligibleExpired&&!interruptedNative)return {status:'already_recorded'};
         const transcript=parseUiTranscript(text.replace(/\r\n/g,'\n'),verifiedVideo);
         if(usesUiCaptions&&(transcript.length<20||transcript[0].start>90||transcript.at(-1).start<verifiedVideo.durationSeconds-90))throw Error('incomplete_transcript');
         s.videos[videoId]={video:verifiedVideo,programmes,recipient:c.recipient,stage:'text_summary',transcript,
@@ -214,6 +216,13 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         let supadataLimitReached=false, vidiqLimitReached=false;
         let metadataHeld=0;
         const allRows=Object.values(s.videos);
+        // The scheduled job already reconciles seven days of public uploads.
+        // Give other programmes first access to their existing caption/summary budgets.
+        const danteEnabled=!fastLane&&!manualRunId&&c.kimDanteNativeCaptions===true&&c.supadataApproved===true&&
+          c.summaryApproved===true&&c.combinedTokenCapVerified===true&&supadata&&summarizer&&verifyDiscoveredVideo;
+        let danteChecks=0,danteRequested=false;
+        if(danteEnabled)allRows.sort((a,b)=>Number(isKimDante(a))-Number(isKimDante(b))||
+          (isKimDante(a)?b.video.publishedAt-a.video.publishedAt:0));
         const rows=fastLane?(clock()-now>45_000?[]:allRows.filter(r=>r.stage==='text_summary'&&r.source?.method==='youtube_ui'&&r.source.videoId===r.video?.id&&
           /^[a-f0-9]{64}$/.test(r.source.sha256||'')&&r.video.visibility==='public'&&r.video.status==='completed'&&
           r.video.isShort===false&&r.video.isRebroadcast===false&&
@@ -310,7 +319,11 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           }
           // One later-run correction, never an immediate retry or a version-bump
           // reset. Unknown paid outcomes and already-used allowances stay held.
-          if(usesUiCaptions&&r.source?.method!=='youtube_ui')continue;
+          if(danteEnabled&&!danteRequested&&danteChecks<3&&canCheckDante(r,now)){
+            danteChecks++;
+            danteRequested=await fetchDanteCaptions({r,s,c,now,save,verifyDiscoveredVideo,supadata});
+          }
+          if(usesUiCaptions&&r.source?.method!=='youtube_ui'&&!verifiedDanteSource(r))continue;
           const automaticRetry=summaryRetryEligible(r,c,now);
           if(r.stage==='text_summary'||automaticRetry){
             if(c.summaryApproved!==true||!summarizer||c.combinedTokenCapVerified!==true){r.hold='text_summary_approval_or_verified_cap_required';continue;}

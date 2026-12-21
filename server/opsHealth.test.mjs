@@ -128,3 +128,19 @@ test('CEO caption usage is separate from extraction and only aggregate diagnosti
   assert.equal(x.scriptPublishedThisMonth,1);assert.equal(x.httpFailedThisMonth,1);
   assert.equal(JSON.stringify(r).includes('private sample'),false);
 });
+
+test('Kim Dante overdue alert spans retries and clears on publication, including transcript reviews', () => {
+  const row = (id, hours, stage = 'text_waiting') => ({
+    video: { id }, programmes: ['kimdante'], firstSeen: now - hours * 3600_000, stage,
+  });
+  const youtube = { videos: {
+    checked: row('3yGgf4cMaJM', 10), fresh: row('12345678900', 5),
+    old: row('12345678901', 90), due: row('12345678902', 6, 'text_summary'),
+    gone: row('12345678903', 170), done: row('12345678904', 7, 'sent'),
+  }};
+  const health = () => buildOpsHealth({ now, lastPollTime: at(1), youtube });
+  assert.deepEqual(health().youtube.overdueKimDante, ['12345678901','12345678902']);
+  assert.deepEqual(health().issues, ['김단테 요약 6시간 이상 미게시 2건']);
+  youtube.videos.old.stage = youtube.videos.due.stage = 'sent';
+  assert.deepEqual(health().issues, []);
+});

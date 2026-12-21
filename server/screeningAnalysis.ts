@@ -42,9 +42,9 @@ export function matchesReviewTarget(event: NewsEvent): boolean {
   catch { return false; }
 }
 const signs = new Map<string,InvestmentImpact>([['+','positive'],['-','negative'],['0','neutral']]);
-export function reviewedScreen(event: NewsEvent): Screen | undefined {
+export function reviewedScreen(event: NewsEvent, correction?: { key:string; row:(string|number)[] }): Screen | undefined {
   const key = screeningEvidenceKey(event);
-  const row = reviews[key];
+  const row = correction ? (correction.key === key ? correction.row : undefined) : reviews[key];
   if (!row || event.analysisStatus === 'completed' || (!event.analysisStatus && event.importance > 0) ||
       event.isSentToTelegram || event.telegramDispatchStatus === 'sent' || !mayResumeAnalysis(event) ||
       (event.analysisRetryCount || 0) >= 3 ||
@@ -58,7 +58,7 @@ export function reviewedScreen(event: NewsEvent): Screen | undefined {
       reasons.length !== codes.length || !reasons.every(validReason)) return;
   const companyImpacts = targets.map((company,i) => ({...company, impact:signs.get(codes[i])!, rationale:reasons[i]}));
   return {
-    score, evidenceKey:key, evaluatedAt:reviewArchive.evaluatedAt, uncertain:true,
+    score, evidenceKey:key, evaluatedAt:correction ? '2026-12-21T23:43:00.000Z' : reviewArchive.evaluatedAt, uncertain:true,
     reason:reasons.join(' '), companyImpacts,
     ...(!targets.length ? { impact:signs.get(codes[0])! } : {}),
   };

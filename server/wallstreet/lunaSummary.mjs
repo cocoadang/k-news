@@ -1,3 +1,4 @@
+import {INVESTING_CHANNELS} from './programmes.mjs';
 import {aiCacheMetric} from '../costAiTelemetry.mjs';
 import {summarizeDigest} from './digestSummary.mjs';
 import {createHash} from 'node:crypto';
@@ -15,7 +16,9 @@ const MAX_AUDIT_ITEMS=64;
 const auditSchema=object({checks:{type:'array',items:check,maxItems:MAX_AUDIT_ITEMS}});
 // Preserve the exact existing schema/cache key for smaller completed audits.
 const smallAuditSchema=object({checks:{type:'array',items:check,maxItems:32}});
-export const EXTRACT_INSTRUCTION='Extract every distinct important news item in this supplied segment of a briefing about the previous US market session. Keep companies, indicators and policy events separate; do not force a topic count, merge unrelated news or pad with chatter/ads. Write concise Korean titles and 2-4 sentence summaries. kind=reported for what the broadcast reports, outlook for interpretation/prediction. Preserve attribution, conditions, uncertainty and conflicting views. Use only supplied evidenceIds (at most 12, within 12 consecutive IDs); include enough evidence for the actor and caveats. Do not guess unclear names/numbers or add outside facts. Title is a hint, not evidence. Empty items is allowed for chatter. Return the required JSON.';
+const EXTRACTION_RULES=' Write concise Korean titles and 2-4 sentence summaries. kind=reported for what the broadcast reports, outlook for interpretation/prediction. Preserve attribution, conditions, uncertainty and conflicting views. Use only supplied evidenceIds (at most 12, within 12 consecutive IDs); include enough evidence for the actor and caveats. Do not guess unclear names/numbers or add outside facts. Title is a hint, not evidence. Empty items is allowed for chatter. Return the required JSON.';
+export const EXTRACT_INSTRUCTION='Extract every distinct important news item in this supplied segment of a briefing about the previous US market session. Keep companies, indicators and policy events separate; do not force a topic count, merge unrelated news or pad with chatter/ads.'+EXTRACTION_RULES;
+const DANTE_INSTRUCTION='Extract the distinct substantive points in this Korean investing commentary. Separate the creator’s main thesis, evidence, counterarguments, risks and conditional outlook when present. A single subject may have multiple distinct arguments. Do not pad with chatter or advertising.'+EXTRACTION_RULES;
 export const REVIEW_INSTRUCTION='Audit EVERY draft against its coreIds and relatedIds. Read later blocks for corrections, disagreement, missing conditions and attribution changes. A literal name nearby is not proof of attribution. Reject unsupported implications, names/numbers, ads, contextless claims or lost uncertainty. Check reported/outlook classification; recommend outlook for interpretation or forecasts. counterStatus=clear only after checking supplied context, qualifies for a material missing caveat (cite sourceIds), uncertain when evidence is insufficient. This is broadcast-grounding, not external fact checking. Mark a semantic duplicate with duplicateOf=an earlier draft index; otherwise null. Do not rewrite or add facts. Return one check per draft in order; reason at most 40 Korean characters.';
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const SOURCE_DETAIL_RULES=' Names, Latin words, abbreviations and quantities must use the literal spelling in the cited blocks (whitespace and Latin case may differ). Never convert a Korean phrase into an absent English abbreviation, normalize a corrupted ASR name, or expand an unclear number. If a peripheral detail is unclear, OMIT it and retain the supported core claim with generic attribution. Keep distinct subtopics and presenter views separate; never pad a count. For a supported short broadcast, cover its distinct news, opposing view and conditional outlook where present.';
@@ -70,9 +73,10 @@ export function lunaSummarizer({client,approved=false,acceptMinimumItems=3,teleg
   }
   try{
    const candidates=[],rejected=[];
+   const dante=INVESTING_CHANNELS.some(p=>p.id==='kimdante'&&p.channelId===video?.channelId);
    for(let k=0;k<windows.length;k++){
     const window=windows[k];
-    const part=await call('extract_'+k,EXTRACT_INSTRUCTION,{title:video?.title||'',segment:k+1,segments:windows.length,blocks:compactBlocks(window)},candidatesSchema,windows.length>1?2400:4200);
+    const part=await call('extract_'+k,dante?DANTE_INSTRUCTION:EXTRACT_INSTRUCTION,{title:video?.title||'',segment:k+1,segments:windows.length,blocks:compactBlocks(window)},candidatesSchema,windows.length>1?2400:4200);
     if(!Array.isArray(part?.items)||part.items.length>32)throw Error('grounded_shape');
     // Reject cross-window IDs before global grounding. Empty segments are valid.
     const allowed=new Set(window.map(b=>b.id));
@@ -143,7 +147,7 @@ export function lunaSummarizer({client,approved=false,acceptMinimumItems=3,teleg
    }
    if(kept.length<floor)throw Error('insufficient_context_reviewed_items');
    const result=acceptVerification(kept.map(x=>x.item),{checks:kept.map((x,index)=>({...x.check,index}))});
-   if(telegramDigestApproved){
+   if(telegramDigestApproved&&!dante){
     try{result.telegramDigest=await summarizeDigest(result.items,call);}
     catch{result.telegramDigest={verified:false};}
    }

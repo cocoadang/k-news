@@ -97,6 +97,13 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
         };
       });
     const uiPending = recent.filter(r => r.stage === 'text_waiting' && r.hold === 'youtube_ui_transcript_pending');
+    // Keep unprocessed Kim Dante uploads visible for the whole catch-up window,
+    // including records outside the dashboard's general 72-hour activity sample.
+    const overdue = Object.values(youtube.videos || {}).filter(r =>
+      !config.disabledProgrammes?.includes('kimdante') && r.programmes?.includes('kimdante') &&
+      !REVIEWED_IDS.has(r.video?.id) && !DONE.includes(r.stage) &&
+      Number.isFinite(r.firstSeen) && now - r.firstSeen >= 6 * H && now - r.firstSeen <= 7 * 24 * H);
+    if (overdue.length) issues.push(`김단테 요약 6시간 이상 미게시 ${overdue.length}건`);
     const failed = recent.filter(r => r.stage === 'text_review_required' || /expired|failed/.test(r.stage || ''));
     if (failed.length) issues.push(`유튜브 요약 실패/보류 ${failed.length}건`);
     const iso = new Date(now).toISOString();
@@ -119,6 +126,7 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
       automaticRetry: {enabled:config.automaticSummaryRetryOnce===true,limit:1,
         recovered:recent.filter(r=>youtube.videos[r.id]?.summaryAutoRetry?.status==='recovered').length,
         reviewRequired:recent.filter(r=>!r.reviewedPublished && ['review_required','inflight'].includes(youtube.videos[r.id]?.summaryAutoRetry?.status)).length},
+      overdueKimDante: overdue.map(r => r.video?.id).filter(id => /^[\w-]{11}$/.test(id || '')),
       recent, counts: {
         done: recent.filter(r => DONE.includes(r.stage)).length, active: recent.filter(r => ACTIVE.includes(r.stage)).length, failed: failed.length,
         uiTranscriptPending: uiPending.length,

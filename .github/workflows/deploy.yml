@@ -18,10 +18,10 @@ on:
         type: boolean
         default: false
       youtube_fast_pilot:
-        description: 'Separate YouTube pilot action. Leave none for ordinary deployment'
+        description: 'Disable a prior pilot, or leave none for ordinary deployment'
         type: choice
         default: none
-        options: [none, activate, disable]
+        options: [none, disable]
 permissions:
   contents: read
 jobs:
@@ -71,7 +71,7 @@ jobs:
 
   deploy:
     needs: validate
-    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.youtube_fast_pilot == 'none' || (!inputs.update_collection_schedule && contains(fromJSON('["activate","disable"]'), inputs.youtube_fast_pilot)))
+    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.youtube_fast_pilot == 'none' || (!inputs.update_collection_schedule && inputs.youtube_fast_pilot == 'disable'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     concurrency:

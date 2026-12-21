@@ -13,15 +13,15 @@ const p=PROGRAMMES.find(x=>x.id==='wisdomtooth');
 const makeVideo=(id,publishedAt,extra={})=>({id,title:'검증 대상 일반 영상',description:'',publisher:p.name,
  channelId:p.channelId,publishedAt,durationSeconds:600,status:'completed',visibility:'public',isShort:false,isRebroadcast:false,...extra});
 
-test('optional fast job uses the same authentication gate and invalidates the public cache only after a public publication',async()=>{
+test('optional fast job uses a separate authentication gate and invalidates the public cache only after a public publication',async()=>{
  const app={get(){},post(path,...f){this[path]=f;}},job=()=>{},calls=[];
- registerWallstreetRoutes(app,{verifyAdmin:()=>{},verifyJob:job,onRunFinished:()=>calls.push('cache'),
+ registerWallstreetRoutes(app,{verifyAdmin:()=>{},verifyJob:()=>{},verifyFastJob:job,onRunFinished:()=>calls.push('cache'),
   runtime:{fastLaneClockMatches:v=>v==='approved-clock',run:async o=>{calls.push(o);return {published:calls.length===2?1:0};}}});
  const [seen,handler]=app['/api/jobs/youtube-fast'];assert.equal(seen,job);
- const response={setHeader(){},json(){},status(){return this;}};
+ const response={locals:{fastJob:{probe:false,runId:'123'}},setHeader(){},json(){},status(){return this;}};
  await handler({},response);
  await handler({get:()=> 'approved-clock'},response);await handler({get:()=> 'approved-clock'},response);
- assert.deepEqual(calls,[{fastLane:true},{fastLane:true},'cache']);
+ assert.deepEqual(calls,[{fastLane:true,fastRunId:'123'},{fastLane:true,fastRunId:'123'},'cache']);
 });
 
 test('fast lane preserves the normal slot, retains caption-pending rows, rejects nonregular or wrong-channel metadata, and summarizes only the newest ready UI caption',async()=>{
@@ -47,7 +47,7 @@ test('fast lane preserves the normal slot, retains caption-pending rows, rejects
       makeVideo(ids.wrong,now-1000,{channelId:PROGRAMMES[0].channelId})]:[];}},
   summarizer:{summarize:async ({video,deadlineAt})=>{assert.equal(deadlineAt,now+150_000);summaries.push(video.id);return {items:transcript.map(({text},segment)=>({text,quote:text,segment,kind:'outlook',speaker:'host'}))};}}};
  const runtime=()=>createTextRuntime(dependencies);
- const first=await runtime().run({fastLane:true});
+ const first=await runtime().run({fastLane:true,fastRunId:'1234'});
  assert.equal(first.discovered,1);assert.equal(first.transcriptPending,1);assert.equal(first.published,1);
  assert.equal(state.videos[ids.pending].stage,'text_waiting');
  assert.equal(state.videos[ids.newer].stage,'sent');
@@ -60,6 +60,7 @@ test('fast lane preserves the normal slot, retains caption-pending rows, rejects
  const before=fetches;assert.equal((await runtime().run({fastLane:true})).status,'fast_lane_throttled');assert.equal(fetches,before);
  state.videos.testMetaBad=row('testMetaBad',now-90000);
  now+=15*60_000;
+ assert.equal((await runtime().run({fastLane:true,fastRunId:'1234'})).status,'fast_run_already_recorded');
  const second=await runtime().run({fastLane:true});assert.equal(second.discovered,0);assert.equal(second.metadataHeld,1);assert.equal(second.published,0);
  now+=15*60_000;
  const third=await runtime().run({fastLane:true});assert.equal(third.published,1);

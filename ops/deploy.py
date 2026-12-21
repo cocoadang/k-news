@@ -34,7 +34,8 @@ fast_flag='KNEWS_YOUTUBE_FAST_LANE_ENABLED'
 fast_deadline='KNEWS_YOUTUBE_FAST_PILOT_ENDS_AT_MS'
 fast_keys={fast_flag,fast_deadline}
 pilot_ends_at=None
-if fast_action not in ('none','activate','disable'):raise SystemExit('Invalid optional rollout action')
+if fast_action=='activate':raise SystemExit('Legacy pilot activation is disabled; require isolated OIDC validation and separate approval')
+if fast_action not in ('none','disable'):raise SystemExit('Invalid optional rollout action')
 if fast_action!='none':
  run_id=os.environ.get('GITHUB_RUN_ID','')
  if not re.fullmatch(r'[0-9]{1,12}',run_id):raise SystemExit('Invalid workflow run ID')
@@ -101,10 +102,6 @@ try:
   assert request(base+'/api/admin/wallstreet/status')[0]==401
  smoke(candidate)
  if os.environ.get('KNEWS_VERIFY_MIGWAJANG_PORTRAIT')=='true':verify_migwajang_portrait(candidate)
- if fast_action=='activate':
-  from youtube_fast_clock import CloudRead, find_poll, probe
-  pilot_target=find_poll(CloudRead(),before)
-  probe(candidate,pilot_target,expected='ready_read_only')
  promoted=True # Restore stable traffic even when the promotion response is uncertain.
  run(['run','services','update-traffic',S,'--region='+R,'--to-revisions='+revision+'=100'])
  final=service();smoke(final['status']['url'])

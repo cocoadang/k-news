@@ -900,8 +900,6 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
 }
 
 async function startServer() {
-  const { finishDec21Review } = await import('./server/firestoreNewsRepo');
-  await finishDec21Review().catch(() => console.warn('[review] Resume from the last committed page on the next run.'));
   const app = createServerApp();
   const PORT = Number(process.env.PORT) || 3000;
 

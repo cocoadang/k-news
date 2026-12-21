@@ -16,7 +16,7 @@ import { sendPublicEventToTelegram as sendEventToTelegram, handleTelegramCommand
 import { analyzeArticleWithGemini, suggestCompanyKeywords, runTwoStageAnalysis } from './server/geminiAnalyzer';
 import { rollbackCompanyKeywords,executeWeeklyCompanyRenewal,getRecentCompanyArticlesForRenewal } from './server/companyRenewal';
 import {runApprovedKeywordTest} from './server/approvedKeywordTest.mjs';
-import { projectEventAnalysisStatus } from './server/newsNoiseFilter';
+import { publicNewsEvent } from './server/screeningAnalysis';
 import { getMarketCapHeadline, withMarketCapHeadlines } from './server/marketCapHeadlines';
 import { isCompanyNews } from './shared/marketCapCompanies';
 import { createCeoRouter, createCeoRuntime, translatePendingHeadlines, translatePendingXPosts } from './server/ceo/routes';
@@ -532,7 +532,7 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
   // 4. Events List (Public read, filtered)
   // 뉴스 목록: 필터 없는 기본 목록(화면이 12초마다 부름)은 미리 압축한 응답을 10초 보관 + CDN 15초 → 매번 수 MB 직렬화·압축하지 않음
   const listEvents = async (q: Record<string, unknown>) => {
-    let events = (await db.getEventsForRead()).map(e => projectEventAnalysisStatus(e));
+    let events = (await db.getEventsForRead()).map(publicNewsEvent);
     events = withMarketCapHeadlines(events, db.getCompanies());
     const { company, category, minImportance, impact, query, onlyImportant, telegramSent } = q as Record<string, any>;
 
@@ -553,7 +553,14 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
     }
 
     if (impact && impact !== 'all') {
-      events = events.filter(e => e.impact === impact);
+      events = events.filter(e => {
+        if (e.analysisStatus === 'skipped') return false;
+        const detailed = e.analysisStatus === 'completed';
+        const rows = detailed ? e.companyImpacts : e.screening?.companyImpacts;
+        if (rows?.length) return rows.some(row => row.impact === impact &&
+          (!company || company === 'all' || row.companyId.toLowerCase() === String(company).toLowerCase()));
+        return (detailed ? e.impact : e.screening?.impact) === impact;
+      });
     }
 
     if (onlyImportant === 'true') {
@@ -575,6 +582,7 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
         e.summaryBulletPoints.some(b => b.toLowerCase().includes(q)) ||
         e.relatedCompanies?.some(c => c.toLowerCase().includes(q)) ||
         e.companyImpacts?.some(ci => ci.companyName.toLowerCase().includes(q) || ci.rationale.toLowerCase().includes(q)) ||
+        e.screening?.companyImpacts?.some(ci => ci.rationale.toLowerCase().includes(q)) ||
         e.relatedBusinesses.some(b => b.toLowerCase().includes(q)) ||
         e.primarySource.name.toLowerCase().includes(q)
       );
@@ -725,7 +733,7 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
     if (!rawEvent) {
       return res.status(404).json({ error: 'Event not found' });
     }
-    const event = projectEventAnalysisStatus(rawEvent);
+    const event = publicNewsEvent(rawEvent);
     res.json(event);
   });
 

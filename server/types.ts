@@ -127,7 +127,12 @@ export interface NewsEvent {
   analyzedByGemini: boolean;
   geminiModelUsed?: string;
   analysisStatus?: 'pending' | 'completed' | 'failed' | 'skipped' | 'screened';
-  screening?: { score: number; reason: string; uncertain: boolean; evidenceKey: string; evaluatedAt: string };
+  matchedCompanyIds?: string[];
+  screening?: {
+    score: number; reason: string; uncertain: boolean; evidenceKey: string; evaluatedAt: string;
+    companyImpacts?: CompanyImpactItem[];
+    impact?: InvestmentImpact; // Only for news without an identified company
+  };
   analysisDeferredReason?: string;
   skipReason?: string;
   analysisRetryCount?: number;

@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { NewsEvent } from '../types';
 import { useLang } from '../i18n';
 import { newsArticle, newsCompanyDisplayName, newsSummaryPoints } from '../newsFeed';
-import { newsCompanyImpacts } from '../newsImpact';
+import { groupImpactReasons, newsCompanyImpacts } from '../newsImpact';
 import { newsCompanyMatchesText } from '../../shared/marketCapCompanies';
 
 interface EventCardProps {
@@ -54,7 +54,10 @@ export const EventCard: React.FC<EventCardProps> = ({ event, onOpenDetail }) => 
     .slice(0, 3)
     .map(newsCompanyDisplayName)
     .join(' · ');
-  const summary = newsSummaryPoints(event)[0] || (event.analysisStatus === 'completed' ? event.whyItMatters : undefined);
+  const reasons = groupImpactReasons(impacts);
+  const summary = reasons.size
+    ? [...reasons].map(([text, rows]) => reasons.size === 1 ? text : rows.map(row => row.name).join(' · ') + ' — ' + text).join(' · ')
+    : newsSummaryPoints(event)[0] || (event.analysisStatus === 'completed' ? event.whyItMatters : undefined);
   return <FeedCard label={companies} impacts={impacts} title={title} summary={summary} onClick={() => onOpenDetail(event)} />;
 };
 

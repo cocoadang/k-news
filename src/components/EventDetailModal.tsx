@@ -1,7 +1,7 @@
 import type { NewsEvent } from '../types';
 import { useLang, categoryLabel } from '../i18n';
 import { newsSummaryPoints, newsArticle } from '../newsFeed';
-import { hasDetailedAnalysis, newsCompanyImpacts } from '../newsImpact';
+import { groupImpactReasons, hasDetailedAnalysis, hasNewsCompanies, newsCompanyImpacts } from '../newsImpact';
 import { DetailDialog } from './DetailDialog';
 
 function Points({ items }: { items: string[] }) {
@@ -19,10 +19,10 @@ export function EventDetailModal({ event, onClose }: { event: NewsEvent | null; 
 
   const { title, source, tier } = newsArticle(event, lang);
   const published = Number.isFinite(Date.parse(source.publishedAt)) ? source.publishedAt : null;
-  const points = newsSummaryPoints(event);
   const analysed = hasDetailedAnalysis(event);
-  const impacts = newsCompanyImpacts(event, lang);
-  const impact = event.investmentImpactExplanation || event.impactRationale;
+  const reasons = groupImpactReasons(newsCompanyImpacts(event, lang));
+  const points = newsSummaryPoints(event).filter(point => !reasons.has(point.trim()));
+  const impact = analysed && (event.investmentImpactExplanation || event.impactRationale);
   const typeLabels = {
     official_announcement: t('공식 1차 발표', 'Official announcement'),
     financial_result: t('실적·재무', 'Financial results'),
@@ -40,25 +40,25 @@ export function EventDetailModal({ event, onClose }: { event: NewsEvent | null; 
     tier2: t('Tier 2 전문지', 'Tier 2 trade press'),
     tier3: t('Tier 3 일반매체', 'Tier 3 general media'),
   };
-  const score = event.analysisStatus === 'screened' && event.screening
+  const score = !analysed && event.screening && event.analysisStatus !== 'skipped'
     ? t('간단 평가', 'Quick score') + ' ' + event.screening.score + '★'
     : event.importance > 0 ? t('중요도', 'Importance') + ' ' + event.importance + '★' : t('미평가', 'Unscored');
 
   return <DetailDialog source={source.name || t('뉴스 피드', 'News feed')} date={published} title={title} onClose={onClose}
     href={source.url}>
     {points.length > 0 && <Points items={points} />}
-    {analysed && (impacts.length || impact) ? <section>
-      <h3>{t('기업별 영향', 'Impact by company')}</h3>
-      {impacts.length ? impacts.map(company =>
-        <div key={company.companyId} className="mb-3">
-          <div className="flex flex-wrap items-baseline gap-x-3">
+    {reasons.size || impact ? <section>
+      <h3>{hasNewsCompanies(event) ? t('기업별 영향', 'Impact by company') : t('영향 평가', 'Impact')}</h3>
+      {reasons.size ? [...reasons].map(([rationale, companies]) =>
+        <div key={rationale} className="mb-3">
+          {companies.map(company => <div key={company.companyId} className="flex flex-wrap items-baseline gap-x-3">
             <strong className="min-w-0 break-words">{company.name} {company.ticker && company.ticker !== company.name && `(${company.ticker})`}</strong>
             <span className={`text-sm font-semibold ${company.color}`}>{company.label}</span>
-          </div>
-          <p>{company.rationale}</p>
+          </div>)}
+          <p>{rationale}</p>
         </div>) : <p>{impact}</p>}
     </section> : null}
-    {analysed && event.whyItMatters && <section>
+    {analysed && event.whyItMatters && !reasons.has(event.whyItMatters.trim()) && <section>
       <h3>{t('왜 중요한가', 'Why it matters')}</h3>
       <p>{event.whyItMatters}</p>
     </section>}

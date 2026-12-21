@@ -5,7 +5,7 @@ import { firestoreRepo, getIsFirestoreAvailable } from './firestore';
 import { getGeminiClient, getGeminiModel } from './newsAnalysisClient';
 import { checkArticleAnalysisEligibility } from './newsNoiseFilter';
 import {
-  screeningEvidenceKey, needsDetailedAnalysis, withinDetailWindow, fairAnalysisOrder,
+  screeningEvidenceKey, currentScreen, hasLegacyScore, screeningPrompt, needsDetailedAnalysis, withinDetailWindow, fairAnalysisOrder,
   priorityAnalysisOrder, parseScreeningBatch, screeningResponseSchema,
 } from './screeningAnalysis';
 import type { RawArticle, NewsEvent } from './types';
@@ -28,7 +28,7 @@ export interface TwoStageOptions {
 
 export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
   const now = options.now || new Date();
-  const summary = { eligible: 0, screened: 0, detailed: 0, failed: 0, excluded: 0,
+  const summary = { eligible: 0, screened: 0, reused: 0, detailed: 0, failed: 0, excluded: 0,
     unassessed: 0, awaitingDetail: 0, screeningCalls: 0, detailedCalls: 0,
     accountedTokens: 0, actualTokens: 0, estimatedCalls: 0, isRateLimited: false, completedEventIds: [] as string[],
     timeBudgetExceeded: false };
@@ -81,42 +81,92 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
     const outstanding = await firestoreRepo.getOutstandingAnalysisEvents();
     for (const event of outstanding) db.syncEventFromCloud(event);
   }
-  let eligible: NewsEvent[] = [];
+  type Screen = NonNullable<NewsEvent['screening']>;
+  const eligible: NewsEvent[] = [];
+  const cache = new Map<string, Screen>();
+  // Continue a previously scheduled detail/retry without spending its one
+  // recovery allowance on a new screening call.
+  const readyForDetail = (e: NewsEvent) => needsDetailedAnalysis(e) &&
+    withinDetailWindow(e, now) && (currentScreen(e) || hasLegacyScore(e));
   for (const event of db.getEvents()) {
     if (options.eventIds && !options.eventIds.includes(event.id)) continue;
-    if (resolved(event) || event.analysisStatus === 'skipped' || !mayResumeAnalysis(event)) continue;
-    // A potentially important screened item must not silently expire in the backlog.
-    const hasValidScreen = event.screening?.evidenceKey === screeningEvidenceKey(event);
-    const eligibility = checkArticleAnalysisEligibility(event, now);
-    if (!eligibility.eligible && !(hasValidScreen && needsDetailedAnalysis(event))) {
+    if (resolved(event) || !mayResumeAnalysis(event)) continue;
+    if (currentScreen(event) && event.analysisStatus !== 'skipped') {
+      cache.set(event.screening!.evidenceKey, event.screening!);
+      eligible.push(event);
+      continue;
+    }
+    // Some score-only rows were automatically marked stale after seven days.
+    // Restore these for light screening only. Preserve deliberate exclusions.
+    const staleScore = !!event.screening && event.skipReason?.startsWith('오래된 기사');
+    if (event.analysisStatus === 'skipped' && !staleScore) continue;
+    const allowStaleScreen = !!options.includeBacklog && !!event.screening;
+    const eligibility = checkArticleAnalysisEligibility(event, now, { allowStaleScreen });
+    if (!eligibility.eligible) {
+      if (event.analysisStatus === 'skipped' || event.analysisStatus === 'screened') continue;
       const saved = await commit(event, { analysisStatus: 'skipped', skipReason: eligibility.details || eligibility.reason });
       if (saved?.analysisStatus === 'skipped') summary.excluded++;
       continue;
     }
-    if ((event.analysisRetryCount || 0) >= 3) continue; // Explicit failure remains visible for manual review.
+    if ((event.analysisRetryCount || 0) >= 3) continue;
     eligible.push(event);
   }
   summary.eligible = eligible.length;
-  // Screening: newest first, only items seen in the last 72h (older unscreened items have lost their news value;
-  // they stay visible as unassessed without extra writes). 16 items per call halves the number of calls.
   const SCREEN_MAX_AGE_MS = 72 * 3600 * 1000, SCREEN_BATCH = 16;
-  // Recent items (72h) first, newest first; then the older backlog (also newest first) when time remains.
-  // Older items are analysed for the record only — Telegram never auto-sends them (see telegram freshness rule).
-  const notScreened = eligible.filter(e => e.screening?.evidenceKey !== screeningEvidenceKey(e));
   const isRecent = (e: NewsEvent) => now.getTime() - (Date.parse(e.firstSeenAt) || 0) <= SCREEN_MAX_AGE_MS;
-  const unassessed = [...fairAnalysisOrder(notScreened.filter(isRecent), 'newest'),
-    ...(options.includeBacklog ? fairAnalysisOrder(notScreened.filter(e => !isRecent(e)), 'newest') : [])];
-  for (let offset = 0; offset < unassessed.length; offset += SCREEN_BATCH) {
-    let batch = unassessed.slice(offset, offset + SCREEN_BATCH);
-    const promptFor = (input:NewsEvent[]) => `Evaluate EVERY item independently. Return items as an object keyed by each exact input id; each value is {score:1..5,reason:Korean <=120 chars,uncertain:boolean}. Include every input id exactly once.\nScores: 1 routine/minor, 2 commentary/unverified rumor, 3 meaningful incremental fact, 4 material business/financial change, 5 confirmed structural enterprise-value change. Source prestige alone does not imply importance. If magnitude/context is missing set uncertain=true. This is preliminary screening, not a final rating.\n` + JSON.stringify(input.map(e => ({
-      id: e.id, title: (e.originalTitle || e.title).slice(0,260), snippet: (e.primarySource.snippet || '').slice(0,600),
-      source: e.primarySource.name.slice(0,80), tier: e.sourceTier,
-      publishedAt: e.primarySource.publishedAt, companies: e.relatedCompanies,
-      corroboration: (e.relatedSources || []).slice(0,2).map(s => ({ title:s.title?.slice(0,180), snippet:s.snippet?.slice(0,220) })),
-    })));
-    let prompt=promptFor(batch);
+  const waiting = eligible.filter(e => !currentScreen(e) && !readyForDetail(e));
+  // New arrivals come before score-only migration. Old news never generates alerts.
+  const queue = [
+    ...fairAnalysisOrder(waiting.filter(e => isRecent(e) && !e.screening), 'newest'),
+    ...fairAnalysisOrder(waiting.filter(e => isRecent(e) && e.screening), 'newest'),
+    ...(options.includeBacklog ? fairAnalysisOrder(waiting.filter(e => !isRecent(e)), 'newest') : []),
+  ];
+  const detailReservation = (event: NewsEvent) => 16000 + Buffer.byteLength(event.primarySource.snippet || '', 'utf8');
+  let reserveForDetail = 0;
+  if (maxDetailCalls && (ai || options.analyze)) {
+    for (const event of eligible) if (readyForDetail(event)) {
+      reserveForDetail = Math.max(reserveForDetail, detailReservation(event));
+    }
+  }
+  const saveScreen = async (event: NewsEvent, result: Screen, reused = false) => {
+    const screening = hasLegacyScore(event) ? { ...result, score: event.screening!.score } : result;
+    const needsDetail = needsDetailedAnalysis({ ...event, screening }) && withinDetailWindow(event, now);
+    const companies = screening.companyImpacts!.map(c => c.companyName);
+    const saved = await commit(event, {
+      screening, importance: 0, isImportant: false, relatedCompanies: companies,
+      relatedBusinesses: companies, rawKeywordsMatched: companies,
+      // Top-level impact fields are reserved for completed detailed analysis.
+      companyImpacts: screening.companyImpacts!.map(c => ({ ...c, impact:'neutral', rationale:'상세 분석 대기' })),
+      analysisStatus: needsDetail ? 'pending' : 'screened', skipReason: '', analysisError: '', analysisFailureCode:'',
+      ...retryResult(event,needsDetail?'ready':'recovered'),
+      analysisDeferredReason: needsDetail ? '상세 분석 대기' : '',
+    });
+    if (saved?.screening?.evidenceKey === screening.evidenceKey) {
+      summary.screened++;
+      if (reused) summary.reused++;
+      if (needsDetail && maxDetailCalls && (ai || options.analyze)) {
+        reserveForDetail = Math.max(reserveForDetail, detailReservation(event));
+      }
+    }
+  };
+  // One request item per identical set of inputs. Failed calls keep their own
+  // retry claim and never transfer recovery status to another row.
+  const unique: NewsEvent[] = [];
+  const grouped = new Map<string, NewsEvent[]>();
+  for (const event of queue) {
+    if (event.analysisStatus === 'failed') { unique.push(event); continue; }
+    const key = screeningEvidenceKey(event);
+    const cached = cache.get(key);
+    if (cached && !pastScreeningDeadline()) { await saveScreen(event, cached, true); continue; }
+    const group = grouped.get(key);
+    if (group) group.push(event);
+    else { grouped.set(key, [event]); unique.push(event); }
+  }
+  for (let offset = 0; offset < unique.length; offset += SCREEN_BATCH) {
+    let batch = unique.slice(offset, offset + SCREEN_BATCH);
+    let prompt = screeningPrompt(batch);
     const reservation = Buffer.byteLength(prompt, 'utf8') + 4096;
-    if (!generate || summary.isRateLimited || summary.screeningCalls >= maxScreenCalls || !reserve(reservation) || pastScreeningDeadline()) break;
+    if (!generate || summary.isRateLimited || summary.screeningCalls >= maxScreenCalls || !reserve(reservation + reserveForDetail) || pastScreeningDeadline()) break;
     // Claim only after the normal call/time/token checks. No allowance is lost
     // while waiting for budget, and concurrent workers cannot claim it twice.
     const claimed:NewsEvent[]=[];
@@ -126,7 +176,7 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
       if(saved)claimed.push(saved);
     }
     batch=claimed;if(!batch.length)continue;
-    prompt=promptFor(batch);
+    prompt=screeningPrompt(batch);
     summary.screeningCalls++;
     let settled = false;
     try {
@@ -135,13 +185,12 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
       const results = parseScreeningBatch(response.text || '', batch, now);
       for (const event of batch) {
         const screening = results.get(event.id)!;
-        const needsDetail = needsDetailedAnalysis({ ...event, screening }) && withinDetailWindow(event, now);
-        const saved = await commit(event, { screening, importance: 0, isImportant: false,
-          analysisStatus: needsDetail ? 'pending' : 'screened', analysisError: '',analysisFailureCode:'',
-          ...retryResult(event,needsDetail?'ready':'recovered'),
-          analysisDeferredReason: needsDetail ? '상세 분석 대기' : '',
-        });
-        if (saved?.screening?.evidenceKey === screening.evidenceKey) summary.screened++;
+        await saveScreen(event, screening);
+        if (event.analysisStatus !== 'failed') {
+          for (const duplicate of grouped.get(screening.evidenceKey)?.slice(1) ?? []) {
+            await saveScreen(duplicate, screening, true);
+          }
+        }
       }
     } catch (error) {
       if (!settled) settle(reservation);
@@ -154,13 +203,14 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
     }
   }
   // Refresh authoritative cache after screening commits; never reuse stale candidate references.
-  const detailCandidates = db.getEvents().filter(e => (!options.eventIds || options.eventIds.includes(e.id)) && !resolved(e) && e.analysisStatus !== 'skipped' && mayResumeAnalysis(e) &&
-    (e.analysisRetryCount || 0) < 3 && e.screening?.evidenceKey === screeningEvidenceKey(e) && needsDetailedAnalysis(e) && withinDetailWindow(e, now));
+  const eligibleIds = new Set(eligible.map(e => e.id));
+  const detailCandidates = db.getEvents().filter(e => eligibleIds.has(e.id) && !resolved(e) &&
+    e.analysisStatus !== 'skipped' && mayResumeAnalysis(e) && (e.analysisRetryCount || 0) < 3 && readyForDetail(e));
   // 최근 72시간 뉴스의 상세 분석이 먼저(알림 대상), 과거분은 남는 시간에만
   let detailedQueue = [...priorityAnalysisOrder(detailCandidates.filter(isRecent)),
     ...priorityAnalysisOrder(detailCandidates.filter(e => !isRecent(e)))];
   for (let event of detailedQueue) {
-    const reservation = 16000 + Buffer.byteLength(event.primarySource.snippet || '', 'utf8');
+    const reservation = detailReservation(event);
     if ((!ai && !options.analyze) || summary.isRateLimited || summary.detailedCalls >= maxDetailCalls || !reserve(reservation) || pastDeadline()) break;
     if(event.analysisStatus==='failed'||event.analysisAutoRetry?.status==='ready'){
       const claimed=await claimAnalysisRetry(event,'detail',commit,now.toISOString());
@@ -194,9 +244,8 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
   }
   let demoted = 0;
   for (const event of db.getEvents()) {
-    if (options.eventIds && !options.eventIds.includes(event.id)) continue;
-    if (resolved(event) || event.analysisStatus === 'skipped' || !mayResumeAnalysis(event)) continue;
-    if (event.screening?.evidenceKey === screeningEvidenceKey(event)) {
+    if (!eligibleIds.has(event.id) || resolved(event) || !mayResumeAnalysis(event)) continue;
+    if (currentScreen(event) || readyForDetail(event)) {
       if (!needsDetailedAnalysis(event) || !withinDetailWindow(event, now)) {
         // 상세 분석 대상이 아니게 된 대기 건(4점 미만·7일 경과)은 간단 평가 완료로 정리
         // 한 번에 몰아서 쓰지 않도록 실행당 최대 200건
@@ -209,6 +258,8 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
       }
     } else {
       summary.unassessed++;
+      // Keep an existing score until its upgrade succeeds. No mass backlog writes.
+      if (event.screening) continue;
       const reason = !generate ? 'API 키 미설정: 미평가' : summary.isRateLimited ? '할당량 초과: 미평가 이월' : '간단 평가 예산/실행 한도: 미평가 이월';
       if (event.analysisStatus !== 'failed' && event.analysisDeferredReason !== reason) await commit(event, { analysisDeferredReason: reason });
     }

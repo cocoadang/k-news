@@ -320,7 +320,7 @@ export const firestoreNewsRepo = {
       'analysisRetryCount','lastAnalysisAttemptAt','title','category','contentType','importance',
       'isImportant','impact','impactRationale','relatedCompanies','companyImpacts','factualPoints',
       'summaryBulletPoints','investmentImplications','whyItMatters','keyCheckpointsToWatch',
-      'investmentImpactExplanation','relatedBusinesses','analyzedByGemini','geminiModelUsed','skipReason'];
+      'investmentImpactExplanation','relatedBusinesses','rawKeywordsMatched','analyzedByGemini','geminiModelUsed','skipReason'];
     try {
       return await fs.runTransaction(async tx => {
         const ref = fs.collection('events').doc(expected.id);

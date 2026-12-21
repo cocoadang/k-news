@@ -574,7 +574,7 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
           content: cleanHtmlText(item.content || snippet),
           firstSeenAt: new Date().toISOString(),
           categories: item.categories || [],
-          matchedCompanyIds: matchedCompanyIds.length > 0 ? matchedCompanyIds : ['spacex'],
+          matchedCompanyIds,
           sourceType: feed.sourceType,
           sourceTier: evaluation.tier,
           sourceReliability: evaluation.reliabilityScore,

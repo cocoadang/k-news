@@ -1,13 +1,59 @@
 import { createHash } from 'node:crypto';
 import { Type } from '@google/genai';
-import type { NewsEvent } from './types';
+import type { InvestmentImpact, NewsEvent } from './types';
+import { screeningCompanies } from './screeningCompanies';
+import { getEffectiveEventTime, projectEventAnalysisStatus } from './newsNoiseFilter';
 
-/** Short screening covers the whole eligible queue before any long analysis. */
+// The cache key covers exactly what the model sees, excluding the row ID.
+// Stable property order matters when Firestore returns a reordered source map.
+function screeningInput(e: NewsEvent) {
+  return {
+    title: (e.originalTitle || e.title).slice(0,260), snippet: (e.primarySource.snippet || '').slice(0,600),
+    source: e.primarySource.name?.slice(0,80), tier: e.sourceTier, publishedAt: e.primarySource.publishedAt,
+    companies: Object.fromEntries(screeningCompanies(e).map(c => [c.companyId, c.companyName])),
+    corroboration: (e.relatedSources || []).slice(0,2).map(s => ({ title:s.title?.slice(0,180), snippet:s.snippet?.slice(0,220) })),
+  };
+}
+
 export function screeningEvidenceKey(event: NewsEvent): string {
-  return createHash('sha256').update(JSON.stringify([
-    event.originalTitle || event.title, event.primarySource,
-    (event.relatedSources || []).map(s => [s.url, s.title, s.snippet]),
-  ])).digest('hex').slice(0, 24);
+  return createHash('sha256').update(JSON.stringify(screeningInput(event))).digest('hex').slice(0,24);
+}
+
+export function currentScreen(e: NewsEvent): boolean {
+  return Boolean(e.screening?.companyImpacts && e.screening.evidenceKey === screeningEvidenceKey(e));
+}
+
+// Keep public reads free of inference and writes. While an old row awaits
+// migration, use the same company identities as the next scheduled screening.
+export function publicNewsEvent(raw: NewsEvent): NewsEvent {
+  const event = projectEventAnalysisStatus(raw);
+  if (event.analysisStatus === 'completed' || event.analysisStatus === 'skipped' || currentScreen(event)) return event;
+  const targets = screeningCompanies(event);
+  const names = targets.map(c => c.companyName);
+  return {
+    ...event, relatedCompanies: names, relatedBusinesses: names, rawKeywordsMatched: names,
+    companyImpacts: targets.map(c => ({ ...c, impact:'neutral', rationale:'분석 대기' })),
+    // A changed source or set of companies invalidates the previous verdict.
+    screening: event.screening?.companyImpacts ? undefined : event.screening,
+  };
+}
+
+// Reuse a legacy score only for the same evidence. Previously the whole
+// source object was hashed, and the score alone said nothing about direction.
+export function hasLegacyScore(e: NewsEvent): boolean {
+  if (!e.screening || e.screening.companyImpacts) return false;
+  return e.screening.evidenceKey === createHash('sha256').update(JSON.stringify([
+    e.originalTitle || e.title, e.primarySource,
+    (e.relatedSources || []).map(s => [s.url, s.title, s.snippet]),
+  ])).digest('hex').slice(0,24);
+}
+
+export function screeningPrompt(events: NewsEvent[]) {
+  return `Evaluate every input independently, keyed by exact article id. Score importance, not sentiment: 1 routine/minor, 2 commentary or unverified rumor, 3 meaningful incremental fact, 4 material business/financial change, 5 confirmed structural enterprise-value change. Source prestige alone is not importance.
+For a single company give impact and reason for that company. For multiple companies give each company's impact and rationale in impacts keyed by its exact company ID, plus an overall reason for the score. With no companies, assess only the reported event, never assign a company.
+positive = concrete benefit, negative = concrete disadvantage to business or valuation, neutral = no clear net effect, balanced or insufficient evidence. Consider opposing effects separately. Do not infer impact from score, wording, stock moves or mere mentions. Mark uncertain=true if context is missing. Write every reason and rationale as one specific Korean sentence (max 70 characters), explaining the effect using only supplied facts. No trading advice.
+` +
+    JSON.stringify(events.map(e => ({id:e.id, ...screeningInput(e)})));
 }
 
 export function needsDetailedAnalysis(event: NewsEvent): boolean {
@@ -18,7 +64,8 @@ export function needsDetailedAnalysis(event: NewsEvent): boolean {
 /** 상세 분석은 최근 7일 기사만 (오래된 기사는 간단 평가 결과만 표시) */
 export const DETAIL_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 export function withinDetailWindow(event: NewsEvent, now: Date): boolean {
-  return now.getTime() - (Date.parse(event.firstSeenAt) || 0) <= DETAIL_MAX_AGE_MS;
+  return now.getTime() - (Date.parse(event.firstSeenAt) || 0) <= DETAIL_MAX_AGE_MS &&
+    now.getTime() - getEffectiveEventTime(event).timestamp <= DETAIL_MAX_AGE_MS;
 }
 
 // Oldest waiting work gets a turn in each company; multi-company events are queued once.
@@ -51,6 +98,15 @@ export function priorityAnalysisOrder(events: NewsEvent[]): NewsEvent[] {
   return [...byScore.keys()].sort((a, b) => b - a).flatMap(score => fairAnalysisOrder(byScore.get(score)!));
 }
 
+const directions = ['positive', 'negative', 'neutral'] as const;
+function validImpact(value: unknown): value is InvestmentImpact {
+  return directions.some(direction => direction === value);
+}
+function validReason(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 240 && /[가-힣]/.test(value) &&
+    !/분석 (?:대기|제외|실패)|https?:\/\//i.test(value);
+}
+
 export function parseScreeningBatch(text: string, events: NewsEvent[], now = new Date()): Map<string, NonNullable<NewsEvent['screening']>> {
   const result = JSON.parse(text);
   if (result.items && !Array.isArray(result.items) && typeof result.items === 'object') {
@@ -62,12 +118,23 @@ export function parseScreeningBatch(text: string, events: NewsEvent[], now = new
   for (const item of result.items) {
     const event = expected.get(item.id);
     if (!event || validated.has(item.id) || !Number.isInteger(item.score) || item.score < 1 || item.score > 5 ||
-        typeof item.uncertain !== 'boolean' || typeof item.reason !== 'string' || !item.reason.trim() || item.reason.length > 240) {
+        typeof item.uncertain !== 'boolean' || !validReason(item.reason)) {
       throw new Error('screening_invalid_results');
     }
+    const companies = screeningCompanies(event);
+    const multi = companies.length > 1;
+    if (multi ? (!item.impacts || Array.isArray(item.impacts) || Object.keys(item.impacts).length !== companies.length)
+              : !validImpact(item.impact)) throw new Error('screening_invalid_results');
+    const companyImpacts = companies.map(company => {
+      const verdict = multi ? item.impacts[company.companyId] : item;
+      const rationale = multi ? verdict?.rationale : item.reason;
+      if (!validImpact(verdict?.impact) || !validReason(rationale)) throw new Error('screening_invalid_results');
+      return { ...company, impact: verdict.impact, rationale: rationale.trim() };
+    });
     const snippet = event.primarySource?.snippet || '';
     validated.set(item.id, {
-      score: item.score, reason: item.reason, uncertain: item.uncertain || snippet.trim().length < 50,
+      companyImpacts, ...(!companies.length ? { impact: item.impact } : {}),
+      score: item.score, reason: item.reason.trim(), uncertain: item.uncertain || snippet.trim().length < 50,
       evidenceKey: screeningEvidenceKey(event), evaluatedAt: now.toISOString(),
     });
   }
@@ -75,10 +142,19 @@ export function parseScreeningBatch(text: string, events: NewsEvent[], now = new
 }
 
 export function screeningResponseSchema(events: NewsEvent[]) {
+  const impact = { type: Type.STRING, enum: [...directions] };
+  const reason = { type: Type.STRING, maxLength: 240 };
+  const verdict = { type: Type.OBJECT, properties: { impact, rationale: reason }, required: ['impact','rationale'] };
+  const items = Object.fromEntries(events.map(e => {
+    const ids = screeningCompanies(e).map(c => c.companyId);
+    const properties = {
+      score: { type: Type.INTEGER, enum: [1,2,3,4,5] }, reason, uncertain: { type: Type.BOOLEAN },
+      ...(ids.length > 1 ? { impacts: { type: Type.OBJECT,
+        properties: Object.fromEntries(ids.map(id => [id, verdict])), required: ids } } : { impact }),
+    };
+    return [e.id, { type: Type.OBJECT, properties, required: Object.keys(properties) }];
+  }));
   return { type: Type.OBJECT, properties: { items: { type: Type.OBJECT,
-    properties: Object.fromEntries(events.map(e => [e.id, { type: Type.OBJECT,
-      properties: { score: { type: Type.INTEGER, enum: [1,2,3,4,5] },
-        reason: { type: Type.STRING, maxLength: 240 }, uncertain: { type: Type.BOOLEAN } },
-      required: ['score','reason','uncertain'] }])), required: events.map(e => e.id),
+    properties: items, required: events.map(e => e.id),
   } }, required: ['items'] };
 }

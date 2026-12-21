@@ -27,7 +27,7 @@ const commit=async(expected:NewsEvent,patch:Partial<NewsEvent>)=>{
 };
 test('screening error is detected, budget waits without claiming, then exactly one correction survives restart',async()=>{
  db._setEventsForTesting([fixture()]);let calls=0;
- const generate=async()=>{calls++;return {text:calls===1?'{}':JSON.stringify({items:{retry:{score:2,reason:'잠정 평가',uncertain:false}}}),usageMetadata:{totalTokenCount:100}};};
+ const generate=async()=>{calls++;return {text:calls===1?'{}':JSON.stringify({items:{retry:{score:2,impact:'neutral',reason:'잠정 평가',uncertain:false}}}),usageMetadata:{totalTokenCount:100}};};
  await runTwoStageAnalysis({now,generate,commit});assert.equal(calls,1);assert.equal(db.getEventById('retry')?.analysisStatus,'failed');
  await runTwoStageAnalysis({now,generate,commit,estimatedTokenBudget:0});assert.equal(db.getEventById('retry')?.analysisAutoRetry,undefined);
  await runTwoStageAnalysis({now,generate,commit});await runTwoStageAnalysis({now,generate,commit});
@@ -52,7 +52,7 @@ test('optimistic claim has one owner even with equal timestamps; interrupted own
 });
 test('screen correction and subsequent detailed analysis share a single allowance and strict status validation',async()=>{
  db._setEventsForTesting([{...fixture(),analysisStatus:'failed',analysisFailureCode:'screening_missing_results'}]);let detail=0;
- const generate=async()=>({text:JSON.stringify({items:{retry:{score:5,reason:'확인 필요',uncertain:true}}}),usageMetadata:{totalTokenCount:100}});
+ const generate=async()=>({text:JSON.stringify({items:{retry:{score:5,impact:'positive',reason:'확인 필요',uncertain:true}}}),usageMetadata:{totalTokenCount:100}});
  await runTwoStageAnalysis({now,generate,commit,maxDetailedCalls:0});
  assert.equal(db.getEventById('retry')?.analysisAutoRetry?.status,'ready');
  const analyze=async()=>{detail++;return {...fixture(),analysisStatus:'failed',analysisFailureCode:'invalid_json_response'} as NewsEvent;};

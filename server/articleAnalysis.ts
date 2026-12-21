@@ -5,6 +5,7 @@ import { computeEventFingerprint } from './dedup';
 import { getGeminiClient, getGeminiModel } from './newsAnalysisClient';
 import { checkArticleAnalysisEligibility } from './newsNoiseFilter';
 import { evaluateSourceTier } from './sourceTiers';
+import { articleCompanies } from './screeningCompanies';
 import type { RawArticle, NewsEvent, NewsCategory, InvestmentImpact, ArticleSource, CompanyImpactItem, ArticleContentType } from './types';
 
 /**
@@ -19,26 +20,10 @@ export function createUnanalyzedEvent(article: RawArticle, errorReason?: string)
     article.matchedCompanyIds
   );
 
-  const matchedCompanies: string[] = [];
-  const text = (article.title + ' ' + article.snippet).toLowerCase();
-  if (text.includes('spacex') || text.includes('starship') || text.includes('starlink') || text.includes('starshield') || text.includes('falcon')) {
-    matchedCompanies.push('SpaceX');
-  }
-  if (text.includes('google') || text.includes('alphabet') || text.includes('gemini') || text.includes('deepmind') || text.includes('waymo') || text.includes('tpu')) {
-    matchedCompanies.push('Alphabet / Google');
-  }
-  if (text.includes('tesla') || text.includes('robotaxi') || text.includes('cybercab') || text.includes('optimus') || text.includes('fsd') || text.includes('megapack')) {
-    matchedCompanies.push('Tesla');
-  }
-  if (text.includes('microsoft') || text.includes('azure') || text.includes('copilot') || text.includes('m365') || text.includes('openai')) {
-    matchedCompanies.push('Microsoft');
-  }
-  if (text.includes('nvidia') || text.includes('blackwell') || text.includes('b200') || text.includes('rubin') || text.includes('h100') || text.includes('cuda')) {
-    matchedCompanies.push('NVIDIA');
-  }
-  if (matchedCompanies.length === 0) {
-    matchedCompanies.push('SpaceX');
-  }
+  const companies = articleCompanies(article, db.getCompanies());
+  const matchedCompanies = companies.map(company => company.companyName);
+  const matchedCompanyIds = companies.map(company => company.companyId)
+    .filter(id => article.matchedCompanyIds?.includes(id));
 
   const primarySource: ArticleSource = {
     name: article.source,
@@ -81,10 +66,9 @@ export function createUnanalyzedEvent(article: RawArticle, errorReason?: string)
     impact: 'neutral',
     impactRationale: isSkipped ? (eligibility.details || '자동 분석 제외') : 'Gemini AI 분석 대기 중입니다.',
     relatedCompanies: matchedCompanies,
-    companyImpacts: matchedCompanies.map(c => ({
-      companyId: c.toLowerCase().includes('google') ? 'googl' : c.toLowerCase().includes('tesla') ? 'tsla' : c.toLowerCase().includes('microsoft') ? 'msft' : c.toLowerCase().includes('nvidia') ? 'nvda' : 'spacex',
-      companyName: c,
-      ticker: c.toUpperCase().replace(/[^A-Z]/g, ''),
+    matchedCompanyIds,
+    companyImpacts: companies.map(company => ({
+      ...company,
       impact: 'neutral',
       rationale: isSkipped ? (eligibility.details || '자동 분석 제외') : 'Gemini AI 분석 대기'
     })),
@@ -146,7 +130,7 @@ const multiCompanyAnalysisSchema = {
     },
     impact: {
       type: Type.STRING,
-      description: 'positive, neutral, negative 중 하나',
+      enum: ['positive', 'neutral', 'negative'],
     },
     relatedCompanies: {
       type: Type.ARRAY,
@@ -161,7 +145,7 @@ const multiCompanyAnalysisSchema = {
           companyId: { type: Type.STRING, description: 'spacex, googl, tsla, msft, nvda 등 소문자 id' },
           companyName: { type: Type.STRING, description: '기업명' },
           ticker: { type: Type.STRING, description: '티커 (예: NVDA, MSFT, GOOGL, TSLA, SpaceX)' },
-          impact: { type: Type.STRING, description: 'positive, neutral, negative 중 하나' },
+          impact: { type: Type.STRING, enum: ['positive', 'neutral', 'negative'] },
           rationale: { type: Type.STRING, description: '기업별 구체적 영향 (1~2문장)' },
         },
         required: ['companyId', 'companyName', 'impact', 'rationale'],
@@ -329,10 +313,12 @@ ${articleBody}
       importance = Math.min(contentType === 'rumor' ? 2 : 4, importance);
     }
 
-    const rawImpact = typeof result.impact === 'string' ? result.impact.toLowerCase() : '';
-    const impact: InvestmentImpact = VALID_IMPACTS.includes(rawImpact as InvestmentImpact)
-      ? (rawImpact as InvestmentImpact)
-      : 'neutral';
+    const parseImpact = (value: unknown): InvestmentImpact => {
+      const direction = typeof value === 'string' ? value.trim().toLowerCase() as InvestmentImpact : undefined;
+      if (!direction || !VALID_IMPACTS.includes(direction)) throw new Error('invalid_json_response');
+      return direction;
+    };
+    const impact = parseImpact(result.impact);
 
     // Array and string bounds enforcement
     const sanitizeStr = (val: unknown, maxLen: number, defaultVal: string = ''): string => {
@@ -350,30 +336,18 @@ ${articleBody}
           .filter(c => typeof c === 'string' && c.trim().length > 0)
           .map(c => sanitizeStr(c, 50))
           .slice(0, 6)
-      : ['SpaceX'];
+      : [];
 
-    const safeRelatedCompanies = relatedCompanies.length > 0 ? relatedCompanies : ['SpaceX'];
-
-    const companyImpacts: CompanyImpactItem[] = Array.isArray(result.companyImpacts) && result.companyImpacts.length > 0
+    const companyImpacts: CompanyImpactItem[] = Array.isArray(result.companyImpacts)
       ? result.companyImpacts.slice(0, 6).map((ci: Partial<CompanyImpactItem>) => {
-          const cImpact = typeof ci.impact === 'string' && VALID_IMPACTS.includes(ci.impact.toLowerCase() as InvestmentImpact)
-            ? (ci.impact.toLowerCase() as InvestmentImpact)
-            : 'neutral';
-          return {
-            companyId: sanitizeStr(ci.companyId, 32, 'spacex').toLowerCase(),
-            companyName: sanitizeStr(ci.companyName, 60, safeRelatedCompanies[0]),
-            ticker: sanitizeStr(ci.ticker, 20, ''),
-            impact: cImpact,
-            rationale: sanitizeStr(ci.rationale, 300, '기업가치 영향 분석'),
-          };
+          const companyId = sanitizeStr(ci?.companyId, 32).toLowerCase();
+          const companyName = sanitizeStr(ci?.companyName, 60);
+          const rationale = sanitizeStr(ci?.rationale, 300);
+          if (!companyId || !companyName || !rationale) throw new Error('invalid_json_response');
+          return { companyId, companyName, ticker: sanitizeStr(ci.ticker, 20), impact: parseImpact(ci.impact), rationale };
         })
-      : [{
-          companyId: 'spacex',
-          companyName: safeRelatedCompanies[0] || 'SpaceX',
-          ticker: 'SpaceX',
-          impact,
-          rationale: investmentImplications,
-        }];
+      : [];
+    const safeRelatedCompanies = relatedCompanies.length ? relatedCompanies : companyImpacts.map(c => c.companyName);
 
     const factualPoints: string[] = Array.isArray(result.factualPoints) && result.factualPoints.length > 0
       ? result.factualPoints

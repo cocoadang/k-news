@@ -1,3 +1,4 @@
+import { shortProfileName } from '../../shortProfileName';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useLang } from '../../../i18n';
 import portraits from './portraits.json';
@@ -96,7 +97,7 @@ export function CeoPersonPicker({ people, selected, onSelect, onOpenProfile }: {
       onPointerLeave={event => { if (!drag.current?.moved) endDrag(event); }}>
       {people.map(person => <li key={person.id}>
         <button type="button" className="tl-person" data-person={person.id}
-          aria-label={`${person.name} · ${person.company}`} aria-pressed={selected === person.id}
+          aria-label={`${shortProfileName(person.name)} · ${person.company}`} aria-pressed={selected === person.id}
           title={person.hasProfile ? t('두 번 누르거나 Enter로 프로필 열기', 'Double-click, double-tap or press Enter to open the profile') : undefined}
           aria-haspopup={person.hasProfile ? 'dialog' : undefined}
           onPointerDown={event => { touchPointer.current = event.pointerType === 'touch'; }}
@@ -119,7 +120,7 @@ export function CeoPersonPicker({ people, selected, onSelect, onOpenProfile }: {
             }
           }}>
           <Portrait person={person} remote={person.id === creatorId ? creatorPhoto : undefined}/>
-          <span className="tl-person-name">{({ '이효석아카데미': '이효석', '박종훈의 지식한방': '박종훈', '전인구경제연구소': '전인구', '경제읽어주는남자': '경읽남' } as Record<string, string>)[person.name] ?? person.name}</span>
+          <span className="tl-person-name">{shortProfileName(person.name)}</span>
         </button>
       </li>)}
     </ul>

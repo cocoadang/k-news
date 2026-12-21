@@ -38,3 +38,58 @@ test('scores, in-progress values and placeholder rows cannot produce a company s
   assert.deepEqual(newsCompanyImpacts({ ...item, importance: 0 }, 'ko'), []);
   assert.deepEqual(newsCompanyImpacts({ ...item, impact: 'negative', companyImpacts: [] }, 'ko'), []);
 });
+
+const screened = {
+  ...item, analysisStatus: 'screened', importance: 0, relatedCompanies: ['NVIDIA'],
+  companyImpacts: [{ ...item.companyImpacts[1], impact: 'neutral', rationale: 'Gemini AI 분석 대기' }],
+  impactRationale: 'AI 분석 대기', summaryBulletPoints: ['판매량 감소'],
+  screening: {
+    score: 3, uncertain: false, reason: '간단 평가 근거', evidenceKey: 'key', evaluatedAt: '2026-12-21T04:00:00Z',
+    companyImpacts: [item.companyImpacts[1]],
+  },
+} satisfies NewsEvent;
+
+test('screened verdict and rationale stay visible during detail processing and are never inferred from score', () => {
+  for (const analysisStatus of ['screened', 'pending', 'failed'] as const) {
+    const event = { ...screened, analysisStatus };
+    const html = card(event);
+    assert.match(html, /NVIDIA 악재/);
+    assert.match(html, /판매량 감소/);
+    const dialog = detail(event);
+    assert.match(dialog, /기업별 영향.*NVIDIA.*악재.*판매량 감소.*간단 평가 3★/s);
+    assert.equal(dialog.match(/판매량 감소/g)?.length, 1);
+    assert.doesNotMatch(html + dialog, /중립|분석 대기|간단 평가 근거/);
+  }
+  assert.deepEqual(newsCompanyImpacts({ ...screened, analysisStatus: 'skipped' }, 'ko'), []);
+  assert.deepEqual(newsCompanyImpacts({ ...screened, screening: { ...screened.screening, companyImpacts: undefined } }, 'ko'), []);
+});
+
+test('detailed judgments override only their own company and shared reasons appear once', () => {
+  const event = {
+    ...item, relatedCompanies: ['NVIDIA', 'Google'], companyImpacts: [item.companyImpacts[0]],
+    screening: { ...screened.screening, companyImpacts: [
+      { ...item.companyImpacts[0], impact: 'negative', rationale: '이전 판단' },
+      { ...item.companyImpacts[1], rationale: '비용 절감' }, item.companyImpacts[2],
+    ] },
+    whyItMatters: '비용 절감',
+  } satisfies NewsEvent;
+  assert.deepEqual(newsCompanyImpacts(event, 'en').map(row => [row.name, row.label]),
+    [['Google', 'Positive'], ['NVIDIA', 'Negative']]);
+  for (const html of [card(event), detail(event)]) {
+    assert.equal(html.match(/비용 절감/g)?.length, 1);
+    assert.doesNotMatch(html, /Microsoft|이전 판단|간단 평가/);
+  }
+  assert.match(detail(event), /중요도 4★/);
+});
+
+test('an explicit article-level screen is only displayed for news without a matched company', () => {
+  const screening = { ...screened.screening, impact: 'neutral', companyImpacts: [], reason: '영향이 제한적입니다.' } satisfies NewsEvent['screening'];
+  const event = { ...screened, screening, companyImpacts: [], relatedCompanies: [] } satisfies NewsEvent;
+  assert.match(card(event), /기사 중립.*영향이 제한적입니다/s);
+  assert.match(detail(event), /영향 평가.*기사.*중립.*영향이 제한적입니다/s);
+  assert.equal(newsCompanyImpacts(event, 'en')[0].name, 'Article');
+  for (const association of [{ relatedCompanies: ['NVIDIA'] }, { companyImpacts: screened.companyImpacts },
+    { primaryCompanyId: 'nvda' }, { matchedCompanyIds: ['nvda'] }]) {
+    assert.deepEqual(newsCompanyImpacts({ ...event, ...association }, 'ko'), []);
+  }
+});

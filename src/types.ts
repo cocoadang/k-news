@@ -159,10 +159,19 @@ export interface NewsEvent {
   telegramMessageId?: number;
   geminiModelUsed?: string;
   primaryCompanyId?: string;
+  matchedCompanyIds?: string[];
   relatedCompanies?: string[];
   companyImpacts?: CompanyImpactAnalysis[];
   analysisStatus?: 'pending' | 'completed' | 'failed' | 'skipped' | 'screened';
-  screening?: { score: number; reason: string; uncertain: boolean; evidenceKey: string; evaluatedAt: string };
+  screening?: {
+    score: number;
+    reason: string;
+    uncertain: boolean;
+    evidenceKey: string;
+    evaluatedAt: string;
+    impact?: InvestmentImpact;
+    companyImpacts?: CompanyImpactAnalysis[];
+  };
   analysisDeferredReason?: string;
   skipReason?: string;
   analysisRetryCount?: number;

@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
+import { publicNewsEvent } from './screeningAnalysis';
 import assert from 'node:assert';
 import { db } from './db';
 import { createUnanalyzedEvent, runTwoStageAnalysis, parseScreeningBatch, fairAnalysisOrder, screeningEvidenceKey, needsDetailedAnalysis } from './geminiAnalyzer';
@@ -26,7 +28,7 @@ async function runTwoStageRegressionTests() {
   };
   const generate = async (prompt: string) => {
     const items = JSON.parse(prompt.slice(prompt.lastIndexOf('\n')+1));
-    return { text: JSON.stringify({items:items.map((e:any) => ({id:e.id,score:e.id==='high' ? 5 : 2,reason:'회사 영향에 대한 잠정 평가',uncertain:false}))}), usageMetadata:{totalTokenCount:100} };
+    return { text: JSON.stringify({items:items.map((e:any) => ({id:e.id,score:e.id==='high' ? 5 : 2,impact:'positive',reason:'회사 영향에 대한 잠정 평가',uncertain:false}))}), usageMetadata:{totalTokenCount:100} };
   };
   const analyze = async (raw: RawArticle, usage: (n:number)=>void) => {
     usage(200);
@@ -54,7 +56,7 @@ async function runTwoStageRegressionTests() {
       assert.throws(()=>parseScreeningBatch(JSON.stringify({items}),[event('high')],now));
     }
     const short = event('short'); short.primarySource.snippet='';
-    const uncertain = parseScreeningBatch(JSON.stringify({items:[{id:'short',score:1,reason:'정보 부족',uncertain:false}]}),[short],now).get('short')!;
+    const uncertain = parseScreeningBatch(JSON.stringify({items:[{id:'short',score:1,impact:'neutral',reason:'정보 부족',uncertain:false}]}),[short],now).get('short')!;
     assert(uncertain.uncertain,'missing evidence forces uncertainty, not a low-score dismissal');
     assert(!needsDetailedAnalysis({...short,screening:uncertain}),'only score>=4 gets detailed analysis');
     const critical=event('critical','Google earnings guidance');
@@ -97,6 +99,45 @@ async function runTwoStageRegressionTests() {
     const excluded=await runTwoStageAnalysis({now,generate,analyze,commit});
     assert.equal(excluded.screeningCalls,0);assert.equal(excluded.excluded,1);
     assert.equal(db.getEventById('done')!.importance,4);
+
+    const base = event('company','Apple gains users');
+    const legacy = { ...base, analysisStatus:'screened' as const,
+      relatedCompanies:['SpaceX'], companyImpacts:[{companyName:'SpaceX',companyId:'spacex',impact:'neutral' as const,rationale:'분석 대기'}],
+      screening:{score:3,reason:'과거 중요도 평가',uncertain:true,evaluatedAt:now.toISOString(),
+        evidenceKey:createHash('sha256').update(JSON.stringify([base.originalTitle,base.primarySource,[]])).digest('hex').slice(0,24)} };
+    assert.deepEqual(publicNewsEvent(legacy).relatedCompanies,['Apple']);
+    const duplicate = {...base,id:'duplicate'};
+    const expired = {...legacy,id:'old',analysisStatus:'skipped' as const, skipReason:'오래된 기사 (9일 경과)로 자동 분석 제외',
+      primarySource:{...base.primarySource,publishedAt:new Date(now.getTime()-9*86400000).toISOString()}};
+    const noise = {...expired,id:'job',originalTitle:'Apple job posting'};
+    db._setEventsForTesting([legacy,duplicate,expired,noise,completed]);
+    const migrated = await runTwoStageAnalysis({now,generate,analyze,commit,includeBacklog:true});
+    assert.equal(migrated.screened,3);
+    assert.equal(migrated.reused,1);
+    assert.equal(migrated.detailed,0);
+    const upgraded = db.getEventById('company')!;
+    assert.equal(upgraded.screening?.score,3,'keep verified prior score');
+    assert.equal(upgraded.screening?.companyImpacts?.[0].impact,'positive');
+    assert.equal(upgraded.screening?.companyImpacts?.[0].companyId,'aapl');
+    assert.equal(upgraded.importance,0);
+    assert.equal(db.getEventById('old')?.analysisStatus,'screened');
+    assert.equal(db.getEventById('job')?.analysisStatus,'skipped');
+    assert.equal(db.getEventById('done')?.importance,4);
+    assert.equal(publicNewsEvent({...upgraded,originalTitle:'Tesla and Google'}).screening,undefined);
+    const late = {...base,id:'late-copy'};
+    db._setEventsForTesting([...db.getEvents(),late]);
+    const reuse = await runTwoStageAnalysis({now,generate,analyze,commit,includeBacklog:true});
+    assert.equal(reuse.screeningCalls,0,'stable results reused on later runs');
+    assert.equal(reuse.reused,1);
+    const changed = {...upgraded,primarySource:{...base.primarySource,snippet:'A material change'}};
+    db._setEventsForTesting([changed]);
+    assert.equal((await runTwoStageAnalysis({now,generate,analyze,commit})).screeningCalls,1);
+    const oldHigh = {...expired, id:'high'};
+    db._setEventsForTesting([oldHigh]);
+    const historical = await runTwoStageAnalysis({now,generate,analyze,commit,includeBacklog:true});
+    assert.equal(historical.screened,1);
+    assert.equal(historical.detailed,0,'old stories cannot cause alerts');
+    assert.equal(db.getEventById('high')?.screening?.score,5);
 
     // Exercise real repository transaction with an in-memory Firestore transport.
     let cloud=event('atomic');let writes=0;

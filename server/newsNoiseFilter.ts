@@ -148,7 +148,8 @@ export function checkArticleAnalysisEligibility(
     firstSeenAt?: string;
     analysisStatus?: string;
   },
-  now: Date = new Date()
+  now: Date = new Date(),
+  options: { allowStaleScreen?: boolean } = {},
 ): AnalysisEligibilityResult {
   if (event.analysisStatus === 'completed') {
     return { eligible: true };
@@ -156,7 +157,7 @@ export function checkArticleAnalysisEligibility(
 
   const { timestamp } = getEffectiveEventTime(event);
   const ageMs = now.getTime() - timestamp;
-  if (ageMs > SEVEN_DAYS_MS) {
+  if (ageMs > SEVEN_DAYS_MS && !options.allowStaleScreen) {
     const daysOld = Math.floor(ageMs / (24 * 3600 * 1000));
     return {
       eligible: false,

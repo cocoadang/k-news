@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { marketCapFounders } from '../../shared/marketCapFounders';
+import { filterFounderProfiles, marketCapFounders } from '../../shared/marketCapFounders';
 import type { CeoDataset } from '../../src/ceo/types';
 import archive from './founderArchive.json';
 
@@ -34,7 +34,8 @@ function archivedStatement(record: FounderRecord) {
 }
 const records = archive.map(archivedStatement).filter(Boolean);
 
-export function withFounderArchive(dataset: CeoDataset) {
+export function withFounderArchive(input: CeoDataset) {
+  const dataset = filterFounderProfiles(input);
   const persons = [...dataset.persons];
   const roles = [...dataset.roles];
   for (const { id, ko, en, companies } of marketCapFounders.values()) {

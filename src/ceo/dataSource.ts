@@ -1,4 +1,5 @@
 import type { CeoApiResponse } from './types';
+import { filterFounderProfiles } from '../../shared/marketCapFounders';
 
 /**
  * CEO 발언 데이터 공급원: 서버의 읽기 전용 조회 API만 사용합니다.
@@ -8,7 +9,9 @@ export async function fetchCeoDataset(signal?: AbortSignal): Promise<CeoApiRespo
   const res = await fetch('/api/ceo/dataset', { credentials: 'omit', signal, headers: { Accept: 'application/json' } });
   const type = res.headers.get('content-type') || '';
   if (!res.ok || !type.includes('application/json')) throw new Error(`조회 실패 (HTTP ${res.status})`);
-  return (await res.json()) as CeoApiResponse;
+  const response = (await res.json()) as CeoApiResponse;
+  if (response.dataset) response.dataset = filterFounderProfiles(response.dataset);
+  return response;
 }
 
 /** 관리자 전용: 공식 출처 원문 새로고침 (서버가 인증 확인) */

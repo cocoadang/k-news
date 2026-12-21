@@ -73,10 +73,11 @@ test('new market leaders are matched by attribution, not by company mentions or 
   const rows = ['Apple CEO John Ternus says sales rose', 'Andy Jassy expects AWS demand to grow',
     'Mark Zuckerberg says Meta launched a model', 'Hock E. Tan expects higher revenue',
     'Dario Amodei says AI will change work', 'Meta shares are higher', 'A trader reacts after John Ternus said sales rose',
-    'Tim Cook says Apple has more work to do', 'Tan says something about AI', 'Daniela Amodei says the industry will grow'];
+    'Tim Cook says Apple has more work to do', 'Tan says something about AI', 'Daniela Amodei says the industry will grow',
+    'Anthropic co-founder Jack Clark predicts change', 'Steve Wozniak says AI needs oversight', 'JB Straubel expects more batteries'];
   const results = reportedCeoStatements([...rows.map((line, i) => ev(line, '2026-12-01', 'https://example.org/' + i)),
     ev('John Ternus says the hardware team made progress', '2026-02-01', 'https://example.org/old')]);
-  assert.deepEqual(results.map(r => r.personId + '/' + r.companyId).sort(), ['andy-jassy/amzn', 'daniela-amodei/ant', 'dario-amodei/anthropic',
+  assert.deepEqual(results.map(r => r.personId + '/' + r.companyId).sort(), ['andy-jassy/amzn', 'dario-amodei/anthropic',
     'hock-tan/avgo', 'john-ternus/aapl', 'mark-zuckerberg/meta']);
 });
 

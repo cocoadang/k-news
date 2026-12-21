@@ -13,7 +13,7 @@ import { marketCapLeaders } from '../shared/marketCapLeaders';
 import { US_MARKET_CAP_SNAPSHOT } from '../shared/marketCapCompanies';
 import { marketCapReleases } from '../server/ceo/marketCapReleases';
 import { withFounderArchive } from '../server/ceo/founderArchive';
-import { marketCapFounders } from '../shared/marketCapFounders';
+import { filterFounderProfiles, marketCapFounders } from '../shared/marketCapFounders';
 import { ceoSearchDocuments, searchDocuments } from './globalSearch';
 import type { CeoDataset } from './ceo/types';
 import { EventCard } from './components/EventCard';
@@ -445,6 +445,31 @@ test('the ten companies have nine distinct CEO profiles even before any statemen
   }
   assert.equal(ids.size, 9);
   assert.match(html, /spacex · tsla CEO/);
+});
+
+test('excluded founders stay out of the feed and search even with a cached roster', () => {
+  const excluded = ['steve-wozniak', 'jb-straubel', 'daniela-amodei', 'jack-clark'];
+  const active = withFounderArchive({ persons: [], roles: [], statements: [] } as unknown as CeoDataset) as CeoDataset;
+  const cached = {
+    ...active,
+    persons: [...active.persons, ...excluded.map(personId => ({ ...active.persons[0], personId, displayName: personId }))],
+    roles: [...active.roles, ...excluded.map(personId => ({ ...active.roles[0], personId }))],
+    statements: [...active.statements, ...excluded.map(personId => ({ ...active.statements[0], personId }))],
+  };
+  const visible = filterFounderProfiles(cached);
+  assert.deepEqual(visible, active);
+  assert.deepEqual(filterFounderProfiles({ ...cached, persons: active.persons }), active);
+  assert.deepEqual(withFounderArchive(cached), active);
+  assert.equal(cached.persons.length, active.persons.length + excluded.length);
+  const html = renderToStaticMarkup(createElement(NewsFeed, { companies: [], events: [], selection: { kind: 'all' },
+    onSelect() {}, onOpenEvent() {} }));
+  const docs = ceoSearchDocuments(visible, 'ko');
+  for (const id of excluded) {
+    assert.ok(!marketCapFounders.has(id));
+    assert.ok(!html.includes('/ceo-portraits/' + id + '.webp'));
+    assert.ok(!docs.some(({ result }) => 'personId' in result && result.personId === id));
+  }
+  assert.ok(marketCapFounders.has('dario-amodei'));
 });
 
 test('founder profiles cover the top ten and preserve existing statements on repeat reads', () => {

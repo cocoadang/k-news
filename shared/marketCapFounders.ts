@@ -1,4 +1,5 @@
 import { marketCapLeaders } from './marketCapLeaders';
+import type { CeoDataset } from '../src/ceo/types';
 
 type CompanyId = keyof typeof marketCapLeaders;
 type Founder = { id: string; ko: string; en: string };
@@ -57,14 +58,32 @@ const roster: Record<CompanyId, [string, string, string, Founder[]]> = {
   ]],
 };
 
+// Keep the source archive intact. Only the active roster is used for the
+// public profiles, historical statements and new headline attribution.
+const excludedFounders = new Set([
+  'steve-wozniak', 'jb-straubel', 'daniela-amodei', 'jack-clark',
+]);
+
 export const marketCapFounders = new Map<string, Profile>();
 for (const id of Object.keys(roster) as CompanyId[]) {
   const [name, ko, year, people] = roster[id];
   for (const person of people) {
+    if (excludedFounders.has(person.id)) continue;
     const profile = marketCapFounders.get(person.id) ?? { ...person, companies: [] };
     profile.companies.push({ id, name, ko, year });
     marketCapFounders.set(person.id, profile);
   }
+}
+
+// A cached response may still include the previous roster.
+export function filterFounderProfiles(dataset: CeoDataset): CeoDataset {
+  const visible = ({ personId }: { personId: string }) => !excludedFounders.has(personId);
+  return {
+    ...dataset,
+    persons: dataset.persons.filter(visible),
+    roles: dataset.roles.filter(visible),
+    statements: dataset.statements.filter(visible),
+  };
 }
 
 export function founderLabel(id: string, lang: 'ko' | 'en') {

@@ -5,6 +5,12 @@ type Review = readonly [id: string, personId: string, evidence: string, level: R
 
 // These reviews apply only while the collected statement still contains the supporting phrase.
 const reviews: readonly Review[] = [
+  ["release_avgo_2026-12-09", "hock-tan", "we expect AI semiconductor revenue of $26.0 billion", 1, ["브로드컴 AI 반도체 매출", "Broadcom AI semiconductor revenue"],
+    "혹 탄은 2027회계연도 1분기에도 성장세가 이어져 AI 반도체 매출이 260억 달러에 이를 것으로 예상했습니다."],
+  ["rh_20d688cea10459be", "elon-musk", "Grok 4.9 “Will Be Strong", 1, ["그록 4.9 성능", "Grok 4.9 performance"],
+    "머스크는 그록 4.9의 성능이 뛰어날 것으로 기대한다고 보도됐습니다."],
+  ["rh_a432a9f265b16333", "mark-zuckerberg", "Zuckerberg Sees Per-User Economics Beating Facebook", 1, ["메타 뮤즈의 이용자당 수익성", "Muse unit economics"],
+    "저커버그는 뮤즈의 이용자당 수익성이 페이스북을 넘어설 것으로 봤다고 보도됐습니다."],
   ["rh_dafc812d9c3e2105", "elon-musk", "Musk Sees “Little Hope” for Junk-Rated AI Builders.", -1, ["AI 인프라 자금 조달", "AI infrastructure financing"],
     "머스크는 투기등급을 받은 AI 인프라 기업의 전망을 비관한 것으로 보도됐습니다."],
   ["xp_656fb5975c99956b", "bill-ackman", "We remain bullish on Microsoft and believe the stock remains undervalued.", 1, ["마이크로소프트 주가", "Microsoft valuation"],

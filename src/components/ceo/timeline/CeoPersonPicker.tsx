@@ -36,7 +36,7 @@ function Portrait({ person, remote }: { person: Person; remote?: string }) {
   const [failedSrc, setFailedSrc] = useState<string>();
   const portraitFile = person.id === 'michael-burry' ? 'michael-burry-224-v1' : person.id;
   const source = remote ?? (portraitIds.has(person.id) ? `/ceo-portraits/${portraitFile}.webp` : undefined);
-  const initials = person.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('');
+  const initials = /^[가-힣]{3}$/.test(person.name) ? person.name.slice(1) : person.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('');
   return <span className="tl-person-avatar" aria-hidden="true">
     <span>{initials}</span>
     {source && source !== failedSrc && <img

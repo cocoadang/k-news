@@ -1,5 +1,5 @@
 import { INVESTING_CHANNELS } from '../server/wallstreet/programmes.mjs';
-import { isComparableClaim } from './components/ceo/timeline/companyQuestions.mjs';
+import { statementOutlook } from './components/ceo/timeline/statementOutlook';
 import { statementReferenceDate } from './ceo/dates';
 import { founderLabel, marketCapFounders } from '../shared/marketCapFounders';
 import { safeHttpUrl } from './ceo/text';
@@ -10,11 +10,11 @@ import { parseSummary } from './components/youtubeSummary.mjs';
 import { druckenmillerEntries, druckenmillerPersonId } from './components/ceo/timeline/DruckenmillerHistory';
 import { investorProfiles, reviewedStanceForEntry, stanceHistoryEntry } from './components/ceo/timeline/InvestorHistory';
 import { trumpPolicyEntries } from './components/ceo/timeline/TrumpPolicyHistory';
-import { creatorOutlookEntries } from './components/ceo/timeline/creatorVideoOutlooks.mjs';
+import { creatorTimelines, type VideoFeed } from './components/ceo/timeline/videoOutlookFeed';
 import { leopoldProfile } from './components/ceo/timeline/filingProfiles';
 import { investorArchive, type InvestorEntry } from './components/ceo/timeline/investorArchive';
 import { assessStatementStance } from './components/ceo/timeline/statementStance.mjs';
-import { isSupersededCollectedOutlook, reviewedCollectedOutlook } from './components/ceo/timeline/collectedOutlookReviews';
+import { isSupersededCollectedOutlook } from './components/ceo/timeline/collectedOutlookReviews';
 import { strategySearchTopics, systemSearchTopics } from './globalSearchTopics';
 import { categoryLabel, type Lang } from './i18n';
 import type { NewsEvent } from './types';
@@ -156,7 +156,7 @@ export function videoSearchDocuments(videos: readonly SearchVideo[], lang: Lang)
 
 type SearchPerson = { labels: Bilingual; aliases: string[]; companies: string[] };
 
-export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang): SearchDocument[] {
+export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang, videoFeed?: VideoFeed): SearchDocument[] {
   const people = new Map<string, SearchPerson>();
   if (dataset && !dataset.isExample) {
     const companies = new Map<string, Set<string>>();
@@ -181,7 +181,10 @@ export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang): Sear
   addProfile(druckenmillerPersonId, ['스탠리 드러켄밀러', 'Stanley Druckenmiller'], 'Duquesne Family Office');
   for (const [id, profile] of Object.entries(investorProfiles)) addProfile(id, profile.name, profile.company);
   addProfile(leopoldProfile.id, leopoldProfile.name, leopoldProfile.company);
-  for (const channel of INVESTING_CHANNELS) addProfile(`youtube-${channel.id}`, [channel.name, channel.nameEn], 'YouTube');
+  const creators = creatorTimelines(videoFeed);
+  for (const [id, channel] of creators) addProfile(id, [channel.name, channel.nameEn], 'YouTube');
+  const assessments = new Map((dataset?.statements ?? []).map(s => [s.statementId, statementOutlook(s)]));
+  const withOutlook = new Set(dataset?.statements.filter(s => assessments.get(s.statementId)).map(s => s.personId));
 
   const documents: SearchDocument[] = [];
   for (const [personId, person] of people) {
@@ -192,7 +195,7 @@ export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang): Sear
       documents.push(document({ menu: 'news', id: personId, personId, title, summary: founderLabel(personId, lang),
         label: lang === 'ko' ? '인물' : 'Profile' }, [...person.labels, ...person.aliases],
       [founderLabel(personId, 'ko'), founderLabel(personId, 'en'), ...person.companies, personId]));
-      if (!dataset?.roles?.some(role => role.personId === personId && role.roleType === 'ceo')) continue;
+      if (!withOutlook.has(personId) && !dataset?.roles?.some(role => role.personId === personId && role.roleType === 'ceo')) continue;
     }
     documents.push(document({ menu: 'ceo', id: personId, personId, title, summary: companies,
       label: lang === 'ko' ? '인물' : 'Profile' }, [...person.labels, ...person.aliases], [...person.companies, personId]));
@@ -203,24 +206,23 @@ export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang): Sear
     if (!person || entry.isExample || isSupersededCollectedOutlook(entry)) continue;
     const source = entry.evidence?.find(candidate => safeHttpUrl(candidate.url));
     if (!source) continue;
-    const reviewed = reviewedCollectedOutlook(entry);
+    const assessment = assessments.get(entry.statementId);
     const human = entry.translationKo?.status === 'reviewed' ? entry.translationKo.text : '';
     const machine = entry.koSummary?.status === 'ready' ? entry.koSummary : null;
-    const local = reviewed?.basis.translation || human || machine?.summary || entry.summaryKo;
+    const local = assessment?.basis?.translation || human || machine?.summary || entry.summaryKo;
     const summary = (lang === 'ko' && local) || entry.quoteText || local || source.excerpt;
     if (typeof summary !== 'string' || !summary.trim()) continue;
     const personName = localeText(person.labels, lang);
     const title = entry.kind === 'disclosure' ? (lang === 'ko' ? '지분 공시' : 'Ownership filing')
       : (lang === 'ko' && machine?.title) || (lang === 'ko' ? '발언' : 'Statement');
-    const assessment = reviewed ?? assessStatementStance({ original: entry.quoteText || '', translation: human });
-    const target = entry.sourceType !== 'founder_archive' && isComparableClaim(entry) && assessment.level !== null && assessment.scope
+    const target = assessment
       ? { menu: 'ceo' as const, personId: entry.personId, statementId: entry.statementId }
       : { menu: 'news' as const, personId: entry.personId, statementId: entry.statementId };
     documents.push(document({ ...target, id: entry.statementId, title: `${personName} · ${title}`, summary,
       label: descriptor([person.companies[0], source.sourceName]) },
     [title, ...person.labels, ...person.aliases],
     [entry.quoteText, entry.topicId, entry.roleTitleAtTime, ...person.companies, source.sourceName, local, source.excerpt,
-      entry.referenceDate?.value, founderLabel(entry.personId, lang)],
+      entry.referenceDate?.value, ...(assessment?.scope ?? []), founderLabel(entry.personId, lang)],
     dateValue(statementReferenceDate(entry)?.value || source.articlePublishedAt)));
   }
 
@@ -236,8 +238,7 @@ export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang): Sear
   extend(druckenmillerPersonId, druckenmillerEntries);
   for (const [id, profile] of Object.entries(investorProfiles)) extend(id, profile.topics.flatMap(topic => topic.entries));
   extend('donald-trump', trumpPolicyEntries.map(entry => ({ ...entry, source: localeText(entry.source, lang) })));
-  for (const channel of INVESTING_CHANNELS) extend(`youtube-${channel.id}`,
-    creatorOutlookEntries(channel.id).map(entry => ({ ...entry, source: 'YouTube' })));
+  for (const [id, channel] of creators) extend(id, channel.entries);
 
   const archiveKeys = new Set<string>();
   for (const [personId, entries] of archives) {
@@ -247,8 +248,10 @@ export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang): Sear
       const key = archivedOutlookKey(personId, entry);
       if (archiveKeys.has(key)) continue;
       archiveKeys.add(key);
-      const assessment = reviewedStanceForEntry(personId, entry) ||
-        (personId.startsWith('youtube-') ? null : assessStatementStance({ original: entry.text[1], translation: entry.text[0] }));
+      const reviewed = reviewedStanceForEntry(personId, entry);
+      const assessment = personId.startsWith('youtube-') ? reviewed : assessStatementStance({
+        original: entry.text[1], translation: entry.text[0], scope: reviewed?.scope, reviewedLevel: reviewed?.level,
+      });
       if (!assessment || assessment.level === null || !assessment.scope) continue;
       documents.push(document({ menu: 'ceo', id: key, personId, outlookKey: key,
         title: localeText(entry.headline, lang), summary: localeText(entry.text, lang),

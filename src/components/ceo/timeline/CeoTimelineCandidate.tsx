@@ -15,12 +15,13 @@ import { useLang, tr } from '../../../i18n';
 import { marketCapFounders } from '../../../../shared/marketCapFounders';
 import { marketCapLeaders } from '../../../../shared/marketCapLeaders';
 import { assessStatementStance, sortStatementTimeline, sortPeopleByLatestOutlookUpdate } from './statementStance.mjs';
-import { creatorProfiles, creatorOutlookEntries } from './creatorVideoOutlooks.mjs';
+import { creatorTimelines, type VideoFeed } from './videoOutlookFeed';
+import { statementOutlook } from './statementOutlook';
 import { reviewedCollectedOutlook, isSupersededCollectedOutlook } from './collectedOutlookReviews';
 
 type TimelineEntry = { key: string; personId: string; date: string | null; publishedAt?: string | null } & (
   | { statement: CeoStatement; dateBasis: ReturnType<typeof effectiveDate> }
-  | { sourced: InvestorEntry & { hideHeadline?: boolean }; creatorVideoId?: string }
+  | { sourced: InvestorEntry & { hideHeadline?: boolean }; creatorVideoId?: string; topicIndex?: number }
 );
 type Assessment = ReturnType<typeof assessStatementStance>;
 type ConfirmedOutlook = Assessment & { level: NonNullable<Assessment['level']>; scope: NonNullable<Assessment['scope']> };
@@ -36,14 +37,9 @@ function statementSource(s: any) {
   return s?.evidence?.find((item: { url?: string }) => /^https?:\/\//i.test(item?.url ?? ''));
 }
 
-function stanceEvidenceFor(entry: TimelineEntry) {
-  if ('sourced' in entry) {
-    const reviewed = reviewedStanceForEntry(entry.personId, entry.sourced);
-    if (entry.creatorVideoId && !reviewed) return { original: '' };
-    return { original: entry.sourced.text[1], translation: entry.sourced.text[0], scope: reviewed?.scope, reviewedLevel: reviewed?.level };
-  }
-  const { quoteText, translationKo } = entry.statement;
-  return { original: quoteText || '', translation: translationKo?.status === 'reviewed' ? translationKo.text : '' };
+function stanceEvidenceFor(entry: Extract<TimelineEntry, { sourced: InvestorEntry }>) {
+  const reviewed = reviewedStanceForEntry(entry.personId, entry.sourced);
+  return { original: entry.sourced.text[1], translation: entry.sourced.text[0], scope: reviewed?.scope, reviewedLevel: reviewed?.level };
 }
 
 const reviewedPostSummaries = [
@@ -153,16 +149,17 @@ function OutlookHistoryEntry({ row, onVideoClick, onOpenNewsStatement, focusId }
   const { entry, assessment } = row;
   if ('sourced' in entry) {
     const video = entry.creatorVideoId;
+    const topicHash = entry.topicIndex === undefined ? '' : `#topic-${video}-${entry.topicIndex}`;
     const news = !video && onOpenNewsStatement && /^https?:\/\//i.test(entry.sourced.url);
     return <HistoryEntry date={entry.date} dateLabel={fmt(entry.date)} focusId={focusId}
-      summaryLink={video ? { href: `/?video=${video}`, onClick: onVideoClick } : undefined}
+      summaryLink={video ? { href: `/?video=${video}${topicHash}`, onClick: onVideoClick } : undefined}
       openDetails={news ? {
         label: t('뉴스피드에서 발언 보기', 'View statement in news feed'),
         onClick: () => onOpenNewsStatement(entry.personId, undefined, entry.key),
       } : undefined}>
       <StatementAssessment assessment={assessment}
         destination={video ? t('유튜브 요약', 'YouTube') : news ? t('뉴스 피드', 'News') : undefined}/>
-      <p className="tl-text">{shortExcerpt(t(...entry.sourced.text))}</p>
+      <p className="tl-text">{entry.topicIndex !== undefined ? t(...entry.sourced.text) : shortExcerpt(t(...entry.sourced.text))}</p>
     </HistoryEntry>;
   }
   return <StatementHistoryEntry statement={entry.statement} dateBasis={entry.dateBasis} focusId={focusId}
@@ -245,7 +242,7 @@ function LatestOutlook({ row }: { row?: OutlookEntry }) {
   </section>;
 }
 
-export function useCeoTimeline(dataset: CeoDataset | null) {
+export function useCeoTimeline(dataset: CeoDataset | null, videoFeed?: VideoFeed) {
   const { t, lang } = useLang();
   return useMemo(() => {
     const profiles = new Map((dataset?.persons ?? []).map(person => [person.personId, person]));
@@ -272,6 +269,7 @@ export function useCeoTimeline(dataset: CeoDataset | null) {
         name: t(...leopoldProfile.name), companies: new Set([leopoldProfile.company]),
       });
     }
+    const creatorProfiles = creatorTimelines(videoFeed);
     for (const [personId, channel] of creatorProfiles) {
       peopleById.set(personId, { name: t(channel.name, channel.nameEn), companies: new Set(['YouTube']) });
     }
@@ -287,9 +285,9 @@ export function useCeoTimeline(dataset: CeoDataset | null) {
     for (const personId of peopleById.keys()) {
       const creator = creatorProfiles.get(personId);
       if (creator) {
-        for (const entry of creatorOutlookEntries(creator.id)) {
+        for (const entry of creator.entries) {
           add({ key: archivedOutlookKey(personId, entry), personId, date: entry.date, creatorVideoId: entry.videoId,
-            sourced: { ...entry, source: 'YouTube' } });
+            publishedAt: entry.publishedAt, topicIndex: entry.topicIndex, sourced: entry });
         }
         continue;
       }
@@ -326,11 +324,9 @@ export function useCeoTimeline(dataset: CeoDataset | null) {
         personNews.push({entry});
         newsByPerson.set(entry.personId, personNews);
       }
-      // The archive contains historical summaries and short excerpts, not scored outlooks.
-      if ('statement' in entry && entry.statement.sourceType === 'founder_archive') continue;
-      const reviewed = 'statement' in entry ? reviewedCollectedOutlook(entry.statement) : undefined;
-      const assessment = reviewed ?? assessStatementStance(stanceEvidenceFor(entry));
-      if (assessment.level === null || !assessment.scope) continue;
+      const assessment = 'statement' in entry ? statementOutlook(entry.statement)
+        : entry.creatorVideoId ? entry.sourced.reviewedStance : assessStatementStance(stanceEvidenceFor(entry));
+      if (!assessment || assessment.level === null || !assessment.scope) continue;
       const personOutlooks = outlookByPerson.get(entry.personId) ?? [];
       personOutlooks.push({entry, assessment: {...assessment, level: assessment.level, scope: assessment.scope}});
       outlookByPerson.set(entry.personId, personOutlooks);
@@ -343,7 +339,7 @@ export function useCeoTimeline(dataset: CeoDataset | null) {
         isBusinessLeader: rank(id) <= 1 && !profiles.get(id)?.isExample,
       })).sort((a, b) => rank(a.id) - rank(b.id) || (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
     return { people: sortPeopleByLatestOutlookUpdate(fallbackOrder, visibleUpdates), outlookByPerson, newsByPerson };
-  }, [dataset, lang, t]);
+  }, [dataset, lang, t, videoFeed]);
 }
 
 export function findCeoNewsStatement(dataset: CeoDataset | null, personId: string, statementId: string): NewsStatementEntry | undefined {
@@ -418,9 +414,10 @@ export function CeoNewsStatement({ row, personName, onClose }: {
 }
 
 export function CeoTimeline({
-  dataset, onVideoClick, onOpenNewsStatement, selectedId, onSelect, preferredStatementId, preferredOutlookKey,
+  dataset, videoFeed, onVideoClick, onOpenNewsStatement, selectedId, onSelect, preferredStatementId, preferredOutlookKey,
 }: {
   dataset: CeoDataset;
+  videoFeed?: VideoFeed;
   onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
   onOpenNewsStatement?: OpenNewsStatement;
   selectedId?: string;
@@ -431,7 +428,7 @@ export function CeoTimeline({
   const { t } = useLang();
   const [localSelectedId, setLocalSelectedId] = useState('');
   const [profilePersonId, setProfilePersonId] = useState('');
-  const { people: profiles, outlookByPerson } = useCeoTimeline(dataset);
+  const { people: profiles, outlookByPerson } = useCeoTimeline(dataset, videoFeed);
   const people = profiles.filter(person => person.hasStatements || !marketCapFounders.has(person.id)
     || Object.values(marketCapLeaders).some(leader => leader.id === person.id));
   const selected = people.find(person => person.id === (selectedId ?? localSelectedId))

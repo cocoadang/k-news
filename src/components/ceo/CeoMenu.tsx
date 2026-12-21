@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState, type ComponentProps } 
 import type { CeoApiResponse } from '../../ceo/types';
 import { fetchCeoDataset } from '../../ceo/dataSource';
 import { CeoTimeline } from './timeline/CeoTimelineCandidate';
+import { useVideoOutlooks } from './timeline/videoOutlookFeed';
 import { useLang } from '../../i18n';
 
 type PublicCeoView = Pick<CeoApiResponse, 'dataset' | 'status'>;
@@ -39,12 +40,13 @@ export function useCeoPublicView() {
 export function CeoMenu(props: Omit<ComponentProps<typeof CeoTimeline>, 'dataset'>) {
   const { t } = useLang();
   const { view, failed, load } = useCeoPublicView();
+  const videoFeed = useVideoOutlooks();
 
   return (
     <div>
       {view?.dataset && view.status !== 'not_loaded' ? (
         <SectionBoundary label={t('전망', 'Outlook')}>
-          <CeoTimeline dataset={view.dataset} {...props} />
+          <CeoTimeline dataset={view.dataset} videoFeed={videoFeed} {...props} />
         </SectionBoundary>
       ) : !view && !failed ? (
         <p role="status" className="py-2 text-sm text-slate-400">

@@ -1,0 +1,62 @@
+// One attributable outlook per video. Match the paragraph before applying the rating.
+// [zero-based topic, evidence fragment, direction, Korean scope, English scope]
+/** @type {Record<string, [number, string, -1|0|1, string, string]>} */
+export const hostReviewsB = {
+  // hsacademy
+  'Gl2F91eeSyk': [2, '여러 작업을 처리하는 방식이 확산될 수 있다', 1, 'AI를 통한 PC 업무 자동화', 'AI automation on PCs'],
+  'hVEA4I98fk8': [4, '메모리가 수혜를 볼 가능성에 주목했다', 1, '메모리 반도체 수혜 가능성', 'Potential benefits for memory chips'],
+  'BzZJR87m0Og': [0, '앤트로픽의 출시와 AI 채택이 늦어질 수 있다', -1, 'AI 출시와 도입 지연', 'Delays to AI launches and adoption'],
+  'BGCyqZcJi38': [1, '진행자는 유럽의 경기 불안이 미국 경기까지 영향을 줄 수 있다', -1, '유럽 경기 불안의 미국 파급 위험', 'Spillover risk from Europe to the US'],
+  'DlXkBlgSyCA': [1, '자산매입을 줄일 수 있다는 신호는 오히려 긍정적', 1, '연준의 자산매입 축소 신호', 'Fed taper signals'],
+  '8HhtSwdv7Xg': [0, '버블 붕괴를 겪을 가능성도 고민한다', -1, '증시 거품 붕괴 위험', 'Equity bubble risk'],
+  // wisdomtooth
+  'Gzpf3CNdMdI': [0, '가격 반응을 확인해야 추세 전환을 판단', 0, '반도체 반등의 지속 여부', 'Durability of the chip rebound'],
+  'x_RaSeF_gTk': [0, '금리 인상의 압력이 소기업과 주택에서 먼저 드러날 수 있다', -1, '금리 인상과 소기업·주택 시장', 'Rate hikes, small businesses and housing'],
+  '1AOKPVrxPPM': [0, '차량 확대 속도는 발표만으로 알기 어렵다', 0, '웨이모와 AMD의 협력 효과', 'Impact of the Waymo–AMD partnership'],
+  // kimdante
+  'x8W1R60Wl7Q': [2, '투자금을 상환해야 하는 속도 사이의 간극을 우려했다', 0, 'AI 도입 속도와 부채 상환', 'AI adoption and debt repayment'],
+  'kJDeVJR4YQM': [1, '개발사가 가격 결정력을 확보하기 어렵다', -1, 'AI 모델 개발사의 가격 결정력', 'AI model developers’ pricing power'],
+  '7xUgw2KDggA': [3, '서한의 성장 속도에 대해서는 유보적인 입장', 0, '기업의 AI 도입과 생산성 향상 속도', 'Enterprise AI adoption and productivity'],
+  'NEz--_o9HWs': [2, '장부가치 기준으로는 추가 조정 여지가 있다', -1, '코스피 추가 조정 위험', 'Risk of a further KOSPI correction'],
+  'LZitYYewUsM': [2, '자금 조달 여건 전반의 불안은 남는다', -1, '데이터센터 자금 조달 여건', 'Data center financing conditions'],
+  'ecUIGwLMhfc': [0, '컴퓨팅 공급 계약의 부담이 커질 수 있다', -1, 'AI 매출 둔화 시 계약 부담', 'Computing commitments if AI sales slow'],
+  'cQHMzYRaexc': [0, '기술의 우위만으로 프리미엄을 유지하기는 어려울 수 있다', -1, '상장 후 앤트로픽 기업가치', 'Anthropic’s valuation after listing'],
+  'mYrEXYkomO4': [2, '매출이 일시적으로 둔화돼도 실제 인프라 비용 부담은 남을 수 있다', -1, '앤트로픽의 인프라 비용 부담', 'Anthropic’s infrastructure costs'],
+  'tfcHULzioZc': [1, '보증 없이는 프로젝트 자금을 조달하기 어려울 수 있다', -1, 'AI 인프라 자금 조달 위험', 'AI infrastructure financing risks'],
+  '9yLCraHcN8k': [1, '앤트로픽의 기업공개 기대가 심리를 개선할 수 있다', 0, 'AI 투자 심리 회복과 제약 요인', 'AI investor sentiment and headwinds'],
+  '0EB7n1GwF1A': [1, '대규모 자본의 회수가 늦어질 수 있다', -1, '데이터센터 투자금 회수 지연', 'Delayed returns on data center investment'],
+  '1bunhEEP6Kk': [1, '시장 변동성이 더 커질 수 있다', -1, '레버리지 청산과 증시 변동성', 'Deleveraging and market volatility'],
+  'G3__vlk5OcM': [1, '잉여현금흐름이 압박받을 수 있다', -1, '아마존 설비투자와 잉여현금흐름', 'Amazon’s investment and free cash flow'],
+  'O9lLR-DSZKg': [1, '효과를 판단하려면 신규 사업의 이익 기여 속도', 0, '구글 검색 의존도 완화 가능성', 'Reducing Google’s reliance on search'],
+  'LgOIJMIgkUw': [0, '부채 만기와 조달 금리에 취약할 수 있다', -1, '차입 의존도가 높은 데이터센터의 위험', 'Risks for indebted data centers'],
+  'CviFrBH_K2M': [0, '새로 자금을 마련하는 부담이 커질 수 있다', -1, '코어위브의 추가 자금 조달 부담', 'Cost of new funding for CoreWeave'],
+  '6Qd_w8GyLp4': [0, '매도가 진정된 데 따른 단기 움직임일 수 있다', 0, '코스피 반등의 지속 여부', 'Durability of the KOSPI rebound'],
+  'hzomN7wiW_8': [1, '매수 주문이 부족해져 하락 폭이 커질 수 있다', -1, '거래대금 감소와 국내 증시 하락 위험', 'Trading volumes and Korean equity downside'],
+  'ffpwNQMKSv4': [1, 'AI 지출이 이어질 근거로 해석했다', 1, '빅테크의 AI 투자 지속 가능성', 'Continued AI spending by big tech'],
+  'UnZF4mvPjMY': [0, '기본 배포 경로를 가진 운영체제 사업자가 유리하다', 1, 'AI 에이전트와 운영체제 기업의 경쟁력', 'AI agents and operating system vendors'],
+  'gmiOJPqmd1U': [1, '익숙한 서비스에 계속 머물던 습관이 약해질 수 있다', -1, 'AI의 기존 중개 서비스 고객 이탈 위험', 'AI and customer retention on intermediary platforms'],
+  'VD_iaxM5vSc': [0, '작업 하나에 필요한 추론 연산이 늘어난다', 1, 'AI 에이전트의 추론 연산 수요', 'AI agent inference demand'],
+  // jeoningu
+  'ojAR_JuwORA': [4, '임대 약정이 오라클과 시장에 부담이 될 수 있다', -1, '오라클 데이터센터 임대 부담', 'Oracle’s data center lease exposure'],
+  'v-5rQ197dJE': [1, '증시로 들어오는 유동성이 줄 수 있다는 점을 우려했다', -1, '금리 상승과 증시 유동성', 'Rising rates and equity market liquidity'],
+  // migwajang
+  'N7VaAd7aLXs': [2, '후발 업체의 확장 속도에 제동이 걸릴 수 있다', -1, 'AI 규제와 후발 기업의 성장', 'AI regulation and growth of new entrants'],
+  'L83_9h66-6o': [3, '이전 국면으로 즉시 돌아가기보다 변동성에 적응해야 한다', 0, '금융 여건과 시장 변동성', 'Financial conditions and market volatility'],
+  'BEabkFoJI-Q': [1, '연준이 급격한 긴축보다 점진적인 조정을 택할 가능성', 0, '연준의 긴축 속도', 'Pace of Fed tightening'],
+  'YV8BnyeycZc': [0, '증시 전체가 같은 속도로 오를 것이라는 기대에는 신중했다', 0, '증시 전반의 상승 가능성', 'Prospects for a broad market rally'],
+  'JXCbiqm8ldY': [2, '공급망 압력이 높아질 위험을 일률적인 시장 붕괴 전망과 구별했다', 0, '겨울철 공급망과 시장 위험', 'Winter supply chains and market risk'],
+  '3dZC3TvdG7I': [0, '이더리움이 그 흐름에서 중요한 통로로 떠오르고 있다', 1, '부채 화폐화와 이더리움의 역할', 'Ethereum’s role in debt monetization'],
+  // bullbear
+  'iac1Qf_7hWY': [2, '애크먼의 발언이 곧 시장 바닥을 뜻하는 것은 아니라고', 0, '미국 증시의 바닥 확인 여부', 'Whether US stocks have bottomed'],
+  'XcXpDzGQyr4': [5, '수요가 급격히 위축될 수 있다고 전망했다', -1, 'AI 인프라 조달난과 수요 위축 위험', 'Funding pressure and AI demand risk'],
+  '9Z1LLQ8CT8k': [2, '미국 물가에 긍정적인 신호로 볼 수 있다', 1, '미국 물가 안정 가능성', 'Prospects for easing US inflation'],
+  'yDlCMKndOHQ': [3, '가격 정점과 장기 계약 이행을 지켜보자고', 0, '메모리 가격 상승의 지속 여부', 'Durability of rising memory prices'],
+  'Hbac6XkaBVU': [4, '장단기 금리가 역전될 가능성이 높다고 전망했다', -1, '추가 긴축과 경기침체 위험', 'Further tightening and recession risk'],
+  'mU2TBUKgH2A': [3, '진행자는 주문 증가가 AI 수요 우려를 덜고', 1, 'AI 반도체 수요의 지속성', 'Durability of AI chip demand'],
+  'TRnl6CbdlMQ': [1, '주말 선물은 거래량이 얇고 레버리지가 커 변동이 과도할 수 있다', 0, '엔비디아 주말 선물과 코스피 개장', 'NVIDIA weekend futures and the KOSPI open'],
+  'SRapRPOw3rs': [3, '진행자는 아직 매수 여력이 남아 있다', 1, '변동성 완화 시 주식 매수 여력', 'Potential share buying if volatility eases'],
+  'sOMollbdhMI': [7, '진정한 상승 추세를 위해 넘어야 할 산이 남아 있다', 0, '엔비디아 반등과 추세 전환', 'NVIDIA’s rebound and a potential trend reversal'],
+  'lm5nv9ercvg': [3, '다시 채울 여력이 있을 수 있다고 긍정적으로 해석했다', 1, '헤지펀드의 기술주 재매수 여력', 'Potential tech buying by hedge funds'],
+  '8VudFi5AxME': [6, 'AI 확산은 되돌리기 어렵다', 1, 'AI 확산과 메모리 수요', 'AI adoption and memory demand'],
+  'VJgkA_L5Tnk': [4, '한국 메모리가 타격을 받을 가능성이 있다고 우려했다', -1, '엔비디아 주문 축소 시 국내 메모리 위험', 'Korean memory risk if NVIDIA cuts orders'],
+};

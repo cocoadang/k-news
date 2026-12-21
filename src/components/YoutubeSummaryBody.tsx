@@ -1,8 +1,19 @@
 import {tr} from '../i18n';
-import React from 'react';
+import React, {useEffect} from 'react';
 import {parseSummary,summaryTopics} from './youtubeSummary.mjs';
 
 export function YoutubeSummaryBody({text,videoId}:{text:string;videoId:string}) {
+  // An outlook links straight to the supporting passage once the dialog opens.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!id.startsWith('topic-' + videoId + '-')) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      target?.focus({preventScroll: true});
+      target?.scrollIntoView({block: 'start'});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [videoId, text]);
   const blocks=parseSummary(text,videoId);
   const headings=summaryTopics(blocks,videoId);
   const evidenceIndices = new Set(headings.flatMap(heading => heading.evidence.map(link => link.index)));

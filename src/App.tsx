@@ -63,10 +63,11 @@ export default function App() {
     return () => window.removeEventListener('popstate', restoreView);
   }, []);
 
-  const openVideo = (videoId: string) => {
+  const openVideo = (videoId: string, topicHash = '') => {
     const url = new URL(window.location.href);
     url.searchParams.set('video', videoId);
-    if (url.hash.startsWith('#topic-')) url.hash = '';
+    if (topicHash.startsWith('#topic-' + videoId + '-')) url.hash = topicHash;
+    else if (url.hash.startsWith('#topic-')) url.hash = '';
     window.history.replaceState({ ...window.history.state, kNewsView: mainView }, '');
     window.history.pushState({ kNewsView: 'youtube' }, '', url);
     setLinkedVideoId(videoId);
@@ -77,10 +78,11 @@ export default function App() {
 
   const openCreatorSummary = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const videoId = videoFromSearch(new URL(event.currentTarget.href).search);
+    const link = new URL(event.currentTarget.href);
+    const videoId = videoFromSearch(link.search);
     if (!videoId) return;
     event.preventDefault();
-    openVideo(videoId);
+    openVideo(videoId, link.hash);
   };
 
   const closeLinkedVideo = () => {

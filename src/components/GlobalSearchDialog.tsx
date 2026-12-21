@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { X } from 'lucide-react';
+import { useVideoOutlooks } from './ceo/timeline/videoOutlookFeed';
 import { fetchCeoDataset } from '../ceo/dataSource';
 import { ceoSearchDocuments, isSearchVideo, newsSearchDocuments, searchDocuments, searchMenuLabels, searchMenus,
   topicSearchDocuments, videoSearchDocuments, type GlobalSearchResult, type SearchMenu, type SearchVideo } from '../globalSearch';
@@ -90,7 +91,8 @@ export function GlobalSearchDialog({ query, events, onClose, onResult }: SearchP
     if (element && !element.open) element.showModal();
   }, []);
 
-  const statements = useMemo(() => ceo.status === 'ready' && ceo.data ? ceoSearchDocuments(ceo.data, lang) : [], [ceo, lang]);
+  const videoFeed = useVideoOutlooks();
+  const statements = useMemo(() => ceo.status === 'ready' && ceo.data ? ceoSearchDocuments(ceo.data, lang, videoFeed) : [], [ceo, lang, videoFeed]);
   const documents = useMemo(() => ({
     ceo: statements.filter(row => row.result.menu === 'ceo'),
     youtube: videoSearchDocuments(videos.status === 'ready' ? videos.data : [], lang),

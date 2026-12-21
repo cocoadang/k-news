@@ -1,6 +1,7 @@
 import type { NewsEvent } from '../types';
 import { useLang, categoryLabel } from '../i18n';
-import { newsCompanyDisplayName, newsSummaryPoints, newsArticle } from '../newsFeed';
+import { newsSummaryPoints, newsArticle } from '../newsFeed';
+import { hasDetailedAnalysis, newsCompanyImpacts } from '../newsImpact';
 import { DetailDialog } from './DetailDialog';
 
 function Points({ items }: { items: string[] }) {
@@ -19,7 +20,8 @@ export function EventDetailModal({ event, onClose }: { event: NewsEvent | null; 
   const { title, source, tier } = newsArticle(event, lang);
   const published = Number.isFinite(Date.parse(source.publishedAt)) ? source.publishedAt : null;
   const points = newsSummaryPoints(event);
-  const analysed = event.analysisStatus === 'completed' || (!event.analysisStatus && event.importance > 0);
+  const analysed = hasDetailedAnalysis(event);
+  const impacts = newsCompanyImpacts(event, lang);
   const impact = event.investmentImpactExplanation || event.impactRationale;
   const typeLabels = {
     official_announcement: t('공식 1차 발표', 'Official announcement'),
@@ -45,15 +47,13 @@ export function EventDetailModal({ event, onClose }: { event: NewsEvent | null; 
   return <DetailDialog source={source.name || t('뉴스 피드', 'News feed')} date={published} title={title} onClose={onClose}
     href={source.url}>
     {points.length > 0 && <Points items={points} />}
-    {analysed && (event.companyImpacts?.length || impact) ? <section>
+    {analysed && (impacts.length || impact) ? <section>
       <h3>{t('기업별 영향', 'Impact by company')}</h3>
-      {event.companyImpacts?.length ? event.companyImpacts.map((company, index) =>
-        <div key={index} className="mb-3">
+      {impacts.length ? impacts.map(company =>
+        <div key={company.companyId} className="mb-3">
           <div className="flex flex-wrap items-baseline gap-x-3">
-            <strong>{newsCompanyDisplayName(company.companyName)} {company.ticker && `(${company.ticker})`}</strong>
-            {company.impact === 'positive' ? <span className="text-sm text-emerald-400">{t('긍정적', 'Positive')}</span>
-              : company.impact === 'negative' ? <span className="text-sm text-rose-400">{t('부정적', 'Negative')}</span>
-              : <span className="text-sm text-amber-300">{t('중립적', 'Neutral')}</span>}
+            <strong className="min-w-0 break-words">{company.name} {company.ticker && company.ticker !== company.name && `(${company.ticker})`}</strong>
+            <span className={`text-sm font-semibold ${company.color}`}>{company.label}</span>
           </div>
           <p>{company.rationale}</p>
         </div>) : <p>{impact}</p>}

@@ -3,6 +3,8 @@ import { ChevronRight } from 'lucide-react';
 import { NewsEvent } from '../types';
 import { useLang } from '../i18n';
 import { newsArticle, newsCompanyDisplayName, newsSummaryPoints } from '../newsFeed';
+import { newsCompanyImpacts } from '../newsImpact';
+import { newsCompanyMatchesText } from '../../shared/marketCapCompanies';
 
 interface EventCardProps {
   event: NewsEvent;
@@ -46,26 +48,36 @@ export function getEventBadgeInfo(stars: number, status?: string): {
 export const EventCard: React.FC<EventCardProps> = ({ event, onOpenDetail }) => {
   const { lang } = useLang();
   const { title } = newsArticle(event, lang);
+  const impacts = newsCompanyImpacts(event, lang);
   const companies = (event.relatedCompanies?.length ? event.relatedCompanies : event.companyImpacts?.map(impact => impact.companyName) || [])
+    .filter(name => !impacts.some(row => row.companyName === name || newsCompanyMatchesText(row.companyId, name)))
     .slice(0, 3)
     .map(newsCompanyDisplayName)
     .join(' · ');
   const summary = newsSummaryPoints(event)[0] || (event.analysisStatus === 'completed' ? event.whyItMatters : undefined);
-  return <FeedCard label={companies} title={title} summary={summary} onClick={() => onOpenDetail(event)} />;
+  return <FeedCard label={companies} impacts={impacts} title={title} summary={summary} onClick={() => onOpenDetail(event)} />;
 };
 
-export function FeedCard({ label, title, summary, onClick }: {
+export function FeedCard({ label, impacts = [], title, summary, onClick }: {
   label: string;
+  impacts?: ReturnType<typeof newsCompanyImpacts>;
   title: string;
   summary?: string;
   onClick: () => void;
 }) {
   const { t } = useLang();
+  const accessibleLabel = [...impacts.map(row => row.name + ' ' + row.label), label, title, t('자세히', 'Details')]
+    .filter(Boolean).join(' · ');
   return <article>
     <button type="button" aria-haspopup="dialog" onClick={onClick}
       className="group block w-full rounded-xl border border-slate-800 bg-slate-900/90 p-3 text-left hover:border-cyan-800 focus-visible:outline-2 focus-visible:outline-cyan-400 sm:p-4"
-      aria-label={`${label ? label + ' · ' : ''}${title} · ${t('자세히', 'Details')}`}>
-      {label && <p className="mb-1 text-xs font-semibold text-cyan-300">{label}</p>}
+      aria-label={accessibleLabel}>
+      {(label || impacts.length > 0) && <p className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-cyan-300">
+        {impacts.map(row => <span key={row.companyId} className="min-w-0 break-words">
+          {row.name} <span className={row.color}>{row.label}</span>
+        </span>)}
+        {label}
+      </p>}
       <div className="flex items-start justify-between gap-2">
         <h2 className="min-w-0 line-clamp-3 break-words text-base font-bold leading-snug text-white group-hover:text-cyan-200">{title}</h2>
         <ChevronRight className="size-4 shrink-0 text-cyan-300" aria-hidden="true"/>

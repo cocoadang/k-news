@@ -1,8 +1,51 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { buildOpsHealth } from './opsHealth.mjs';
+import { reviewedVideoIds } from './wallstreet/reviewedVideoLibrary.mjs';
 const now = Date.parse('2026-11-01T00:20:00Z'); // 09:20 KST
 const at = h => new Date(now - h * 3600_000).toISOString();
 const config = { disabledProgrammes: ['crypto'], dailySummaryMicros: 260000, monthlySummaryMicros: 2000000, supadataCycleLimit: 90, supadataDailyLimit: 6, ceoVideo: { monthlyVideos: 15 } };
+
+test('published reviews clear stale waiting and failure counts without changing the worker records', () => {
+  const [waiting, expired, failed, sent] = reviewedVideoIds;
+  const row = (id, stage, hold) => ({ video: { id }, firstSeen: now - 8 * 3600_000, stage, hold });
+  const youtube = { videos: {
+    [waiting]: row(waiting, 'text_waiting', 'youtube_ui_transcript_pending'),
+    [expired]: row(expired, 'text_caption_expired', 'caption_not_obtained_within_48h'),
+    [failed]: { ...row(failed, 'text_review_required', 'summary_failed_or_uncertain'), summaryAutoRetry: { status: 'review_required' } },
+    [sent]: row(sent, 'sent', null),
+  } };
+  const before = structuredClone(youtube);
+  const h = buildOpsHealth({ now, lastPollTime: at(1), youtube });
+  assert.deepEqual(h.youtube.counts, { done: 4, active: 0, failed: 0, uiTranscriptPending: 0, uiTranscriptPendingOver6h: 0 });
+  assert.equal(h.youtube.recent.length, 4);
+  assert.equal(h.youtube.automaticRetry.reviewRequired, 0);
+  const published = h.youtube.recent.find(r => r.id === waiting);
+  assert.equal(published.reviewedPublished, true);
+  assert.equal(published.stage, 'historical_complete');
+  assert.equal(published.hold, null);
+  assert.equal(published.rawStage, 'text_waiting');
+  assert.equal(published.rawHold, 'youtube_ui_transcript_pending');
+  assert.equal(h.youtube.recent.find(r => r.id === sent).stage, 'sent');
+  assert.deepEqual(h.issues, []);
+  assert.deepEqual(youtube, before);
+});
+
+test('UI transcript counts cover only outstanding requests in the active 72h window, strictly over six hours since discovery', () => {
+  const H = 3600_000;
+  const pending = (id, age) => ({ video: { id, publishedAt: now - 80 * H }, firstSeen: now - age,
+    programmes: ['wisdomtooth'], stage: 'text_waiting', hold: 'youtube_ui_transcript_pending' });
+  const youtube = { videos: {
+    [reviewedVideoIds[0]]: pending(reviewedVideoIds[0], 9 * H),
+    fresh: pending('fresh', H), exact: pending('exact', 6 * H), older: pending('older', 6 * H + 1),
+    oldest: pending('oldest', 72 * H), stale: pending('stale', 72 * H + 1),
+    disabled: { ...pending('disabled', 24 * H), programmes: ['crypto'] },
+    other: { ...pending('other', H), hold: 'supadata_pending' },
+    summary: { ...pending('summary', 10 * H), stage: 'text_summary' },
+  } };
+  const h = buildOpsHealth({ now, lastPollTime: at(1), youtube, config });
+  assert.deepEqual(h.youtube.counts, { done: 1, active: 6, failed: 0, uiTranscriptPending: 4, uiTranscriptPendingOver6h: 2 });
+  assert.deepEqual(h.issues, []);
+});
 
 test('automatic analysis retry reports aggregate waiting and review states without journal/token contents',()=>{
  const analysisRecovery={enabled:true,limit:1,pending:2,reviewRequired:1,recovered:3};

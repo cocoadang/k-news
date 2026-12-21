@@ -84,8 +84,11 @@ export const CURATED_SEC_EXHIBITS: CuratedSecExhibit[] = [
     title: 'SEC 제출 문서 fwp_cfointerview Exhibit B · 일론 머스크 인터뷰(편집된 전사)',
     orgName: 'SEC EDGAR', companyId: 'spacex', speakerName: 'Elon Musk', topicId: 'Starship / 우주인프라',
     rawBytes: 84285, rawSha256: '60b8f146ed4a47d496bc1444b12316d45391694fcfb6089026aabf8ad914cae7',
-    // 2026-10-20 SEC 직접 재확인: 도입·Exhibit B·인용 이미지 3개 SHA256 기존값 일치.
-    reviewedRawVariants: [{ rawBytes: 84272, rawSha256: '4bb134314e5f1bfe740c6d7fd9531cd88ceca7d4719992c8d705d0a7a33eff08', reviewedAt: '2026-10-20' }],
+    // 각 SEC 원본의 도입·Exhibit B·인용 이미지 3개 SHA256이 기존값과 일치함을 확인.
+    reviewedRawVariants: [
+      { rawBytes: 84272, rawSha256: '4bb134314e5f1bfe740c6d7fd9531cd88ceca7d4719992c8d705d0a7a33eff08', reviewedAt: '2026-10-20' },
+      { rawBytes: 84280, rawSha256: '1364d7141fe410da8e7c668eaa537222766b4eb6e42b59732f10aa3192f0d69c', reviewedAt: '2026-12-21' },
+    ],
     pcConfirmed: true, // PC 실원문 통과(2026-10-19): ceo7 TGZ 54451d6a… parseLocalSec 2/2, 원본 SHA·이미지 대조 일치
     images: [
       { file: 'fwp_cfointerview001.jpg', sha256: '7202d16c9b79c7b01b48bac7454496d5f638fcacb47f63004d799140a16ca2cf', role: '도입(날짜·직책)' },
@@ -108,8 +111,11 @@ export const CURATED_SEC_EXHIBITS: CuratedSecExhibit[] = [
     title: 'SEC 제출 문서 eu_interviewtranscript06 Exhibit B · 일론 머스크 인터뷰(편집된 전사)',
     orgName: 'SEC EDGAR', companyId: 'spacex', speakerName: 'Elon Musk', topicId: 'Starship / 우주인프라',
     rawBytes: 1954229, rawSha256: '4eff68cfb4e55f7db708609f60fe7db035a5e79cb04b2ff8b0ae6dc07d59a8ab',
-    // 2026-10-20 SEC 직접 재확인: 도입·Exhibit B·인용 이미지 3개 SHA256 기존값 일치.
-    reviewedRawVariants: [{ rawBytes: 1954216, rawSha256: 'c1d903ec55d1a289078da0e8012822163340416ad059f3e6c69a652221584f19', reviewedAt: '2026-10-20' }],
+    // 각 SEC 원본의 도입·Exhibit B·인용 이미지 3개 SHA256이 기존값과 일치함을 확인.
+    reviewedRawVariants: [
+      { rawBytes: 1954216, rawSha256: 'c1d903ec55d1a289078da0e8012822163340416ad059f3e6c69a652221584f19', reviewedAt: '2026-10-20' },
+      { rawBytes: 1954224, rawSha256: '94a59eae0e040c9c1bd18af8ce0ec22f4dcc84b3e254fa4f33141cb963c00094', reviewedAt: '2026-12-21' },
+    ],
     pcConfirmed: true, // PC 실원문 통과(2026-10-19): ceo7 TGZ 54451d6a… parseLocalSec 2/2, 원본 SHA·이미지 대조 일치
     images: [
       { file: 'eu_interviewtranscript06001.jpg', sha256: '91fc7e9f0764128d6e388097ea51e4507ca23194aa2f51b138ed8e2221b64ad0', role: '도입(인터뷰일 2026-06-04)' },

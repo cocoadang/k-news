@@ -1,11 +1,13 @@
 // 운영 점검용 공개 요약(/api/ops/health). 비밀값·IP·로그 원문 없이 숫자/상태만 내보낸다. 순수 함수(테스트 가능).
 import { packWallstreetState, STATE_STORAGE_LIMIT } from './wallstreet/firestoreStore.mjs';
+import { reviewedVideoIds } from './wallstreet/reviewedVideoLibrary.mjs';
 const H = 3600_000;
 const kstDay = t => new Date(t + 9 * H).toISOString().slice(0, 10);
 const num = v => (Number.isFinite(+v) ? +v : null);
 const pct = (used, limit) => (limit > 0 && Number.isFinite(used) ? Math.round((used / limit) * 1000) / 10 : null);
 const ACTIVE = ['text_waiting', 'text_summary', 'supadata_inflight', 'vidiq_inflight', 'text_summary_inflight', 'caption_inflight'];
 const DONE = ['sent', 'text_delivery', 'historical_complete'];
+const REVIEWED_IDS = new Set(reviewedVideoIds);
 
 function parseTwoStage(msg) {
   const m = /^\[TwoStage\] (\{.*?\}); estimatedTokenBudget/.exec(msg);
@@ -80,7 +82,20 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     const recent = Object.values(youtube.videos || {})
       .filter(r => (r.firstSeen || 0) >= now - 72 * H && !(r.programmes || []).some(p => (config.disabledProgrammes || []).includes(p)))
       .sort((a, b) => (b.firstSeen || 0) - (a.firstSeen || 0))
-      .map(r => ({ id: r.video?.id || null, programmes: r.programmes || [], publishedAt: r.video?.publishedAt || null, firstSeen: r.firstSeen || null, stage: r.stage || null, hold: r.hold || null, summaryFailure: r.summaryFailure || null, ...(r.captionFailure ? { captionFailure: r.captionFailure } : {}), ...(r.stage === 'text_review_required' ? { summaryDiag: summaryDiag(r) } : {}) }));
+      .map(r => {
+        const id = r.video?.id || null, rawStage = r.stage || null, rawHold = r.hold || null;
+        // 검토 후 공개한 영상은 작업 대기 기록이 남아 있어도 한 번만 완료로 집계한다.
+        const reviewedPublished = REVIEWED_IDS.has(id);
+        return {
+          id, programmes: r.programmes || [], publishedAt: r.video?.publishedAt || null, firstSeen: r.firstSeen || null,
+          stage: reviewedPublished && !DONE.includes(rawStage) ? 'historical_complete' : rawStage,
+          hold: reviewedPublished ? null : rawHold,
+          ...(reviewedPublished ? { reviewedPublished, rawStage, rawHold } : {}),
+          summaryFailure: r.summaryFailure || null, ...(r.captionFailure ? { captionFailure: r.captionFailure } : {}),
+          ...(rawStage === 'text_review_required' ? { summaryDiag: summaryDiag(r) } : {}),
+        };
+      });
+    const uiPending = recent.filter(r => r.stage === 'text_waiting' && r.hold === 'youtube_ui_transcript_pending');
     const failed = recent.filter(r => r.stage === 'text_review_required' || /expired|failed/.test(r.stage || ''));
     if (failed.length) issues.push(`유튜브 요약 실패/보류 ${failed.length}건`);
     const iso = new Date(now).toISOString();
@@ -91,8 +106,12 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     yt = {
       automaticRetry: {enabled:config.automaticSummaryRetryOnce===true,limit:1,
         recovered:recent.filter(r=>youtube.videos[r.id]?.summaryAutoRetry?.status==='recovered').length,
-        reviewRequired:recent.filter(r=>youtube.videos[r.id]?.summaryAutoRetry?.status==='review_required'||youtube.videos[r.id]?.summaryAutoRetry?.status==='inflight').length},
-      recent, counts: { done: recent.filter(r => DONE.includes(r.stage)).length, active: recent.filter(r => ACTIVE.includes(r.stage)).length, failed: failed.length },
+        reviewRequired:recent.filter(r=>!r.reviewedPublished && ['review_required','inflight'].includes(youtube.videos[r.id]?.summaryAutoRetry?.status)).length},
+      recent, counts: {
+        done: recent.filter(r => DONE.includes(r.stage)).length, active: recent.filter(r => ACTIVE.includes(r.stage)).length, failed: failed.length,
+        uiTranscriptPending: uiPending.length,
+        uiTranscriptPendingOver6h: uiPending.filter(r => now - r.firstSeen > 6 * H).length,
+      },
       summaryBudget: { todayMicros: textDay, dailyLimitMicros: config.dailySummaryMicros ?? null, monthMicros: textMonth, monthlyLimitMicros: config.monthlySummaryMicros ?? null, monthPct: pct(textMonth, config.monthlySummaryMicros) },
       supadata: sd ? { used: sd.used ?? 0, cycleLimit: config.supadataCycleLimit ?? null, usedPct: pct(sd.used ?? 0, config.supadataCycleLimit), today: sd.days?.[today] ?? 0, dailyLimit: config.supadataDailyLimit ?? null, cycleEnd: sd.end ?? null, ...(sd.mode==='rolling' ? {budgetMode:'rolling',windowDays:31} : {}) } : null,
       ceoVideo: { month: ceoMonth, monthlyLimit: config.ceoVideo?.monthlyVideos ?? null },

@@ -25,7 +25,8 @@ export function createOpsHealthRouter(getRuntime: () => CeoRuntime) {
         const lastPollTime = db.getSettings().lastPollTime || null;
         // 콜드 스타트 중(설정 미적재)에는 캐시하지 않아 10분간 잘못된 '미실행' 경고가 고정되지 않게 합니다.
         const {mayResumeAnalysis}=await import('./analysisAutoRetry');
-        const events=db.getEvents();
+        const { publicNewsEvent } = await import('./screeningAnalysis');
+        const events=db.getEvents().map(publicNewsEvent);
         const analysisRecovery={enabled:db.getSettings().autoAnalyzeWithGemini!==false,limit:1,
           pending:events.filter(e=>(e.analysisStatus==='failed'&&mayResumeAnalysis(e))||e.analysisAutoRetry?.status==='ready').length,
           reviewRequired:events.filter(e=>(e.analysisStatus==='failed'&&!mayResumeAnalysis(e))||['inflight','review_required'].includes(e.analysisAutoRetry?.status||'')).length,

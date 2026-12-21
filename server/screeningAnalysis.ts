@@ -3,6 +3,8 @@ import { Type } from '@google/genai';
 import type { InvestmentImpact, NewsEvent } from './types';
 import { screeningCompanies } from './screeningCompanies';
 import { getEffectiveEventTime, projectEventAnalysisStatus } from './newsNoiseFilter';
+import reviewArchive from './reviewedNews20261221.json';
+import { mayResumeAnalysis } from './analysisAutoRetry';
 
 // The cache key covers exactly what the model sees, excluding the row ID.
 // Stable property order matters when Firestore returns a reordered source map.
@@ -23,11 +25,51 @@ export function currentScreen(e: NewsEvent): boolean {
   return Boolean(e.screening?.companyImpacts && e.screening.evidenceKey === screeningEvidenceKey(e));
 }
 
+type Screen = NonNullable<NewsEvent['screening']>;
+// One-time review of the Dec 21 backlog from the available headlines and
+// snippets. Each row stores [score, ordered company IDs, signs, ...reasons].
+// The key binds the entire source input. Never transfer verdicts by title.
+const reviews: Record<string, (string | number)[]> = reviewArchive.reviews;
+const signs = new Map<string,InvestmentImpact>([['+','positive'],['-','negative'],['0','neutral']]);
+export function reviewedScreen(event: NewsEvent, key = screeningEvidenceKey(event)): Screen | undefined {
+  const row = reviews[key];
+  if (!row || event.analysisStatus === 'completed' || event.isSentToTelegram || !mayResumeAnalysis(event) ||
+      (event.analysisStatus === 'skipped' && !event.skipReason?.startsWith('오래된 기사'))) return;
+  const [score, ids, codes, ...reasons] = row;
+  const targets = screeningCompanies(event);
+  if (typeof score !== 'number' || !Number.isInteger(score) || score < 1 || score > 5 ||
+      ids !== (targets.map(c => c.companyId).join(',') || '_article') || typeof codes !== 'string' ||
+      codes.length !== (targets.length || 1) || [...codes].some(c => !signs.has(c)) ||
+      reasons.length !== codes.length || !reasons.every(validReason)) return;
+  const companyImpacts = targets.map((company,i) => ({...company, impact:signs.get(codes[i])!, rationale:reasons[i]}));
+  return {
+    score, evidenceKey:key, evaluatedAt:reviewArchive.evaluatedAt, uncertain:true,
+    reason:reasons.join(' '), companyImpacts,
+    ...(!targets.length ? { impact:signs.get(codes[0])! } : {}),
+  };
+}
+
+export function screenPatch(event: NewsEvent, screening: Screen, now: Date): Partial<NewsEvent> {
+  const needsDetail = needsDetailedAnalysis({ ...event, screening }) && withinDetailWindow(event, now);
+  const companies = screening.companyImpacts!.map(c => c.companyName);
+  return {
+    screening, importance: 0, isImportant: false, relatedCompanies: companies,
+    relatedBusinesses: companies, rawKeywordsMatched: companies,
+    // Top-level impact fields are reserved for completed detailed analysis.
+    companyImpacts: screening.companyImpacts!.map(c => ({ ...c, impact:'neutral', rationale:'상세 분석 대기' })),
+    analysisStatus: needsDetail ? 'pending' : 'screened', skipReason: '', analysisError: '', analysisFailureCode:'',
+    analysisDeferredReason: needsDetail ? '상세 분석 대기' : '',
+  };
+}
+
 // Keep public reads free of inference and writes. While an old row awaits
 // migration, use the same company identities as the next scheduled screening.
 export function publicNewsEvent(raw: NewsEvent): NewsEvent {
   const event = projectEventAnalysisStatus(raw);
-  if (event.analysisStatus === 'completed' || event.analysisStatus === 'skipped' || currentScreen(event)) return event;
+  if (event.analysisStatus === 'completed' || currentScreen(event)) return event;
+  const reviewed = reviewedScreen(event);
+  if (reviewed) return { ...event, ...screenPatch(event, reviewed, new Date()) };
+  if (event.analysisStatus === 'skipped') return event;
   const targets = screeningCompanies(event);
   const names = targets.map(c => c.companyName);
   return {
@@ -107,38 +149,48 @@ function validReason(value: unknown): value is string {
     !/분석 (?:대기|제외|실패)|https?:\/\//i.test(value);
 }
 
-export function parseScreeningBatch(text: string, events: NewsEvent[], now = new Date()): Map<string, NonNullable<NewsEvent['screening']>> {
+export function parseScreeningBatch(text: string, events: NewsEvent[], now = new Date(), isolateInvalid = false): Map<string, Screen> {
   const result = JSON.parse(text);
   if (result.items && !Array.isArray(result.items) && typeof result.items === 'object') {
     result.items = Object.entries(result.items).map(([id, value]: [string, any]) => ({ ...value, id }));
   }
   if (!Array.isArray(result.items) || result.items.length !== events.length) throw new Error('screening_missing_results');
   const expected = new Map(events.map(e => [e.id,e]));
-  const validated = new Map<string, NonNullable<NewsEvent['screening']>>();
+  const validated = new Map<string, Screen>();
+  // Never salvage an ambiguous mapping. A malformed verdict with an exact
+  // ID, however, should not consume a retry for the other 15 articles.
+  const seen = new Set<string>();
   for (const item of result.items) {
-    const event = expected.get(item.id);
-    if (!event || validated.has(item.id) || !Number.isInteger(item.score) || item.score < 1 || item.score > 5 ||
-        typeof item.uncertain !== 'boolean' || !validReason(item.reason)) {
-      throw new Error('screening_invalid_results');
-    }
-    const companies = screeningCompanies(event);
-    const multi = companies.length > 1;
-    if (multi ? (!item.impacts || Array.isArray(item.impacts) || Object.keys(item.impacts).length !== companies.length)
-              : !validImpact(item.impact)) throw new Error('screening_invalid_results');
-    const companyImpacts = companies.map(company => {
-      const verdict = multi ? item.impacts[company.companyId] : item;
-      const rationale = multi ? verdict?.rationale : item.reason;
-      if (!validImpact(verdict?.impact) || !validReason(rationale)) throw new Error('screening_invalid_results');
-      return { ...company, impact: verdict.impact, rationale: rationale.trim() };
-    });
-    const snippet = event.primarySource?.snippet || '';
-    validated.set(item.id, {
-      companyImpacts, ...(!companies.length ? { impact: item.impact } : {}),
-      score: item.score, reason: item.reason.trim(), uncertain: item.uncertain || snippet.trim().length < 50,
-      evidenceKey: screeningEvidenceKey(event), evaluatedAt: now.toISOString(),
-    });
+    const event = expected.get(item?.id);
+    if (!event || seen.has(item.id)) throw new Error('screening_invalid_results');
+    seen.add(item.id);
+    const verdict = parseVerdict(item, event, now);
+    if (verdict) validated.set(item.id, verdict);
+    else if (!isolateInvalid) throw new Error('screening_invalid_results');
   }
   return validated;
+}
+
+function parseVerdict(item: any, event: NewsEvent, now: Date): Screen | undefined {
+  if (!Number.isInteger(item.score) || item.score < 1 || item.score > 5 ||
+      typeof item.uncertain !== 'boolean' || !validReason(item.reason)) return;
+  const companies = screeningCompanies(event);
+  const multi = companies.length > 1;
+  if (multi ? (!item.impacts || Array.isArray(item.impacts) || Object.keys(item.impacts).length !== companies.length)
+            : !validImpact(item.impact)) return;
+  const companyImpacts: NonNullable<Screen['companyImpacts']> = [];
+  for (const company of companies) {
+    const verdict = multi ? item.impacts[company.companyId] : item;
+    const rationale = multi ? verdict?.rationale : item.reason;
+    if (!validImpact(verdict?.impact) || !validReason(rationale)) return;
+    companyImpacts.push({ ...company, impact: verdict.impact, rationale: rationale.trim() });
+  }
+  const snippet = event.primarySource?.snippet || '';
+  return {
+    companyImpacts, ...(!companies.length ? { impact: item.impact } : {}),
+    score: item.score, reason: item.reason.trim(), uncertain: item.uncertain || snippet.trim().length < 50,
+    evidenceKey: screeningEvidenceKey(event), evaluatedAt: now.toISOString(),
+  };
 }
 
 export function screeningResponseSchema(events: NewsEvent[]) {

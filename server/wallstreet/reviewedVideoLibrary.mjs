@@ -3,11 +3,12 @@ import {
   reviewedVideoIds as recentVideoIds,
   reviewedVideoSummaries as recentVideoSummaries,
 } from './reviewedCryptoSummaries.mjs';
+import { december21Episodes } from './reviewedDecember21Episodes.mjs';
 import { songTeamjangArchive } from './reviewedSongTeamjangArchive.mjs';
 import { reviewedCreatorArchive } from './reviewedCreatorArchive.mjs';
 
 // The archive is served by the API. The web bundle still uses the recent catalogue for its initial view.
-const archive = [...songTeamjangArchive, ...reviewedCreatorArchive];
+const archive = [...december21Episodes, ...songTeamjangArchive, ...reviewedCreatorArchive];
 export const reviewedVideoIds = Object.freeze([...recentVideoIds, ...archive.map(episode => episode.id)]);
 
 export function reviewedVideoSummaries() {

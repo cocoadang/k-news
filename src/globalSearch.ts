@@ -183,8 +183,6 @@ export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang, video
   addProfile(leopoldProfile.id, leopoldProfile.name, leopoldProfile.company);
   const creators = creatorTimelines(videoFeed);
   for (const [id, channel] of creators) addProfile(id, [channel.name, channel.nameEn], 'YouTube');
-  const assessments = new Map((dataset?.statements ?? []).map(s => [s.statementId, statementOutlook(s)]));
-  const withOutlook = new Set(dataset?.statements.filter(s => assessments.get(s.statementId)).map(s => s.personId));
 
   const documents: SearchDocument[] = [];
   for (const [personId, person] of people) {
@@ -195,7 +193,6 @@ export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang, video
       documents.push(document({ menu: 'news', id: personId, personId, title, summary: founderLabel(personId, lang),
         label: lang === 'ko' ? '인물' : 'Profile' }, [...person.labels, ...person.aliases],
       [founderLabel(personId, 'ko'), founderLabel(personId, 'en'), ...person.companies, personId]));
-      if (!withOutlook.has(personId) && !dataset?.roles?.some(role => role.personId === personId && role.roleType === 'ceo')) continue;
     }
     documents.push(document({ menu: 'ceo', id: personId, personId, title, summary: companies,
       label: lang === 'ko' ? '인물' : 'Profile' }, [...person.labels, ...person.aliases], [...person.companies, personId]));
@@ -206,7 +203,7 @@ export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang, video
     if (!person || entry.isExample || isSupersededCollectedOutlook(entry)) continue;
     const source = entry.evidence?.find(candidate => safeHttpUrl(candidate.url));
     if (!source) continue;
-    const assessment = assessments.get(entry.statementId);
+    const assessment = statementOutlook(entry);
     const human = entry.translationKo?.status === 'reviewed' ? entry.translationKo.text : '';
     const machine = entry.koSummary?.status === 'ready' ? entry.koSummary : null;
     const local = assessment?.basis?.translation || human || machine?.summary || entry.summaryKo;

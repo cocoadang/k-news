@@ -52,6 +52,8 @@ test('recent Crypto PLUS is public with YouTube UI provenance; legacy entries st
 
 test('reviewed December episodes publish even while their worker records are awaiting or missing captions',()=>{
   const expectedByDay = [
+    [21, ['7qvbNvC8yHE', '3LxcIXj8KYw']],
+    [18, ['qj4MOOFgq9s', 'Eqj1XblfRsw']],
     [17, ['tqwlTLE4c30', 'cK5awW_bAiY']],
     [16, ['-V5hj6hWV7M', 'UHUalZ3ozEI']],
     [15, ['dWI5APeYraM', 'DO1GyW-QxP8']],
@@ -69,10 +71,11 @@ test('reviewed December episodes publish even while their worker records are awa
   };
   const {videos} = publicSummaryLibrary({videos:heldRecords},reviewedVideoSummaries());
   assert.match(videos.find(video=>video.id==='521isRnb1wU')?.summary,/521isRnb1wU&t=616s/);
-  assert.equal(videos.find(video=>video.programmes.includes('wisdomtooth'))?.id,'HnIqj5-8l6w');
+  assert.equal(videos.find(video=>video.programmes.includes('wisdomtooth'))?.id,'kpCoMjHaA4M');
+  assert(videos.some(video=>video.id==='HnIqj5-8l6w'));
   const recent = videos.filter(video=>video.programmes.includes('crypto') &&
     video.publishedAt>=Date.parse('2026-12-07T00:00:00+09:00') &&
-    video.publishedAt<Date.parse('2026-12-18T00:00:00+09:00'));
+    video.publishedAt<Date.parse('2026-12-22T00:00:00+09:00'));
   assert.deepEqual(recent.map(video=>video.id),expectedByDay.flatMap(([, ids])=>ids));
   for (const [day, ids] of expectedByDay) {
     const date = `2026-12-${String(day).padStart(2, '0')}`;
@@ -180,7 +183,7 @@ test('Song Teamjang creator notes can fill December gaps without changing captio
   const december = videos.filter(video => video.programmes.includes('songteamjang')
     && video.publishedAt >= Date.parse('2026-12-01T00:00:00+09:00')
     && video.publishedAt < Date.parse('2027-01-01T00:00:00+09:00'));
-  assert.equal(december.length, 11);
+  assert.equal(december.length, 12);
   for (const [id, seconds] of expected) {
     const matches = december.filter(video => video.id === id);
     assert.equal(matches.length, 1);
@@ -264,6 +267,24 @@ test('recent verified recovery is independent of worker waiting/expiry and inclu
     assert(video.summary.includes(speaker));
     const anchors = [...video.summary.matchAll(/watch\?v=([\w-]+)&t=(\d+)s/g)];
     assert.deepEqual(anchors.map(([,videoId,seconds])=>[videoId,Number(seconds)]),timestamps.map(seconds=>[id,seconds]));
+  }
+  assert.equal(JSON.stringify(state),before);
+});
+
+test('December 21 caption reviews fill the 72-hour queue without changing worker state or replaying sends',()=>{
+  const ids = ['71U-_scdVkk','kpCoMjHaA4M','WzSBuzMjJ2w','T08gHJMe0zs','FTKOgCgrbno','4QqNlfc4wK0',
+    'ef9s5GkdBK8','3LxcIXj8KYw','tkav6aD4VnU','E9wiRKG6dYI','Q9oeO6mPsfs','-3SrcGWGqhQ','o77iKZjyg_8',
+    'VDmqZsmxe7k','lvn6KRgKAgY','Hs6rBFRCxIQ','FXXl3o1s_H0'];
+  const state = { videos:Object.fromEntries(ids.map((id,i)=>[id,{video:{id}, stage:i?'text_waiting':'text_review_required'}])) };
+  const before = JSON.stringify(state);
+  const {videos} = publicSummaryLibrary(state,reviewedVideoSummaries());
+  for (const id of ids) {
+    assert(reviewedVideoIds.includes(id));
+    const matches = videos.filter(v=>v.id===id);
+    assert.equal(matches.length,1);
+    assert.equal(matches[0].source,'transcript_review');
+    const anchors = [...matches[0].summary.matchAll(/watch\?v=([\w-]+)&t=(\d+)s/g)];
+    assert(anchors.length>=4 && anchors.every(([,k,s],i)=>k===id && (!i || Number(s)>Number(anchors[i-1][2]))));
   }
   assert.equal(JSON.stringify(state),before);
 });

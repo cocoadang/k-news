@@ -1,3 +1,4 @@
+import { useProfileStrip } from '../../ui';
 import { shortProfileName } from '../../shortProfileName';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useLang } from '../../../i18n';
@@ -61,6 +62,7 @@ export function CeoPersonPicker({ people, selected, onSelect, onOpenProfile }: {
   onOpenProfile: (id: string) => void;
 }) {
   const { t } = useLang();
+  const strip = useProfileStrip(people, selected);
   const creatorPhoto = useMigwajangPortrait(people.some(person => person.id === creatorId));
   const touchTap = useRef<{id: string; time: number} | null>(null);
   const touchPointer = useRef(false);
@@ -91,7 +93,7 @@ export function CeoPersonPicker({ people, selected, onSelect, onOpenProfile }: {
   };
 
   return <section className="tl-head tl-person-picker" aria-label={t('인물 선택', 'Select a person')}>
-    <ul className={dragging ? 'tl-people is-dragging' : 'tl-people'}
+    <ul ref={strip} className={dragging ? 'tl-people is-dragging' : 'tl-people'}
       onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag}
       onPointerCancel={endDrag} onLostPointerCapture={endDrag}
       onPointerLeave={event => { if (!drag.current?.moved) endDrag(event); }}>

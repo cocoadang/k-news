@@ -2,6 +2,8 @@ import { PRODUCTION_TRANSCRIPTS } from './transcripts';
 import { curatedTrumpStatements } from './trumpStatements';
 import { marketCapReleases } from './marketCapReleases';
 import { withFounderArchive } from './founderArchive';
+import { withVerifiedExecutiveUpdates } from './verifiedExecutiveUpdates';
+import type { CeoDataset } from '../../src/ceo/types';
 /**
  * CEO 발언 Express 라우터 (운영 server.ts와 HTTP 테스트가 같은 라우터를 씀).
  * - GET  /api/ceo/dataset        저장된 CEO 상태 읽기·복원만 (원문 요청·추출·모델·알림·쓰기 없음)
@@ -144,7 +146,7 @@ export function createCeoRouter(deps: {
     const extra = [...reported, ...posts, ...vids, ...curated, ...(releases?.statements ?? [])]
       .filter((x: any) => !ids.has(x.statementId) && (ids.add(x.statementId), true));
     const dataset = { ...snap.dataset, ...releases, statements: [...snap.dataset.statements, ...extra] };
-    return { ...snap, dataset: releases ? withFounderArchive(dataset) : dataset };
+    return { ...snap, dataset: releases ? withVerifiedExecutiveUpdates(withFounderArchive(dataset) as CeoDataset) : dataset };
   };
   // Read only on demand; no background Firestore work after request CPU is released.
   const ttl = deps.datasetCacheMs ?? (process.env.NODE_ENV === 'production' ? 120_000 : 0);

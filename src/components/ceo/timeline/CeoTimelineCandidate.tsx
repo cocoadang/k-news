@@ -12,8 +12,6 @@ import type { CeoDataset, CeoStatement } from '../../../ceo/types';
 import { archivedOutlookKey } from '../../../ceo/timelineKeys';
 import { leopoldProfile } from './filingProfiles';
 import { useLang, tr } from '../../../i18n';
-import { marketCapFounders } from '../../../../shared/marketCapFounders';
-import { marketCapLeaders } from '../../../../shared/marketCapLeaders';
 import { assessStatementStance, sortStatementTimeline, sortPeopleByLatestOutlookUpdate } from './statementStance.mjs';
 import { creatorTimelines, type VideoFeed } from './videoOutlookFeed';
 import { statementOutlook } from './statementOutlook';
@@ -214,12 +212,19 @@ function StatementAssessment({ assessment, destination }: { assessment: Confirme
   </div>;
 }
 
-function LatestOutlook({ row }: { row?: OutlookEntry }) {
+function LatestOutlook({ row, newsCount, onOpenNews }: {
+  row?: OutlookEntry;
+  newsCount: number;
+  onOpenNews?: () => void;
+}) {
   const { t } = useLang();
   const title = t('최근 전망', 'Latest outlook');
   if (!row) return <section aria-label={title} className="tl-card tl-latest">
     <h2>{title}</h2>
     <p className="tl-muted">{t('날짜가 확인된 전망이 없습니다.', 'No dated outlook is available.')}</p>
+    {newsCount > 0 && onOpenNews && <button type="button" className="min-h-11 text-sm text-cyan-300 hover:underline" onClick={onOpenNews}>
+      {t(`뉴스 피드에서 자료 ${newsCount}건 보기`, `View ${newsCount} ${newsCount === 1 ? 'record' : 'records'} in News feed`)} <span aria-hidden="true">›</span>
+    </button>}
   </section>;
 
   const { level, scope } = row.assessment;
@@ -428,9 +433,8 @@ export function CeoTimeline({
   const { t } = useLang();
   const [localSelectedId, setLocalSelectedId] = useState('');
   const [profilePersonId, setProfilePersonId] = useState('');
-  const { people: profiles, outlookByPerson } = useCeoTimeline(dataset, videoFeed);
-  const people = profiles.filter(person => person.hasStatements || !marketCapFounders.has(person.id)
-    || Object.values(marketCapLeaders).some(leader => leader.id === person.id));
+  // The active roster is independent of whether a source supports a forecast.
+  const { people, outlookByPerson, newsByPerson } = useCeoTimeline(dataset, videoFeed);
   const selected = people.find(person => person.id === (selectedId ?? localSelectedId))
     ?? people.find(person => person.hasStatements)
     ?? people[0];
@@ -460,7 +464,8 @@ export function CeoTimeline({
 
   return <section className="ceo-tl">
     <CeoPersonPicker people={people} selected={scopeKey} onSelect={onSelect ?? setLocalSelectedId} onOpenProfile={setProfilePersonId}/>
-    <LatestOutlook row={latest}/>
+    <LatestOutlook row={latest} newsCount={newsByPerson.get(scopeKey)?.length ?? 0}
+      onOpenNews={selected?.hasProfile && onOpenNewsStatement ? () => onOpenNewsStatement(scopeKey) : undefined}/>
     {profilePerson && <CeoProfileDialog person={profilePerson} onClose={() => setProfilePersonId('')}/>}
     {showMatchedResult && <HistoryPanel title={t('검색한 발언', 'Matched statement')}>
       {matchedOutlook ? <OutlookHistoryEntry row={matchedOutlook} onVideoClick={onVideoClick}

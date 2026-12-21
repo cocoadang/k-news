@@ -18,9 +18,17 @@ export const PROGRAMMES=Object.freeze([
 ]);
 export function usesYouTubeUiCaptions(id){return id==='crypto'||INVESTING_CHANNELS.some(channel=>channel.id===id);}
 
-/** @param {{channelId:string,pattern?:RegExp}} programme @param {string} channelId @param {string} title */
+const CRYPTO_TOPIC=/크립토|비트코인|스테이블코인|알트코인|이더리움|가상\s*(?:자산|화폐)|암호\s*화폐|디지털\s*자산|블록체인|\b(?:BTC|ETH|crypto|bitcoin|ethereum)\b/iu;
+const LIVE_OR_RESTRICTED=/\blive\b|라이브|생방송|방송\s*예정|공개\s*예정|회원\s*전용|멤버십\s*전용/iu;
+
+/** @param {{id?:string,channelId:string,pattern?:RegExp}} programme @param {string} channelId @param {string} title */
 export function matchesProgrammeTitle(programme,channelId,title){
-  return programme.channelId===channelId&&(!programme.pattern||programme.pattern.test(title));
+  if(programme.channelId!==channelId||typeof title!=='string')return false;
+  if(!programme.pattern||programme.pattern.test(title))return true;
+  // 3PRO sometimes omits the Crypto PLUS label. Never override another show's label.
+  return programme.id==='crypto'&&title.includes('서동주')&&title.includes('김동환')&&
+    CRYPTO_TOPIC.test(title)&&!LIVE_OR_RESTRICTED.test(title)&&
+    !PROGRAMMES.some(p=>p.id!=='crypto'&&p.pattern?.test(title));
 }
 export const TRIAL_IDS=Object.freeze(['Idn_d5ArZvA','annR-E8m5WQ','IggP39LRnT8']);
 export const CRYPTO_PLUS_FROM=Date.parse('2026-12-04T00:00:00+09:00');
@@ -35,6 +43,7 @@ export function matchProgrammes(v,{activatedAt,now,maxAgeMs=172800000,allowProvi
     v.publishedAt<activatedAt || v.publishedAt>now || now-v.publishedAt>maxAgeMs ||
     /쇼츠|shorts|재방송|다시\s*보기|하이라이트|몰아보기|클립|rebroadcast|replay/iu.test(v.title)) return [];
   return PROGRAMMES.filter(p=>matchesProgrammeTitle(p,v.channelId,v.title) &&
-    (p.pattern||!/\blive\b|라이브|생방송|방송\s*예정|공개\s*예정|회원\s*전용|멤버십\s*전용/iu.test(v.title)) &&
-    (p.id!=='crypto'||!cryptoEpisodeOnly||isCryptoPlusEpisode(v,pending))).map(p=>p.id);
+    (p.pattern||!LIVE_OR_RESTRICTED.test(v.title)) &&
+    // Only explicitly labelled uploads can use the legacy, non-episode matching mode.
+    (p.id!=='crypto'||(!cryptoEpisodeOnly&&p.pattern.test(v.title))||isCryptoPlusEpisode(v,pending))).map(p=>p.id);
 }

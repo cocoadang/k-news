@@ -33,3 +33,18 @@ test('founder outlooks are searchable with a path back to their news statements'
   assert.ok(ceoSearchDocuments(dataset, 'ko').some(({ result }) =>
     result.menu === 'ceo' && result.personId === selectedId && result.statementId === row.statementId));
 });
+
+test('founders without a dated forecast stay selectable and can reach their sourced records', () => {
+  const selectedId = 'larry-page';
+  const filings = dataset.statements.filter(s => s.personId === selectedId && s.kind === 'disclosure');
+  assert.ok(filings.length);
+  const data = { ...dataset, statements: filings };
+  const html = renderToStaticMarkup(createElement(CeoTimeline, { dataset: data, selectedId, onOpenNewsStatement() {} }));
+  assert.match(html, /data-person="larry-page"[^>]*aria-pressed="true"/);
+  assert.ok(html.includes(`뉴스 피드에서 자료 ${filings.length}건 보기`));
+  assert.doesNotMatch(html, /role="meter"|data-person="steve-wozniak"/);
+  const docs = ceoSearchDocuments(data, 'ko').map(d => d.result).filter(r => r.personId === selectedId);
+  assert.ok(docs.some(r => r.menu === 'ceo' && r.id === selectedId));
+  assert.ok(docs.some(r => r.menu === 'news' && r.id === selectedId));
+  assert.ok(docs.filter(r => r.statementId).every(r => r.menu === 'news'));
+});

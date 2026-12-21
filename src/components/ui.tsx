@@ -30,12 +30,7 @@ export const chipClass = (on: boolean) =>
     on ? 'border-cyan-500 bg-cyan-950 text-white' : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'}`;
 type ProfileFilter = { id: string; label: string; image?: string; contain?: boolean; description?: string };
 
-export function ProfileFilters({ label, options, selected, onSelect }: {
-  label: string;
-  options: ProfileFilter[];
-  selected: string;
-  onSelect: (id: string) => void;
-}) {
+export function useProfileStrip(options: readonly { id: string }[], selected: string) {
   const strip = React.useRef<HTMLUListElement>(null);
   const activeIndex = options.findIndex(option => option.id === selected);
   React.useEffect(() => {
@@ -48,7 +43,16 @@ export function ProfileFilters({ label, options, selected, onSelect }: {
       list.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2;
     }
   }, [selected, activeIndex]);
+  return strip;
+}
 
+export function ProfileFilters({ label, options, selected, onSelect }: {
+  label: string;
+  options: ProfileFilter[];
+  selected: string;
+  onSelect: (id: string) => void;
+}) {
+  const strip = useProfileStrip(options, selected);
   return <div role="group" aria-label={label} className="profile-filters min-w-0 max-w-full">
     <ul ref={strip} className="tl-people">
       {options.map(option => <li key={option.id}>

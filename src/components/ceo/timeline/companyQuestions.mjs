@@ -89,15 +89,16 @@ export const GENERIC_QUESTIONS = [
 // Text that is not the CEO's own substantive claim: editor notes, greetings, ceremonial remarks.
 const NOT_A_CLAIM = [
   /^editor[’']?s note/i,
-  /^(?:mr\.|ms\.|madam\b|president\b|provost\b|excellencies\b|ladies and gentlemen\b)/i,
+  /^(?:mr\.|ms\.|madam\b|president\b(?:\s+[^,\s]+){0,3}\s*,|provost\b|excellencies\b|ladies and gentlemen\b)/i,
   /thank you for the invitation/i,
   /commencement speech/i,
-  /\bhaircut\b/i,
+  /\bthe haircut I gave myself\b/i,
 ];
 
 export function isComparableClaim(statement) {
   const q = ['direct_quote', 'reported_headline', 'reported_excerpt', 'video_quote', 'social_post'].includes(statement?.kind) ? String(statement.quoteText || '').trim() : '';
-  return !!q && !NOT_A_CLAIM.some(re => re.test(q));
+  // Speech greetings are not a reason to suppress an entire authored post.
+  return !!q && (statement.kind === 'social_post' || !NOT_A_CLAIM.some(re => re.test(q)));
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

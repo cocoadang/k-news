@@ -127,3 +127,10 @@ test('X posts are comparable claims and show AI translation', () => {
   assert.equal(r.questions[0].id, 'rates');
   assert.equal(r.questions[0].items[0].date.label, '게시일');
 });
+
+test('a title used as a subject or an address in a social post does not hide the statement', () => {
+  assert.ok(isComparableClaim({kind: 'direct_quote', quoteText: 'President Trump’s initiative supports new research.'}));
+  assert.ok(isComparableClaim({kind: 'social_post', quoteText: 'Mr. President, our city needs your help.'}));
+  assert.ok(isComparableClaim({kind: 'social_post', quoteText: 'A haircut with a chainsaw is not fine-tuning.'}));
+  assert.equal(isComparableClaim({kind: 'social_post', quoteText: ' '}), false);
+});

@@ -6,7 +6,7 @@ import { getGeminiClient, getGeminiModel } from './newsAnalysisClient';
 import { checkArticleAnalysisEligibility } from './newsNoiseFilter';
 import {
   screeningEvidenceKey, currentScreen, hasLegacyScore, screeningPrompt, needsDetailedAnalysis, withinDetailWindow, fairAnalysisOrder,
-  priorityAnalysisOrder, parseScreeningBatch, screeningResponseSchema,
+  priorityAnalysisOrder, parseScreeningBatch, screeningResponseSchema, reviewedScreen, screenPatch,
 } from './screeningAnalysis';
 import type { RawArticle, NewsEvent } from './types';
 
@@ -130,17 +130,9 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
   }
   const saveScreen = async (event: NewsEvent, result: Screen, reused = false) => {
     const screening = hasLegacyScore(event) ? { ...result, score: event.screening!.score } : result;
-    const needsDetail = needsDetailedAnalysis({ ...event, screening }) && withinDetailWindow(event, now);
-    const companies = screening.companyImpacts!.map(c => c.companyName);
-    const saved = await commit(event, {
-      screening, importance: 0, isImportant: false, relatedCompanies: companies,
-      relatedBusinesses: companies, rawKeywordsMatched: companies,
-      // Top-level impact fields are reserved for completed detailed analysis.
-      companyImpacts: screening.companyImpacts!.map(c => ({ ...c, impact:'neutral', rationale:'상세 분석 대기' })),
-      analysisStatus: needsDetail ? 'pending' : 'screened', skipReason: '', analysisError: '', analysisFailureCode:'',
-      ...retryResult(event,needsDetail?'ready':'recovered'),
-      analysisDeferredReason: needsDetail ? '상세 분석 대기' : '',
-    });
+    const patch = screenPatch(event,screening,now);
+    const needsDetail = patch.analysisStatus === 'pending';
+    const saved = await commit(event, { ...patch, ...retryResult(event,needsDetail?'ready':'recovered') });
     if (saved?.screening?.evidenceKey === screening.evidenceKey) {
       summary.screened++;
       if (reused) summary.reused++;
@@ -153,7 +145,10 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
   // retry claim and never transfer recovery status to another row.
   const unique: NewsEvent[] = [];
   const grouped = new Map<string, NewsEvent[]>();
+  const reviewed: [NewsEvent, Screen][] = [];
   for (const event of queue) {
+    const review = reviewedScreen(event);
+    if (review) { reviewed.push([event, review]); continue; }
     if (event.analysisStatus === 'failed') { unique.push(event); continue; }
     const key = screeningEvidenceKey(event);
     const cached = cache.get(key);
@@ -162,6 +157,19 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
     if (group) group.push(event);
     else { grouped.set(key, [event]); unique.push(event); }
   }
+  // Reads already apply the entire archive. Persist in bounded groups using
+  // the same conditional writes as a live screen, without another model call.
+  const migrationEnd = Math.min(Date.now() + 12_000, (options.deadlineAt ?? Infinity) - DETAIL_RESERVE_MS);
+  reviewed.sort(([a],[b]) => Number(b.analysisStatus === 'failed') - Number(a.analysisStatus === 'failed'));
+  for (let i = 0; i < Math.min(128,reviewed.length) && Date.now() < migrationEnd; i += 4) {
+    await Promise.all(reviewed.slice(i,i+4).map(([event,review]) => saveScreen(event, review, true)));
+  }
+  const failScreen = async (event:NewsEvent,code:string) => {
+    const retry = mayResumeAnalysis({...event,analysisStatus:'failed',analysisFailureCode:code});
+    await commit(event, { analysisStatus:'failed',analysisFailureCode:code,...retryResult(event,'review_required'),
+      analysisError:retry ? '간단 평가 실패: 다음 정기 실행에서 1회 재처리 대기' : '간단 평가 실패: 관리자 확인 필요' });
+    summary.failed++;
+  };
   for (let offset = 0; offset < unique.length; offset += SCREEN_BATCH) {
     let batch = unique.slice(offset, offset + SCREEN_BATCH);
     let prompt = screeningPrompt(batch);
@@ -182,9 +190,11 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
     try {
       const response = await generate(prompt, batch);
       settle(reservation,response.usageMetadata?.totalTokenCount); settled = true;
-      const results = parseScreeningBatch(response.text || '', batch, now);
+      const results = parseScreeningBatch(response.text || '', batch, now, true);
+      if (results.size < batch.length) db.addLog('Gemini','warn',`[TwoStage] screening_invalid_results: ${batch.length-results.size}/${batch.length}`);
       for (const event of batch) {
-        const screening = results.get(event.id)!;
+        const screening = results.get(event.id);
+        if (!screening) { await failScreen(event,'screening_invalid_results'); continue; }
         await saveScreen(event, screening);
         if (event.analysisStatus !== 'failed') {
           for (const duplicate of grouped.get(screening.evidenceKey)?.slice(1) ?? []) {
@@ -197,9 +207,7 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
       const code = analysisFailureCode(error);
       db.addLog('Gemini', 'warn', `[TwoStage] screening batch rejected: ${code}; items=${batch.length}`);
       summary.isRateLimited = rateLimited(error);
-      for (const event of batch) await commit(event, { analysisStatus:'failed',analysisFailureCode:code,...retryResult(event,'review_required'), analysisError:
-        mayResumeAnalysis({...event,analysisStatus:'failed',analysisFailureCode:code}) ? '간단 평가 실패: 다음 정기 실행에서 1회 재처리 대기' : '간단 평가 실패: 관리자 확인 필요' });
-      summary.failed += batch.length;
+      for (const event of batch) await failScreen(event,code);
     }
   }
   // Refresh authoritative cache after screening commits; never reuse stale candidate references.
@@ -257,6 +265,7 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
         if (event.analysisStatus !== 'failed' && event.analysisDeferredReason !== reason) await commit(event, { analysisDeferredReason: reason });
       }
     } else {
+      if (reviewedScreen(event)) continue;
       summary.unassessed++;
       // Keep an existing score until its upgrade succeeds. No mass backlog writes.
       if (event.screening) continue;

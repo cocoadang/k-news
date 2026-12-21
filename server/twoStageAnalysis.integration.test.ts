@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { publicNewsEvent } from './screeningAnalysis';
+import archive from './reviewedNews20261221.json';
 import assert from 'node:assert';
 import { db } from './db';
 import { createUnanalyzedEvent, runTwoStageAnalysis, parseScreeningBatch, fairAnalysisOrder, screeningEvidenceKey, needsDetailedAnalysis } from './geminiAnalyzer';
@@ -99,6 +100,38 @@ async function runTwoStageRegressionTests() {
     const excluded=await runTwoStageAnalysis({now,generate,analyze,commit});
     assert.equal(excluded.screeningCalls,0);assert.equal(excluded.excluded,1);
     assert.equal(db.getEventById('done')!.importance,4);
+
+    const valid = event('valid'), invalid = event('invalid');
+    db._setEventsForTesting([valid, invalid]);
+    const verdict = {score:2,impact:'positive',reason:'신규 수요 증가가 예상됩니다.',uncertain:false};
+    const partial = await runTwoStageAnalysis({now,commit,generate:async () => ({
+      text:JSON.stringify({items:{valid:verdict,invalid:{...verdict,reason:'untranslated'}}}),
+    })});
+    assert.equal(partial.screened,1);
+    assert.equal(partial.failed,1);
+    assert.equal(db.getEventById('valid')?.analysisStatus,'screened');
+    assert.equal(db.getEventById('invalid')?.analysisFailureCode,'screening_invalid_results');
+    assert.throws(()=>parseScreeningBatch(JSON.stringify({items:[{id:'valid',...verdict},{id:'valid',...verdict}]}),[valid,invalid],now,true));
+
+    const row = {...event('review','Apple news'),analysisStatus:'failed' as const,analysisFailureCode:'screening_invalid_results'};
+    const key = screeningEvidenceKey(row);
+    const reviews: Record<string,(string|number)[]> = archive.reviews;
+    reviews[key]=[2,'aapl','-','출하 지연으로 공급 일정에 차질이 생겼습니다.'];
+    try {
+      const projected = publicNewsEvent(row);
+      assert.equal(projected.screening?.companyImpacts?.[0].impact,'negative');
+      assert.equal(row.screening,undefined,'public read never modifies the stored event');
+      assert.equal(publicNewsEvent({...row,originalTitle:'New Apple news'}).screening,undefined);
+      assert.equal(publicNewsEvent({...row,analysisStatus:'completed',importance:4}).importance,4);
+      assert.equal(publicNewsEvent({...row,analysisStatus:'skipped',skipReason:'noise'}).analysisStatus,'skipped');
+      db._setEventsForTesting([row]);
+      const applied = await runTwoStageAnalysis({now,commit,generate,estimatedTokenBudget:0,includeBacklog:true});
+      assert.equal(applied.reused,1);
+      assert.equal(applied.screeningCalls,0);
+      assert.equal(applied.actualTokens,0);
+      assert.equal(db.getEventById('review')?.analysisStatus,'screened');
+      assert.equal(db.getEventById('review')?.analysisAutoRetry,undefined);
+    } finally { delete reviews[key]; }
 
     const base = event('company','Apple gains users');
     const legacy = { ...base, analysisStatus:'screened' as const,

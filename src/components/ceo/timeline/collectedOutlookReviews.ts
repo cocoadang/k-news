@@ -81,7 +81,13 @@ export function isSupersededCollectedOutlook(statement: Pick<CeoStatement, 'stat
     /will generate \$40 billion in revenue per gigawatt, up from \$25 billion for grace blackwell/i.test(statement.quoteText ?? '');
 }
 
-export function reviewedCollectedOutlook(statement: CeoStatement) {
+export function reviewedCollectedOutlook(statement: CeoStatement & { executiveReview?: ReviewedStance }) {
+  const { executiveReview, quoteText, summaryKo } = statement;
+  if (executiveReview && statement.statementId.startsWith('executive_')
+    && statement.extractor?.name === 'verifiedExecutiveUpdates' && quoteText && summaryKo
+    && statement.evidence.some(e => e.excerpt === quoteText)) {
+    return { ...executiveReview, basis: { original: quoteText, translation: summaryKo } };
+  }
   const review = byId.get(statement.statementId);
   if (!review) return undefined;
   const [, personId, evidence, level, scope, summary] = review;

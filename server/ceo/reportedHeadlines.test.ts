@@ -84,7 +84,9 @@ test('new market leaders are matched by attribution, not by company mentions or 
 test('founders require attributed headlines and are distinct from the current CEO', () => {
   const rows = ['Larry Page says the design is changing', 'Jeff Bezos expects lower costs', '래리 페이지가 밝혔다',
     'Page says sales rose', 'Amazon reported growth', 'Ian Wright says England will win', 'Tom Brown says sales rose',
-    'Shares rose after Jeff Bezos said costs would fall', 'Jensen Huang says demand is strong'];
+    'Shares rose after Jeff Bezos said costs would fall', 'Jensen Huang says demand is strong',
+    'Tesla founder Martin Eberhard predicts higher sales', 'Anthropic co-founder Tom Brown says demand will rise',
+    'Broadcom co-founder Henry Samueli expects growth', 'Facebook co-founder Chris Hughes warns of risks'];
   const results = reportedCeoStatements([...rows.map((line, i) => ev(line, '2026-12-12', 'https://example.org/' + i)),
     ev('Larry Page says this predates the archive', '2019-12-01', 'https://example.org/past')]);
   assert.deepEqual(results.filter(r => r.roleTitleAtTime === '창업자').map(r => r.personId).sort(),

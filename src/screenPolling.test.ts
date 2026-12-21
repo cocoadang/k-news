@@ -448,7 +448,12 @@ test('the ten companies have nine distinct CEO profiles even before any statemen
 });
 
 test('excluded founders stay out of the feed and search even with a cached roster', () => {
-  const excluded = ['steve-wozniak', 'jb-straubel', 'daniela-amodei', 'jack-clark'];
+  const excluded = [
+    'steve-wozniak', 'jb-straubel', 'daniela-amodei', 'jack-clark',
+    'ronald-wayne', 'chris-malachowsky', 'curtis-priem', 'martin-eberhard', 'marc-tarpenning',
+    'ian-wright', 'henry-samueli', 'henry-nicholas', 'dustin-moskovitz', 'chris-hughes',
+    'eduardo-saverin', 'andrew-mccollum', 'jared-kaplan', 'chris-olah', 'sam-mccandlish', 'tom-brown',
+  ];
   const active = withFounderArchive({ persons: [], roles: [], statements: [] } as unknown as CeoDataset) as CeoDataset;
   const cached = {
     ...active,
@@ -469,13 +474,18 @@ test('excluded founders stay out of the feed and search even with a cached roste
     assert.ok(!html.includes('/ceo-portraits/' + id + '.webp'));
     assert.ok(!docs.some(({ result }) => 'personId' in result && result.personId === id));
   }
-  assert.ok(marketCapFounders.has('dario-amodei'));
+  assert.deepEqual(new Set(marketCapFounders.keys()), new Set([
+    'larry-page', 'sergey-brin', 'jeff-bezos', 'bill-gates',
+    'jensen-huang', 'elon-musk', 'mark-zuckerberg', 'dario-amodei',
+  ]));
 });
 
-test('founder profiles cover the top ten and preserve existing statements on repeat reads', () => {
+test('the eight visible founders retain their affiliations and statements on repeat reads', () => {
   const empty = { roles: [], persons: [], statements: [] } as unknown as CeoDataset;
   const archive = withFounderArchive(empty) as CeoDataset;
-  assert.deepEqual(new Set(archive.roles.map(role => role.companyId)), new Set(US_MARKET_CAP_SNAPSHOT.companyIds));
+  assert.deepEqual(new Set(archive.roles.map(role => role.companyId)),
+    new Set(['googl', 'amzn', 'msft', 'nvda', 'spacex', 'tsla', 'meta', 'ant']));
+  assert.deepEqual(new Set(archive.statements.map(s => s.personId)), new Set(marketCapFounders.keys()));
   assert.equal(archive.persons.length, marketCapFounders.size);
   assert.deepEqual(withFounderArchive(archive), archive);
   assert.equal(empty.statements.length, 0);

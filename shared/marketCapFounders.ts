@@ -61,7 +61,12 @@ const roster: Record<CompanyId, [string, string, string, Founder[]]> = {
 // Keep the source archive intact. Only the active roster is used for the
 // public profiles, historical statements and new headline attribution.
 const excludedFounders = new Set([
-  'steve-wozniak', 'jb-straubel', 'daniela-amodei', 'jack-clark',
+  'steve-wozniak', 'ronald-wayne',
+  'chris-malachowsky', 'curtis-priem',
+  'martin-eberhard', 'marc-tarpenning', 'jb-straubel', 'ian-wright',
+  'henry-samueli', 'henry-nicholas',
+  'dustin-moskovitz', 'chris-hughes', 'eduardo-saverin', 'andrew-mccollum',
+  'daniela-amodei', 'jack-clark', 'jared-kaplan', 'chris-olah', 'sam-mccandlish', 'tom-brown',
 ]);
 
 export const marketCapFounders = new Map<string, Profile>();

@@ -11,20 +11,30 @@ export type FounderRecord = {
   url: string;
   summaryKo: string;
   quote?: string;
+  disclosure?: boolean;
 };
+
+// Some publishers link to the same release with and without a trailing slash.
+const sourceKey = (id: string, url: string) => id + '|' + url.replace(/\/+$/, '');
 
 // These are published sources. A publication date is not the day the person spoke.
 // A paraphrase never becomes a verbatim excerpt or a market forecast.
 function archivedStatement(record: FounderRecord) {
-  const { personId, date, source, url, summaryKo, quote } = record;
+  const { personId, date, source, url, summaryKo, disclosure } = record;
   const companies = marketCapFounders.get(personId)?.companies;
-  const company = record.companyId ? companies?.find(c => c.id === record.companyId) : companies?.[0];
-  if (!company || date < '2020-01-01' || date.slice(0, 4) < company.year) return;
+  if (!companies || date < '2020-01-01') return;
+  // Amodei's departure statement predates Anthropic. Keep his then employer off the founder roster.
+  const priorRole = personId === 'dario-amodei' && record.companyId === 'openai' && date.startsWith('2020-');
+  const company = priorRole ? { id: 'openai', year: '2020' }
+    : record.companyId ? companies.find(c => c.id === record.companyId) : companies[0];
+  if (!company || date.slice(0, 4) < company.year) return;
+  const quote = disclosure ? undefined : record.quote;
   const statementId = 'founder_' + createHash('sha256').update(personId + '|' + url).digest('hex').slice(0, 20);
   return {
-    statementId, personId, companyId: company.id, roleTitleAtTime: '창업자', roleStatusAtTime: 'unknown',
-    topicId: '창업자 발언', sourceType: 'founder_archive',
-    kind: quote ? 'direct_quote' : 'paraphrase',
+    statementId, personId, companyId: company.id, roleStatusAtTime: 'unknown',
+    roleTitleAtTime: priorRole ? '오픈AI 연구 담당 부사장' : '창업자',
+    topicId: disclosure ? '지분 공시' : '창업자 발언', sourceType: 'founder_archive',
+    kind: disclosure ? 'disclosure' : quote ? 'direct_quote' : 'paraphrase',
     ...(quote ? {quoteText: quote, quoteLanguage: 'en'} : {}),
     summaryKo, curatedSummaryKo: summaryKo,
     referenceDate: { value: date, basis: 'reported', precision: 'day' },
@@ -51,9 +61,9 @@ export function withFounderArchive(input: CeoDataset) {
     }
   }
   // Prefer already collected statements, including full transcripts, over a short archive entry.
-  const seen = new Set(dataset.statements.flatMap(s => (s.evidence ?? []).map(e => s.personId + '|' + e.url)));
+  const seen = new Set(dataset.statements.flatMap(s => (s.evidence ?? []).map(e => sourceKey(s.personId, e.url ?? ''))));
   const additions = records.filter(s => {
-    const key = s.personId + '|' + s.evidence[0].url;
+    const key = sourceKey(s.personId, s.evidence[0].url);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

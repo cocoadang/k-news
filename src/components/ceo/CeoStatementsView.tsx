@@ -61,7 +61,7 @@ const pubText = (e: Pick<StatementEvidence, 'publishedAtBasis' | 'articlePublish
 
 /** 선별 공식 페이지 종류 배지 */
 const SOURCE_TYPE_LABEL: Record<NonNullable<CeoStatement['sourceType']>, string> = {
-  founder_archive: '창업자 발언 기록', interview_transcript: '인터뷰 공개 원문', call_remarks: '실적 통화 발언문', authored_post: '본인 작성글', press_release: '공식 발표문 안 인용', filed_transcript: 'SEC 제출 문서',
+  founder_archive: '창업자 기록', interview_transcript: '인터뷰 공개 원문', call_remarks: '실적 통화 발언문', authored_post: '본인 작성글', press_release: '공식 발표문 안 인용', filed_transcript: 'SEC 제출 문서',
 };
 const ORIGINAL_LABEL = (s: CeoStatement) => s.sourceType === 'authored_post' ? '본인 작성글 원문' : s.sourceType === 'press_release' ? '발표문 안 인용 원문'
   : s.sourceType === 'filed_transcript' ? 'SEC 문서 속 인용 원문' : '직접 인용 원문';
@@ -72,6 +72,7 @@ const KIND_STYLE: Record<CeoStatement['kind'], string> = {
   paraphrase: 'border-slate-600 text-slate-200 bg-slate-800/80',
   translation: 'border-violet-700 text-violet-200 bg-violet-950/60',
   interpretation: 'border-amber-700 text-amber-200 bg-amber-950/50',
+  disclosure: 'border-blue-700 text-blue-200 bg-blue-950/50',
 };
 
 

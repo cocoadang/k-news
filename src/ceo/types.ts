@@ -55,7 +55,7 @@ export interface CeoRole {
   end: string | null;
 }
 
-export type StatementKind = 'direct_quote' | 'paraphrase' | 'translation' | 'interpretation';
+export type StatementKind = 'direct_quote' | 'paraphrase' | 'translation' | 'interpretation' | 'disclosure';
 
 export interface StatementEvidence {
   articleId: string;

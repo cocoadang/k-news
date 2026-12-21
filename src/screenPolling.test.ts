@@ -494,10 +494,12 @@ test('the eight visible founders retain their affiliations and statements on rep
     assert.ok(s.referenceDate.value >= '2020-01-01');
     assert.equal(s.evidence[0].articlePublishedAt, s.referenceDate.value);
     assert.match(s.evidence[0].url, /^https:\/\//);
-    assert.equal(s.roleTitleAtTime, '창업자');
+    assert.equal(s.roleTitleAtTime, s.companyId === 'openai' ? '오픈AI 연구 담당 부사장' : '창업자');
     assert.equal(s.kind === 'direct_quote', !!s.quoteText);
   }
-  const existing = { ...archive.statements[0], statementId: 'original' };
+  const original = archive.statements[0];
+  const existing = { ...original, statementId: 'original',
+    evidence: original.evidence.map(e => ({ ...e, url: e.url.endsWith('/') ? e.url.slice(0, -1) : e.url + '/' })) };
   const merged = withFounderArchive({ ...empty, statements: [existing] });
   assert.equal(merged.statements.length, archive.statements.length);
   assert.equal(merged.statements[0], existing);
@@ -513,8 +515,37 @@ test('the eight visible founders retain their affiliations and statements on rep
   const html = renderToStaticMarkup(createElement(CeoNewsStatement, {
     row: row as unknown as Parameters<typeof CeoNewsStatement>[0]['row'], personName: '래리 페이지', onClose() {},
   }));
-  assert.match(html, /게시일 .*발언 요약/s);
+  assert.match(html, /게시일 .*보도 요약/s);
   assert.doesNotMatch(html, /<blockquote|원문 발췌|<details/);
+  assert.equal(html.match(/<a /g)?.length, 1);
+});
+
+test('founder records cover 2020–2026 and distinguish historical roles and filings from speech', () => {
+  const archive = withFounderArchive({ persons: [], roles: [], statements: [] } as unknown as CeoDataset) as CeoDataset;
+  for (const id of marketCapFounders.keys()) {
+    const years = new Set(archive.statements.filter(s => s.personId === id).map(s => s.referenceDate.value.slice(0, 4)));
+    for (let year = 2020; year <= 2026; year++) assert.ok(years.has(String(year)), id + ' ' + year);
+  }
+  const departure = archive.statements.find(s => s.personId === 'dario-amodei' && s.referenceDate.value.startsWith('2020'));
+  assert.equal(departure.companyId, 'openai');
+  assert.equal(departure.kind, 'direct_quote');
+  const filings = archive.statements.filter(s => s.kind === 'disclosure');
+  assert.ok(filings.length);
+  for (const s of filings) {
+    assert.ok(!s.quoteText && !s.evidence[0].excerpt);
+    assert.match(s.evidence[0].url, /^https:\/\/www\.sec\.gov\/Archives\//);
+  }
+  const statement = filings.find(s => s.personId === 'larry-page' && s.referenceDate.value.startsWith('2020'));
+  const docs = ceoSearchDocuments(archive, 'ko');
+  const doc = docs.find(d => d.result.id === statement.statementId);
+  assert.equal(doc.result.menu, 'news');
+  assert.match(doc.result.title, /지분 공시/);
+  const row = { entry: { key: 'filing', personId: statement.personId, statement, date: statement.referenceDate.value } };
+  const html = renderToStaticMarkup(createElement(CeoNewsStatement, {
+    row: row as unknown as Parameters<typeof CeoNewsStatement>[0]['row'], personName: '래리 페이지', onClose() {},
+  }));
+  assert.match(html, /공시일 2020\.04\.24.*지분 공시.*의결권/s);
+  assert.doesNotMatch(html, /발언|<blockquote|원문 발췌|<details/);
   assert.equal(html.match(/<a /g)?.length, 1);
 });
 

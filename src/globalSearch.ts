@@ -210,7 +210,8 @@ export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang): Sear
     const summary = (lang === 'ko' && local) || entry.quoteText || local || source.excerpt;
     if (typeof summary !== 'string' || !summary.trim()) continue;
     const personName = localeText(person.labels, lang);
-    const title = (lang === 'ko' && machine?.title) || (lang === 'ko' ? '발언' : 'Statement');
+    const title = entry.kind === 'disclosure' ? (lang === 'ko' ? '지분 공시' : 'Ownership filing')
+      : (lang === 'ko' && machine?.title) || (lang === 'ko' ? '발언' : 'Statement');
     const assessment = reviewed ?? assessStatementStance({ original: entry.quoteText || '', translation: human });
     const target = entry.sourceType !== 'founder_archive' && isComparableClaim(entry) && assessment.level !== null && assessment.scope
       ? { menu: 'ceo' as const, personId: entry.personId, statementId: entry.statementId }

@@ -188,6 +188,7 @@ export const KIND_LABEL: Record<CeoStatement['kind'], string> = {
   paraphrase: '기사 요약',
   translation: '번역 보도',
   interpretation: '기사 해석',
+  disclosure: '지분 공시',
 };
 
 /** 같은 인용인지 (병합 판단용) */

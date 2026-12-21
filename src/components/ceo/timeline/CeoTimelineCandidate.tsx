@@ -396,9 +396,12 @@ export function CeoNewsStatement({ row, personName, onClose }: {
   const splitTitle = !archive && copy.detailLanguage === 'ko' && !hasSummary && firstSentence && copy.detail.length > firstSentence.length + 12 ? firstSentence : '';
   const source = statementSource(statement);
   const title = useSummaryTitle ? copy.summary : splitTitle || [source?.sourceName, heading].filter(Boolean).join(' · ');
-  const posted = archive && entry.date ? t('게시일 ', 'Published ') + entry.date.replace(/-/g, '.') : undefined;
+  const disclosure = kind === 'disclosure';
+  const datePrefix = disclosure ? t('공시일 ', 'Filed ') : t('게시일 ', 'Published ');
+  const posted = archive && entry.date ? datePrefix + entry.date.replace(/-/g, '.') : undefined;
+  const archiveTitle = disclosure ? t('지분 공시', 'Ownership filing') : t('보도 요약', 'Report summary');
   return <DetailDialog source={personName} date={entry.date} dateLabel={posted} title={archive && !copy.original
-    ? [source?.sourceName, t('발언 요약', 'Statement summary')].filter(Boolean).join(' · ') : title}
+    ? [source?.sourceName, archiveTitle].filter(Boolean).join(' · ') : title}
     onClose={onClose} href={source?.url}>
     {hasSummary && !useSummaryTitle && <p lang={copy.summaryLanguage}>{copy.summary}</p>}
     {(!showOriginal || copy.detail !== copy.original) &&

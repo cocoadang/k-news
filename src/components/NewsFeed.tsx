@@ -141,7 +141,7 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent }
             {t('사진 출처', 'Photo credits')}
           </a>}
       </div>
-      {years.length > 1 && <select aria-label={t('발언 연도 선택', 'Filter statements by year')}
+      {years.length > 1 && <select aria-label={t('자료 연도 선택', 'Filter by year')}
         className="min-h-11 rounded-lg border border-slate-700 bg-slate-900 px-3 text-slate-200"
         value={years.includes(year) ? year : ''}
         onChange={event => {
@@ -157,6 +157,8 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent }
         ? <li key={`event:${item.event.id}`}><EventCard event={item.event} onOpenDetail={onOpenEvent}/></li>
         : <li key={`statement:${item.row.entry.key}`} id={item.row.entry.key === statementKey ? focusId : undefined} className="scroll-mt-24">
           <FeedCard label={[item.personName, item.row.entry.date?.replace(/-/g, '.'),
+            'statement' in item.row.entry && item.row.entry.statement.kind === 'disclosure'
+              ? t('지분 공시', 'Ownership filing') : undefined,
             'statement' in item.row.entry && item.row.entry.statement.sourceType === 'founder_archive'
               ? item.row.entry.statement.evidence[0]?.sourceName : undefined].filter(Boolean).join(' · ')}
             {...statementPreview(item.row, lang === 'en')} onClick={() => setDetailKey(item.row.entry.key)} />
@@ -164,7 +166,7 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent }
     </ul> : <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-sm text-slate-300">
       <p role="status">{personId && !view && !failed ? t('발언을 불러오는 중…', 'Loading statements…')
         : personId && failed ? t('발언을 불러오지 못했습니다.', 'Could not load statements.')
-        : founder ? t('2020년 이후 출처가 확인된 발언이 없습니다.', 'No sourced statements since 2020.')
+        : founder ? t('2020년 이후 출처가 확인된 자료가 없습니다.', 'No sourced records since 2020.')
         : personId ? t('선택한 인물의 발언이 없습니다.', 'No statements for the selected person.')
         : companyId ? t('선택한 기업의 뉴스가 없습니다.', 'No news for the selected company.')
         : t('표시할 뉴스가 없습니다.', 'There is no news to show.')}</p>

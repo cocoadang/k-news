@@ -662,6 +662,15 @@ class Database {
     this.saveLocalData();
   }
 
+  // A historical maintenance pass must not append old stories to the feed.
+  public syncExistingEventsFromCloud(events: NewsEvent[]): void {
+    const existing = new Set(this.data.events.map(event => event.id));
+    const visible = events.filter(event => existing.has(event.id));
+    if (!visible.length) return;
+    this.mergeEvents(visible);
+    this.saveLocalData();
+  }
+
   // Atomic Telegram claim to prevent duplicate dispatches across multiple Cloud Run instances
   // and guarantee exactly-once delivery for the same event fingerprint even if different event IDs were assigned
   public async claimEventForTelegram(id: string, fingerprint?: string): Promise<boolean> {

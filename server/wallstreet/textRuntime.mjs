@@ -8,7 +8,7 @@ import {reviewedVideoIds,reviewedVideoSummaries} from './reviewedVideoLibrary.mj
 import {validateTranscript,splitMessage} from './core.mjs';
 import {reserveVidiq,refundVidiq} from './vidiqBudget.mjs';
 import {reserveSupadata,refundSupadata} from './supadata.mjs';
-import {runCeoVideoStep} from './ceoVideo.mjs';
+import {queueCeoTranscript,runCeoVideoStep} from './ceoVideo.mjs';
 import {dailyScheduleSlot} from './schedule.mjs';
 import {renderGroundedBrief} from './groundedSummary.mjs';
 import {safeDiscoveryFailure} from './discoveryError.mjs';
@@ -96,16 +96,20 @@ export function acceptNativeCaption(segments,video){
  }else validateTranscript(segments,video);
 }
 // Explicit provider routing only; no scraping or fallback to paid/video providers.
-export function createTextRuntime({store,discovery,reconciliationDiscovery,summarizer,telegram,captions,supadata,ceoDiscovery,ceoExtractor,verifyDiscoveredVideo,config:c,clock=Date.now}){
+export function createTextRuntime({store,discovery,reconciliationDiscovery,summarizer,telegram,captions,supadata,ceoDiscovery,ceoExtractor,ceoPublisher,verifyDiscoveredVideo,config:c,clock=Date.now}){
   function check(){if(c.projectId!==TEXT_PROJECT||c.paidFallback!==false||!Number.isFinite(c.activatedAt))throw Error('text_configuration');}
   return {status:()=>({status:c.enabled?'configured':'disabled',acquisition:'routed_native_captions_and_ui_import',intervalMs:c.dailyCheckTimes?null:600000,dailyCheckTimes:c.dailyCheckTimes||null,deliveryTime:c.deliveryTime||null}),
-    async importTranscript({video,videoId=video?.id,text,provenance}){
+    async importTranscript({kind,video,videoId=video?.id,text,provenance}){
       check();
       const now=clock();
       if(!/^[\w-]{11}$/.test(videoId||'')||typeof text!=='string'||
         provenance?.method!=='youtube_ui'||provenance.videoId!==videoId||video&&video.id!==videoId)throw Error('import_provenance');
       if(c.excludedVideoIds?.includes(videoId)||reviewedVideoIds.includes(videoId))return {status:'previously_delivered_excluded'};
       return store.exclusive(async(s,save)=>{
+        if(kind==='ceo'){
+          if(video||typeof videoId!=='string')throw Error('ceo_metadata_not_accepted');
+          return queueCeoTranscript({s,save,now,c,videoId,text,parse:parseUiTranscript});
+        }
         const old=s.videos[videoId];
         let verifiedVideo=video??old?.video;
         const detectedUiProgramme=old?.programmes?.some(usesYouTubeUiCaptions);
@@ -164,7 +168,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
             for(const part of r.telegramParts||[])if(part.status==='inflight')part.status='unknown';
           }
           for(const r of Object.values(s.ceoVideos||{})){
-            if(r.stage==='caption_inflight'||r.stage==='extract_inflight')r.stage='outcome_unknown';
+            if(r.stage==='caption_inflight'||r.stage==='extract_inflight'){r.stage='outcome_unknown';delete r.script;}
           }
         }
         if(discovery&&(!s.text.lastCollectionAt||now-s.text.lastCollectionAt>=600000)){
@@ -407,9 +411,9 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           }catch(error){settleReservation(s,held,error?.candidate);r.fullResummary={failure:/^[a-z_]{1,60}$/.test(error?.message||'')?error.message:'unclassified'};}
           await save();
         }
-        // CEO 발언 영상: 프로그램 처리 뒤 남는 Supadata 여유로 최대 1편. 실패해도 유튜브 요약 결과에 영향 없음.
+        // CEO 발언 영상: 검증된 스크립트를 먼저 사용하고, 없을 때만 남은 Supadata 여유분을 사용. 실패해도 유튜브 요약 결과에 영향 없음.
         let ceoVideo={status:'ceo_video_disabled'};
-        try{ceoVideo=await runCeoVideoStep({s,save,now,c,discovery:ceoDiscovery,supadata,extractor:ceoExtractor});}catch{ceoVideo={status:'ceo_video_error'};}
+        try{ceoVideo=await runCeoVideoStep({s,save,now,c,discovery:ceoDiscovery,supadata,extractor:ceoExtractor,publisher:ceoPublisher});}catch{ceoVideo={status:'ceo_video_error'};}
         const published=new Set(publicSummaryLibrary(s,reviewedVideoSummaries()).videos.map(v=>v.id));
         const reconciliation=s.text.reconciliation?{...s.text.reconciliation,
           channels:Object.fromEntries(Object.entries(s.text.reconciliation.channels).map(([channel,entry])=>[

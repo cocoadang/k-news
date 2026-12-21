@@ -8,7 +8,8 @@ import { packedCache, publicCdnHeader, sendPacked } from './httpDelivery';
 
 export function createMarketRouter() {
   const router = Router();
-  const systemHealthCache = packedCache(fetchSystemHealth, 60 * 60_000);
+  const recentSeries = {};
+  const systemHealthCache = packedCache(() => fetchSystemHealth(recentSeries), 60 * 60_000);
   router.get('/api/market/system-health', async (req, res) => {
     try {
       const {packed} = await systemHealthCache.get();

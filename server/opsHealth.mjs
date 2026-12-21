@@ -102,7 +102,13 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     const b = youtube.budgets || {};
     const textDay = b['text:' + iso.slice(0, 10)] || 0, textMonth = b['text:' + iso.slice(0, 7)] || 0;
     const sd = youtube.supadata || null;
-    const ceoMonth = youtube.ceoVideoBudget?.months?.[today.slice(0, 7)] || 0;
+    const month=today.slice(0,7), cfg=config.ceoVideo, budget=youtube.ceoVideoBudget;
+    const ceoMonth = budget?.months?.[month] || 0;
+    const clips=Object.values(youtube.ceoVideos||{});
+    const stageCount=stage=>clips.filter(r=>r.stage===stage).length;
+    const monthClips=clips.filter(r=>Number.isFinite(r.processedAt)&&kstDay(r.processedAt).startsWith(month));
+    const scripts=monthClips.filter(r=>['youtube_ui','publisher'].includes(r.source?.method));
+    const aiReserved=budget?.spend?.[month]||0;
     yt = {
       automaticRetry: {enabled:config.automaticSummaryRetryOnce===true,limit:1,
         recovered:recent.filter(r=>youtube.videos[r.id]?.summaryAutoRetry?.status==='recovered').length,
@@ -114,7 +120,20 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
       },
       summaryBudget: { todayMicros: textDay, dailyLimitMicros: config.dailySummaryMicros ?? null, monthMicros: textMonth, monthlyLimitMicros: config.monthlySummaryMicros ?? null, monthPct: pct(textMonth, config.monthlySummaryMicros) },
       supadata: sd ? { used: sd.used ?? 0, cycleLimit: config.supadataCycleLimit ?? null, usedPct: pct(sd.used ?? 0, config.supadataCycleLimit), today: sd.days?.[today] ?? 0, dailyLimit: config.supadataDailyLimit ?? null, cycleEnd: sd.end ?? null, ...(sd.mode==='rolling' ? {budgetMode:'rolling',windowDays:31} : {}) } : null,
-      ceoVideo: { month: ceoMonth, monthlyLimit: config.ceoVideo?.monthlyVideos ?? null },
+      ceoVideo: {
+        month:ceoMonth,monthlyLimit:cfg?.monthlyVideos??null,captionLimitReached:ceoMonth>=cfg?.monthlyVideos,
+        today:budget?.days?.[today]||0,dailyLimit:cfg?.dailyVideos??null,
+        lastDiscovery:youtube.ceoVideoLastDiscovery??null,discoveryFailures:youtube.ceoVideoDiscoveryFailures??null,
+        waiting:stageCount('waiting'),scriptReady:clips.filter(r=>r.stage==='waiting'&&r.script).length,
+        captionFailed:stageCount('caption_failed'),unknown:stageCount('outcome_unknown'),
+        processedThisMonth:monthClips.length,publishedThisMonth:monthClips.filter(r=>r.stage==='done').length,
+        noQuotesThisMonth:monthClips.filter(r=>r.stage==='no_quotes').length,
+        extractFailedThisMonth:monthClips.filter(r=>r.stage==='extract_failed').length,
+        httpFailedThisMonth:monthClips.filter(r=>r.failure==='luna_http_error').length,
+        scriptProcessedThisMonth:scripts.length,scriptPublishedThisMonth:scripts.filter(r=>r.stage==='done').length,
+        aiMonthMicros:aiReserved,aiMonthlyLimitMicros:cfg?.monthlyMicros??null,
+        aiTodayMicros:budget?.spend?.[today]||0,aiDailyLimitMicros:cfg?.dailyMicros??null,
+      },
     };
     if (yt.summaryBudget.monthPct >= 80) issues.push(`유튜브 요약 예산 ${yt.summaryBudget.monthPct}% 사용`);
     if (yt.supadata?.usedPct >= 80) issues.push(`Supadata 사용량 ${yt.supadata.usedPct}%`);

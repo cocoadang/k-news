@@ -117,3 +117,14 @@ test('flags expired Supadata window, long Supadata hold and reports state size w
   assert.equal(h.youtube.state.largestVideos[0].id, 'b');
   assert.equal(JSON.stringify(h).includes('secret words'), false);
 });
+
+test('CEO caption usage is separate from extraction and only aggregate diagnostics are published',()=>{
+  const youtube={videos:{},ceoVideoBudget:{months:{'2026-11':15},spend:{'2026-11':310000}},
+    ceoVideos:{a:{stage:'waiting',script:[{text:'private sample'}]},b:{stage:'done',processedAt:now,source:{method:'publisher'}},
+      c:{stage:'extract_failed',processedAt:now,failure:'luna_http_error'}}};
+  const r=buildOpsHealth({now,logs:[],youtube,config});
+  const x=r.youtube.ceoVideo;
+  assert.equal(x.captionLimitReached,true);assert.equal(x.scriptReady,1);assert.equal(x.aiMonthMicros,310000);
+  assert.equal(x.scriptPublishedThisMonth,1);assert.equal(x.httpFailedThisMonth,1);
+  assert.equal(JSON.stringify(r).includes('private sample'),false);
+});

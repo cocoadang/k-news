@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { fetchSystemHealth } from '../../server/systemHealth';
 import { DetailDialog } from './DetailDialog';
+import { seriesPages, verifiedSeries } from '../../shared/systemObservations';
 
 type SystemHealth = Awaited<ReturnType<typeof fetchSystemHealth>>;
 
@@ -32,10 +33,10 @@ const savedSeries = {
   ofr: [{date: '2026-12-15', value: -1.317}, {date: '2026-12-16', value: -1.294}],
   cofer: [{date: '2026-Q2', value: 56.8152313232422}, {date: '2026-Q3', value: 56.3319969177246}],
   tic: [{date: '2026-09', value: 191.7}, {date: '2026-10', value: -29.1}],
-  mmf: [{date: '2026-12-09', value: 8090.79}, {date: '2026-12-16', value: 8067.57}],
+  mmf: verifiedSeries.mmf,
 };
 type Series = keyof typeof savedSeries;
-type Readings = { current: Observation; history: Observation[]; note: string };
+type Readings = { current: Observation; history: Observation[]; note: string; provider?: 'BEA' | 'Fed' };
 
 type HealthView = {
   comparison: Comparison;
@@ -55,10 +56,7 @@ const initialHealth: HealthView = {
   // FRED and World Bank series from the complete 2026-12-21 response.
   // Keep a dated series available when a provider omits an entire indicator.
   metrics: {
-    growth: storedReadings(
-      ['2024-10-01', 2.4], ['2025-01-01', 0.1], ['2025-04-01', 4], ['2025-07-01', 3.9],
-      ['2025-10-01', 0.2], ['2026-01-01', 2.5], ['2026-04-01', 2.2], ['2026-07-01', 4.3],
-    ),
+    growth: {current: verifiedSeries.growth.at(-1)!, history: verifiedSeries.growth, note: ' · 저장값'},
     profits: storedReadings(
       ['2024-10-01', 3618.354], ['2025-01-01', 3359.725], ['2025-04-01', 3380.441], ['2025-07-01', 3590.334],
       ['2025-10-01', 3783.725], ['2026-01-01', 3948.352], ['2026-04-01', 4279.937], ['2026-07-01', 4419.035],
@@ -70,10 +68,7 @@ const initialHealth: HealthView = {
       ['2026-10-23', -0.459], ['2026-10-30', -0.449], ['2026-11-06', -0.439], ['2026-11-13', -0.433],
       ['2026-11-20', -0.427], ['2026-11-27', -0.426], ['2026-12-04', -0.429], ['2026-12-11', -0.433],
     ),
-    dollar: storedReadings(
-      ['2026-12-02', 124.4114], ['2026-12-03', 124.6154], ['2026-12-04', 124.5892], ['2026-12-07', 124.5827],
-      ['2026-12-08', 124.7366], ['2026-12-09', 124.5577], ['2026-12-10', 125.2032], ['2026-12-11', 125.1602],
-    ),
+    dollar: {current: verifiedSeries.dollar.at(-1)!, history: verifiedSeries.dollar, note: ' · 저장값'},
   },
   additional: {},
 };
@@ -111,7 +106,10 @@ export function mergeHealthResponse(payload: unknown, previous: HealthView = ini
     const history = data.usHistory?.[key];
     const last = previous.metrics[key];
     if (validReading(key, current)) {
-      metrics[key] = { current, note: '', history: Array.isArray(history)
+      const info = key === 'growth' || key === 'dollar' ? data.seriesInfo?.[key] : null;
+      const provider = info?.provider === 'BEA' || info?.provider === 'Fed' ? info.provider : undefined;
+      if (info?.stored && current.date < last.current.date) continue;
+      metrics[key] = { current, provider, note: info?.stored ? ' · 저장값' : '', history: Array.isArray(history)
         ? history.filter(item => validReading(key, item)) : [] };
     } else if (!last.note) {
       metrics[key] = { ...last, note: ' · 이전 조회값' };
@@ -130,7 +128,7 @@ export function mergeHealthResponse(payload: unknown, previous: HealthView = ini
     const current = history.at(-1);
     const last = previous.additional[key];
     if (current && current.date >= (last?.current ?? savedSeries[key].at(-1)!).date) {
-      additional[key] = { current, history, note: '' };
+      additional[key] = { current, history, note: key === 'mmf' && data.seriesInfo?.mmf?.stored ? ' · 저장값' : '' };
     } else if (last) {
       additional[key] = { ...last, note: ' · 이전 조회값' };
     }
@@ -153,6 +151,7 @@ function UsMetrics({ metrics, additional }: Pick<HealthView, 'metrics' | 'additi
   const active = selected ? usMetricInfo[selected] : null;
   const history = selected ? metrics[selected].history : [];
   const current = selected && metrics[selected].current;
+  const provider = selected && metrics[selected].provider;
   const rows = current ? [current, ...history.filter(point => point.date < current.date).reverse()] : [];
   return <section className={`${panel} scroll-mt-24`} id="system-domestic-sources" tabIndex={-1}>
     <h2 className="font-semibold">미국 내부 시스템 건전성</h2>
@@ -170,7 +169,7 @@ function UsMetrics({ metrics, additional }: Pick<HealthView, 'metrics' | 'additi
       })}
     </div>
     {selected && active && current && <DetailDialog
-      source={selected === 'debt' ? '세계은행' : 'FRED'} title={active.label} href={active.url}
+      source={provider ?? (selected === 'debt' ? '세계은행' : 'FRED')} title={active.label} href={provider ? seriesPages[provider] : active.url}
       date={null} dateLabel={observationPeriod(selected, current.date) + (metrics[selected].note)}
       onClose={() => setSelected(null)}>
       <table id="us-metric-detail" className="w-full text-sm tabular-nums sm:text-base" aria-label={active.label + ' 추이'}>
@@ -210,7 +209,7 @@ const seriesInfo = {
     scale: 1, unit: '%', digits: 2, changeScale: 1, changeUnit: '%p', changeDigits: 2, period: '직전 대비'},
   tic: {title: '외국인의 미국 주식·장기채 순매수', provider: '미국 재무부 TIC', href: 'https://home.treasury.gov/data/treasury-international-capital-tic-system',
     scale: 0.1, unit: '억 달러', digits: 0, changeScale: 10, changeUnit: '억 달러', changeDigits: 0, period: '직전 대비'},
-  mmf: {title: '미국 MMF 순자산', provider: 'ICI', href: 'https://www.ici.org/research/stats/mmf',
+  mmf: {title: '미국 MMF 순자산', provider: 'ICI', href: seriesPages.ICI,
     scale: 1000, unit: '조 달러', digits: 2, changeScale: 10, changeUnit: '억 달러', changeDigits: 1, period: '전주 대비'},
 };
 

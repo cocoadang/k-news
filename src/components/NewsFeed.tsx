@@ -129,7 +129,9 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent }
       {visibleItems.map(item => item.kind === 'event'
         ? <li key={`event:${item.event.id}`}><EventCard event={item.event} onOpenDetail={onOpenEvent}/></li>
         : <li key={`statement:${item.row.entry.key}`} id={item.row.entry.key === statementKey ? focusId : undefined} className="scroll-mt-24">
-          <FeedCard label={[item.personName, item.row.entry.date?.replace(/-/g, '.'),
+          <FeedCard label={[item.personName,
+            'dateBasis' in item.row.entry && item.row.entry.dateBasis?.basis === 'video' ? t('영상 공개일', 'Video published') : undefined,
+            item.row.entry.date?.replace(/-/g, '.'),
             'statement' in item.row.entry && item.row.entry.statement.kind === 'disclosure'
               ? t('지분 공시', 'Ownership filing') : undefined,
             'statement' in item.row.entry && item.row.entry.statement.sourceType === 'founder_archive'

@@ -2,6 +2,7 @@ import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { publicNewsEvent } from './screeningAnalysis';
 import archive from './reviewedNews20261221.json';
+import targets from './reviewedNewsTargets20261221.json';
 import assert from 'node:assert';
 import { db } from './db';
 import { createUnanalyzedEvent, runTwoStageAnalysis, parseScreeningBatch, fairAnalysisOrder, screeningEvidenceKey, needsDetailedAnalysis } from './geminiAnalyzer';
@@ -112,6 +113,19 @@ async function runTwoStageRegressionTests() {
     assert.equal(db.getEventById('valid')?.analysisStatus,'screened');
     assert.equal(db.getEventById('invalid')?.analysisFailureCode,'screening_invalid_results');
     assert.throws(()=>parseScreeningBatch(JSON.stringify({items:[{id:'valid',...verdict},{id:'valid',...verdict}]}),[valid,invalid],now,true));
+    const missing = JSON.stringify({items:{valid:verdict}});
+    assert.throws(()=>parseScreeningBatch(missing,[valid,invalid],now));
+    assert.throws(()=>parseScreeningBatch(JSON.stringify({items:{unknown:verdict}}),[valid,invalid],now,true));
+    db._setEventsForTesting([valid,invalid]);
+    const omitted = await runTwoStageAnalysis({now,commit,generate:async()=>({text:missing})});
+    assert.equal(omitted.screened,1); assert.equal(omitted.failed,1);
+    db._setEventsForTesting([valid,invalid]);
+    const writeFailure = await runTwoStageAnalysis({now,generate,commit:async (e,p) => {
+      if (p.screening && e.id==='invalid') throw Error('write failed');
+      return commit(e,p);
+    }});
+    assert.equal(writeFailure.screened,1); assert.equal(writeFailure.storageFailures,1);
+    assert.equal(writeFailure.failed,0); assert.equal(db.getEventById('valid')?.analysisStatus,'screened');
 
     const row = {...event('review','Apple news'),analysisStatus:'failed' as const,analysisFailureCode:'screening_invalid_results'};
     const key = screeningEvidenceKey(row);
@@ -124,7 +138,11 @@ async function runTwoStageRegressionTests() {
       assert.equal(publicNewsEvent({...row,originalTitle:'New Apple news'}).screening,undefined);
       assert.equal(publicNewsEvent({...row,analysisStatus:'completed',importance:4}).importance,4);
       assert.equal(publicNewsEvent({...row,analysisStatus:'skipped',skipReason:'noise'}).analysisStatus,'skipped');
+      assert.equal(publicNewsEvent({...row,telegramDispatchStatus:'sent'}).screening,undefined);
       db._setEventsForTesting([row]);
+      const deferred = await runTwoStageAnalysis({now,commit:async()=>null,generate,estimatedTokenBudget:0,includeBacklog:true});
+      assert.equal(deferred.reviewPendingPersistence,1); assert.equal(deferred.storageFailures,1);
+      assert.equal(deferred.unassessed,0); assert.equal(deferred.screeningCalls,0);
       const applied = await runTwoStageAnalysis({now,commit,generate,estimatedTokenBudget:0,includeBacklog:true});
       assert.equal(applied.reused,1);
       assert.equal(applied.screeningCalls,0);
@@ -192,3 +210,64 @@ async function runTwoStageRegressionTests() {
 }
 
 test('Two-stage analysis budgets and persistence', runTwoStageRegressionTests);
+
+test('the one-time archive survives a rolling window, an aborted write and worker restarts', async () => {
+  const original=db.getEvents();
+  const now=new Date('2026-12-21T15:15:00Z');
+  const oldTitle="Apple's iPhone revenue rose 17% to a September-...";
+  const old = {id:targets[0][0], title:oldTitle, originalTitle:oldTitle, firstSeenAt:'2026-12-20T16:05:10.479Z',
+    sourceTier:'tier3', analysisStatus:'failed',analysisFailureCode:'screening_invalid_results',
+    primarySource:{name:'Pluang',url:'https://example.com/a', snippet:oldTitle+' Pluang', publishedAt:'2026-12-18T23:24:14.000Z'},
+  } as NewsEvent;
+  assert.equal(screeningEvidenceKey(old),targets[0][1]);
+  assert.equal(targets.length,1288);
+  assert.equal(new Set(targets.map(([id])=>id)).size,targets.length);
+  assert.deepEqual(targets.map(([,key])=>key).sort(),Object.keys(archive.reviews).sort());
+  const store = new Map<string,any>([[old.id,old],[targets[1][0],{...old,id:targets[1][0]}]]);
+  store.set(targets[2][0],{titleKo:'An incomplete source document'});
+  const fs:any = {collection:()=>({doc:(id:string)=>({id,set:async()=>{},get:async()=>snapshot(id)}),
+    where:()=>({limit:()=>({get:async()=>({docs:[],size:0})})})})};
+  const snapshot=(id:string)=>({id,ref:{id},exists:store.has(id),data:()=>store.get(id)});
+  let abort=true, reads=0, writes=0;
+  fs.runTransaction=async(fn:any)=>{
+    const staged=new Map<string,any>();
+    const result=await fn({
+      get:async(ref:any)=>snapshot(ref.id),
+      getAll:async(...refs:any[])=>{reads+=refs.length;return refs.map(r=>snapshot(r.id)).reverse();},
+      update:(ref:any,fields:any)=>staged.set(ref.id,{...store.get(ref.id),...fields}),
+      set:(ref:any,fields:any)=>staged.set(ref.id,fields),
+    });
+    if(abort){abort=false;throw Error('transaction aborted');}
+    for(const [id,data] of staged){store.set(id,data);writes++;}
+    return result;
+  };
+  _setIsFirestoreAvailableForTesting(true,fs);
+  const newRows=Array.from({length:400},(_,i)=>({...old,id:'new-'+i,analysisStatus:'completed' as const}));
+  const cycle=()=>runTwoStageAnalysis({now,includeBacklog:true,generate:async()=>{throw Error('unexpected call');}});
+  try {
+    db._setEventsForTesting([old]);
+    const failed=await cycle();
+    assert.equal(failed.storageFailures,1); assert.equal(failed.screeningCalls,0);
+    assert.equal((await firestoreRepo.getReviewProgress())?.remaining,1288);
+    assert.equal(writes,0);
+    db._setEventsForTesting(newRows);
+    const first=await cycle();
+    assert.equal(first.reviewPendingPersistence,1160); assert.equal(first.screened,1);
+    assert.equal(store.get(old.id).analysisStatus,'screened');
+    assert.equal(store.get(targets[1][0]).analysisStatus,'failed','wrong evidence preserved');
+    assert.equal(db.getEvents().length,400); assert.equal(db.getEventById(old.id),undefined);
+    for(let i=0;i<10;i++) {
+      db._setEventsForTesting(newRows);
+      assert.equal((await cycle()).screeningCalls,0);
+    }
+    const progress=await firestoreRepo.getReviewProgress();
+    assert.equal(progress?.remaining,0); assert.equal(progress?.saved,1);
+    assert.equal(progress?.changed,2); assert.equal(progress?.missing,1285);
+    const before=[reads,writes];
+    await cycle();
+    assert.deepEqual([reads,writes],before,'completed job performs no event reads or writes');
+  } finally {
+    _setIsFirestoreAvailableForTesting(false);
+    db._setEventsForTesting(original);
+  }
+});

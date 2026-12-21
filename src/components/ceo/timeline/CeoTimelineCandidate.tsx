@@ -130,6 +130,7 @@ function StatementHistoryEntry({ statement, dateBasis, assessment, focusId, onOp
   const text = excerpt || copy.savedSummary || copy.summary;
   const textLanguage = excerpt ? (useTranslatedBasis ? 'ko' : copy.originalLanguage) : copy.summaryLanguage;
   return <HistoryEntry date={dateBasis.value} dateLabel={fmt(dateBasis.value)} focusId={focusId}
+    publicationLabel={dateBasis.basis === 'video' ? t('영상 공개일', 'Video published') : undefined}
     dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
     openDetails={onOpen && {label: t('뉴스피드에서 발언 보기', 'View statement in news feed'), onClick: onOpen}}>
     {assessment && <StatementAssessment assessment={assessment} destination={onOpen && t('뉴스 피드', 'News')}/>}
@@ -233,7 +234,7 @@ function LatestOutlook({ row, newsCount, onOpenNews }: {
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <h2>{title}</h2>
       <span className="text-sm text-slate-300">{t(...scope)}</span>
-      <span className="ml-auto text-xs tabular-nums text-slate-400">{fmt(row.entry.date)}</span>
+      <span className="ml-auto text-xs tabular-nums text-slate-400">{'dateBasis' in row.entry && row.entry.dateBasis?.basis === 'video' && t('영상 공개일 ', 'Video published ')}{fmt(row.entry.date)}</span>
     </div>
     <div className="tl-outlook-meter">
       <div className="tl-outlook-track" role="meter" aria-label={t(...scope)} aria-valuemin={-2} aria-valuemax={2}
@@ -399,7 +400,9 @@ export function CeoNewsStatement({ row, personName, onClose }: {
   const title = useSummaryTitle ? copy.summary : splitTitle || [source?.sourceName, heading].filter(Boolean).join(' · ');
   const disclosure = kind === 'disclosure';
   const datePrefix = disclosure ? t('공시일 ', 'Filed ') : t('게시일 ', 'Published ');
-  const posted = archive && entry.date ? datePrefix + entry.date.replace(/-/g, '.') : undefined;
+  const posted = (entry.dateBasis ?? effectiveDate(statement)).basis === 'video' && entry.date
+    ? t('영상 공개일 ', 'Video published ') + fmt(entry.date) + t(' · 발언일 미상', ' · Recording date unknown')
+    : archive && entry.date ? datePrefix + entry.date.replace(/-/g, '.') : undefined;
   const archiveTitle = disclosure ? t('지분 공시', 'Ownership filing') : t('보도 요약', 'Report summary');
   return <DetailDialog source={personName} date={entry.date} dateLabel={posted} title={archive && !copy.original
     ? [source?.sourceName, archiveTitle].filter(Boolean).join(' · ') : title}

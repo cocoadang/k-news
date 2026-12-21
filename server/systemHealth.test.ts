@@ -55,3 +55,54 @@ test('ICI totals remain available independently, and another currency cannot app
   assert.deepEqual(additional.cofer, []);
   assert.deepEqual(additional.mmf, [{ date: '2024-12-04', value: 8090.79 }, { date: '2024-12-11', value: 8067.57 }]);
 });
+
+const fedDaily = 'https://www.federalreserve.gov/releases/h10/summary/jrxwtfb_nb.htm';
+const beaGdp = 'https://www.bea.gov/data/gdp/gross-domestic-product';
+
+test('publisher fallback preserves exact daily dates and quarterly periods when FRED fails', async t => {
+  t.mock.timers.enable({apis: ['Date'], now: new Date('2026-12-21T12:00:00Z')});
+  mockSources(t, {
+    [fedDaily]: '<h5>Nominal Broad Dollar Index - Daily Index</h5><table><tr><td>11-DEC-26</td><td>125.1602</td></tr>' +
+      '<tr><td>10-DEC-26</td><td>125.2032</td></tr> 12-DEC-26 ND 31-FEB-26 999.00 22-DEC-26 999.00</table>',
+    [beaGdp]: '<table class="bea-special table-invisible"><tr><td><div>Q3 2026 (2nd)</div></td><td>+4.3%</td></tr>' +
+      '<tr><td>Q4 2026</td><td>+99%</td></tr><tr><td>Q2 2026</td><td>−0.5%</td></tr></table>' +
+      'Real gross domestic product (GDP) increased at an annual rate of 4.3 percent.',
+  });
+  const result = await fetchSystemHealth();
+  assert.deepEqual(result.usHistory.dollar, [{date: '2026-12-10', value: 125.2032}, {date: '2026-12-11', value: 125.1602}]);
+  assert.deepEqual(result.usHistory.growth, [{date: '2026-04-01', value: -0.5}, {date: '2026-07-01', value: 4.3}]);
+  assert.equal(result.seriesInfo.growth.provider, 'BEA');
+  assert.equal(result.seriesInfo.dollar.provider, 'Fed');
+  assert.equal(result.seriesInfo.dollar.stored, false);
+});
+
+test('a partial outage uses dated verified fallback and does not reset the cache lifetime', async t => {
+  const seen = Date.parse('2026-12-21T12:00:00Z');
+  t.mock.timers.enable({apis: ['Date'], now: seen});
+  const sources = {
+    [ofr]: 'Date,OFR FSI\n2026-12-15,-1.317',
+    [beaGdp]: '<table class="bea-special"><tr><td>Q3 2026</td><td>+99%</td></tr></table>Nominal GDP',
+    [fedDaily]: 'Real Broad Dollar Index - Monthly Index 11-DEC-26 999.99',
+    [mmf]: '<h5>Assets of Money Market Funds&nbsp;<br>Billions of dollars</h5><table>' +
+      '<tr><th></th><th>12/16/2026</th><th>12/9/2026</th></tr>' +
+      '<tr><td>Total</td><td>8,067.57</td><td>8,090.79</td></tr></table>',
+  };
+  mockSources(t, sources);
+  const cache = {};
+  const initial = await fetchSystemHealth(cache);
+  assert.equal(initial.seriesInfo.growth.stored, true);
+  assert.equal(initial.seriesInfo.dollar.stored, true);
+  assert.equal(initial.seriesInfo.mmf.stored, false);
+  assert.equal(initial.us.dollar.date, '2026-12-11');
+  delete sources[mmf];
+  t.mock.timers.setTime(seen + 86400000);
+  const next = await fetchSystemHealth(cache);
+  assert.equal(next.seriesInfo.mmf.stored, true);
+  assert.equal(next.seriesInfo.mmf.checkedAt, initial.collectedAt);
+  assert.deepEqual(next.additional.mmf, initial.additional.mmf);
+  t.mock.timers.setTime(seen + 15 * 86400000);
+  const expired = await fetchSystemHealth(cache);
+  assert.equal(expired.us.dollar, null);
+  assert.equal(expired.us.growth, null);
+  assert.deepEqual(expired.additional.mmf, []);
+});

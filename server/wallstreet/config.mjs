@@ -27,7 +27,7 @@ export const wallstreetConfig=Object.freeze({enabled,intervalMs:null,activatedAt
   resummarize:Object.freeze({version:2,ids:Object.freeze([])}),
   // 사용자 요청(2026-11-10): 긴 영상 주제 수 확대 → 자막이 아직 남아 있는 최근 영상만 웹 전용 전체 재요약(텔레그램 없음, 주제가 늘 때만 교체)
   fullResummarize:Object.freeze({version:3,ids:Object.freeze(['eScBBegrUtM','Sa7ZwiJc2jY'])}), // Luna migration: existing targets once, web only, only if more points survive.
-  // CEO 발언 영상(Supadata 무료 한도 공유): 하루 1편·월 15편, Gemini 영상당 2센트·하루 4센트·월 40센트 상한
+  // CEO 발언 영상(Supadata 무료 한도 공유): 외부 자막만 하루 1편·월 15편, 모든 경로 발언 추출 영상당 2센트·하루 4센트·월 40센트 상한
   ceoVideo:Object.freeze({enabled,dailyVideos:1,monthlyVideos:15,reservationMicros:20000,dailyMicros:40000,monthlyMicros:400000}),
   excludedVideoIds:Object.freeze(['Idn_d5ArZvA','annR-E8m5WQ','IggP39LRnT8','LtT_k6wCOek']),
   mode:'caption_text',vidiqApproved:enabled,paidFallback:false,freeEvidence:null,projectId:'gen-lang-client-0064554427',

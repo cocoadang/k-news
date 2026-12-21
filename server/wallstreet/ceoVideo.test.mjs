@@ -1,5 +1,7 @@
 import '../ceo/interviewTurns.test.mjs';
 import test from 'node:test';
+import {createTextRuntime,TEXT_PROJECT} from './textRuntime.mjs';
+import {ceoScriptQueue} from './ceoVideo.mjs';
 import assert from 'node:assert/strict';
 import {matchCeoVideo,verifyQuotes,transcriptBlocks,runCeoVideoStep,ceoVideoStatements,createCeoQuoteExtractor,CEO_PEOPLE,ceoVideoDiscovery} from './ceoVideo.mjs';
 
@@ -15,13 +17,13 @@ test('only CEO-named, non-commentary, long-enough videos match; Musk split by co
   assert.equal(matchCeoVideo(v('fffffffffff','Satya Nadella clip',{durationSeconds:60})),null);
 });
 
-const segments=Array.from({length:12},(_,i)=>({start:i*10,text:i===3?'We are seeing demand for accelerated computing that is far greater than our supply right now, and that will continue next year':'filler words about the market today number '+i}));
+const segments=Array.from({length:12},(_,i)=>({start:i*10,text:i===0?'We welcome Jensen Huang to the program':i===3?'We are seeing demand for accelerated computing that is far greater than our supply right now, and that will continue next year':'filler words about the market today number '+i}));
 
 test('quotes must exist in the transcript block; invented text is dropped',()=>{
   const blocks=transcriptBlocks(segments);
   const ok=verifyQuotes({items:[
-    {blockId:blocks[1].id,quote:'We are seeing demand for accelerated computing that is far greater than our supply right now.',topic:'demand',ko:'수요가 공급보다 훨씬 큽니다.'},
-    {blockId:blocks[1].id,quote:'We will triple revenue next year because demand is unlimited and supply is solved.',topic:'invented'},
+    {speaker:'Jensen Huang',speakerConfidence:'high',speakerBlockId:'B0000',blockId:blocks[1].id,quote:'We are seeing demand for accelerated computing that is far greater than our supply right now.',topic:'demand',ko:'수요가 공급보다 훨씬 큽니다.'},
+    {speaker:'Jensen Huang',speakerConfidence:'high',speakerBlockId:'B0000',blockId:blocks[1].id,quote:'We will triple revenue next year because demand is unlimited and supply is solved.',topic:'invented'},
   ]},blocks);
   assert.equal(ok.length,1);assert.equal(ok[0].topic,'demand');assert.equal(ok[0].start,blocks[1].start);
 });
@@ -36,7 +38,7 @@ test('one video per day, shares Supadata counters, stores only verified quotes',
   const discovery={list:async ch=>ch==='UCrp_UI8XtuYfpiqluWLD7Lw'?[v('aaaaaaaaaaa','Jensen Huang interview'),v('bbbbbbbbbbb','Satya Nadella interview')]:[]};
   const supadata={balance:async()=>({organizationId:'org',maximum:100,remaining:90}),get:async(id,opt)=>{gets++;assert.equal(opt.lang,'en');return {status:'ok',segments};}};
   const blocks=transcriptBlocks(segments);
-  const extractor=createCeoQuoteExtractor({client:{countTokens:async()=>({totalTokens:1000}),generate:async()=>{gens++;return {text:JSON.stringify({items:[{blockId:blocks[1].id,quote:'We are seeing demand for accelerated computing that is far greater than our supply right now',topic:'demand',ko:'번역'}]})};}}});
+  const extractor=createCeoQuoteExtractor({client:{countTokens:async()=>({totalTokens:1000}),generate:async args=>{gens++;assert.equal(args.name,'ceo_quotes');assert.ok(args.schema.properties.items.items.required.includes('speaker'));return {text:JSON.stringify({items:[{speaker:'Jensen Huang',speakerConfidence:'high',speakerBlockId:'B0000',blockId:blocks[1].id,quote:'We are seeing demand for accelerated computing that is far greater than our supply right now',topic:'demand',ko:'번역'}]})};}}});
   const save=async()=>{};
   const r1=await runCeoVideoStep({s,save,now,c:cfg,discovery,supadata,extractor});
   assert.match(r1.status,/ceo_video_done/);
@@ -45,12 +47,12 @@ test('one video per day, shares Supadata counters, stores only verified quotes',
   const out=ceoVideoStatements(s);assert.equal(out.length,1);assert.equal(out[0].kind,'video_quote');assert.match(out[0].evidence[0].url,/&t=30s$/);
 });
 
-test('definite no-caption with no charge is refunded and retried once',async()=>{
+test('definite no-caption with no charge is refunded and held for an independent transcript',async()=>{
   const s=memoryState();
   const discovery={list:async ch=>ch==='UCrp_UI8XtuYfpiqluWLD7Lw'?[v('aaaaaaaaaaa','Jensen Huang interview')]:[]};
   const supadata={balance:async()=>({organizationId:'org',maximum:100,remaining:90}),get:async()=>({status:'unavailable'})};
   await runCeoVideoStep({s,save:async()=>{},now,c:cfg,discovery,supadata,extractor:{extract:async()=>{throw Error('no')}}});
-  assert.equal(s.supadata.used,0);assert.equal(s.ceoVideos.aaaaaaaaaaa.stage,'waiting');
+  assert.equal(s.supadata.used,0);assert.equal(s.ceoVideos.aaaaaaaaaaa.stage,'caption_failed');
 });
 
 test('CEO videos leave the last two daily caption credits for programme summaries',async()=>{
@@ -62,12 +64,54 @@ test('CEO videos leave the last two daily caption credits for programme summarie
   assert.equal(r.status,'ceo_video_supadata_reserved_for_programmes');assert.equal(gets,0);
 });
 
-test('all eight people are eligible and Daniela alone is never Dario',()=>{
-  assert.equal(CEO_PEOPLE.length,8);
-  const titles=['Sam Altman interview','Dario and Daniela Amodei interview','Ray Dalio interview','Bill Ackman interview','Jensen Huang interview','Satya Nadella interview','Sundar Pichai interview','Elon Musk Tesla interview'];
-  assert.equal(new Set(titles.map(t=>matchCeoVideo(v('abcdefghijk',t))?.personId)).size,8);
-  assert.equal(matchCeoVideo(v('abcdefghijk','Daniela Amodei interview')),null);
+test('named CEO and founder videos map to the public speaker and server company IDs',()=>{
+  const eligible=[
+    ['Sam Altman interview','sam-altman','openai'],
+    ['Dario and Daniela Amodei interview','dario-amodei','anthropic'],
+    ['Ray Dalio interview','ray-dalio','bridgewater'],
+    ['Bill Ackman interview','bill-ackman','pershing'],
+    ['Leopold Aschenbrenner on AI','leopold-aschenbrenner','situational-awareness'],
+    ['Jensen Huang interview','jensen-huang','nvda'],
+    ['Satya Nadella interview','satya-nadella','msft'],
+    ['Sundar Pichai interview','sundar-pichai','googl'],
+    ['Elon Musk Tesla interview','elon-musk','tsla'],
+    ['Apple CEO John Ternus on hardware','john-ternus','aapl'],
+    ['Interview with Amazon CEO Andy Jassy','andy-jassy','amzn'],
+    ['Broadcom CEO Hock E. Tan discusses chips','hock-tan','avgo'],
+    ['Mark Zuckerberg: AI at Meta','mark-zuckerberg','meta'],
+    ['Google co-founder Larry Page on search','larry-page','googl'],
+    ['Fireside chat with Sergey Brin','sergey-brin','googl'],
+    ['Jeff Bezos full interview','jeff-bezos','amzn'],
+    ['Microsoft co-founder Bill Gates speaks','bill-gates','msft'],
+  ];
+  assert.deepEqual(CEO_PEOPLE.map(p=>p.personId).sort(),eligible.map(([,id])=>id).sort());
+  for(const [title,id,company] of eligible){
+    const m=matchCeoVideo(v('abcdefghijk',title));
+    assert.equal(m?.personId,id,title);
+    assert.equal(m.companyId,company,title);
+  }
   assert.equal(matchCeoVideo(v('abcdefghijk','Dario Amodei long interview',{durationSeconds:19320})).personId,'dario-amodei');
+});
+
+test('ambiguous speakers, wrong roles, excluded founders and reported commentary do not qualify',()=>{
+  for(const title of [
+    'Daniela Amodei interview','Jack Clark on Anthropic','Steve Wozniak interview','JB Straubel keynote',
+    'Apple CEO interview','Google founder on search','Tan on Broadcom','Page interview','Randi Zuckerberg interview',
+    'Kimbal Musk on Tesla','Greg Ternus on Apple','Bill Gates Foundation on innovation','Record producer Larry Page interview',
+    'Amazon CEO Jeff Bezos interview','Blue Origin founder Jeff Bezos on space','Microsoft CEO Bill Gates interview',
+    'Jensen Huang interview from the archives','Jensen Huang interview • RE-UPLOAD','Larry Page and Sergey Brin interview','Andy Jassy discusses Jeff Bezos','Interview with an analyst about Hock Tan',
+    'Analyst on John Ternus','Mark Zuckerberg interview analysis','Can Jeff Bezos save the company?',
+  ])assert.equal(matchCeoVideo(v('abcdefghijk',title)),null,title);
+  assert.equal(matchCeoVideo(v('abcdefghijk','John Ternus interview',{publishedAt:Date.parse('2026-01-01')})),null);
+});
+
+test('matched founder videos retain the founder role when quotes are rendered',()=>{
+  for(const name of ['Ray Dalio','Leopold Aschenbrenner','Larry Page','Sergey Brin','Jeff Bezos','Bill Gates']){
+    const video=v('abcdefghijk',name+' interview');
+    const speaker=matchCeoVideo(video);
+    const [row]=ceoVideoStatements({ceoVideos:{[video.id]:{...speaker,video,stage:'done',quotes:[{start:30,text:segments[3].text}]}}});
+    assert.equal(row.roleTitleAtTime,'창업자',name);
+  }
 });
 test('handle channels resolve via the official API and retain canonical channel ID',async()=>{
   const requests=[];
@@ -76,4 +120,77 @@ test('handle channels resolve via the official API and retain canonical channel 
   assert.equal(requests[0].searchParams.get('forHandle'),'OpenAI');
   assert.equal(requests[0].searchParams.has('id'),false);
   assert.equal(out[0].channelId,'canonical');
+});
+
+function atLimit(){
+  const video=v('abcdefghijk','Jensen Huang interview');
+  const r={...matchCeoVideo(video),video,stage:'waiting'};
+  const s={...memoryState(),ceoVideos:{[video.id]:r},ceoVideoBudget:{days:{'2026-10-30':1},months:{'2026-10':15},spend:{'2026-10':300000}}};
+  const save=async()=>{};
+  const runtime=createTextRuntime({store:{exclusive:func=>func(s,save)},clock:()=>now,config:{...cfg,activatedAt:0,projectId:TEXT_PROJECT,paidFallback:false}});
+  const text='YouTube transcript\nVideo ID: '+video.id+'\nLanguage: en\n'+Array.from({length:30},(_,i)=>'['+Math.floor(i/2)+':'+(i%2?'30':'00')+'] Our sample interview segment number '+i).join('\n');
+  const input={kind:'ceo',videoId:video.id,provenance:{method:'youtube_ui',videoId:video.id},text};
+  return {s,r,runtime,input,opts:{s,save,c:cfg,now}};
+}
+
+test('authenticated route reuses a discovered video at both Supadata caps, reserves first, settles actual spend, never repeats',async()=>{
+  const {s,r,runtime,input,opts}=atLimit();
+  assert.equal(ceoScriptQueue(s,cfg).length,1);
+  assert.equal((await runtime.importTranscript(input)).status,'ceo_script_queued');
+  assert.equal(ceoScriptQueue(s,cfg).length,0);
+  assert.equal((await runtime.importTranscript(input)).status,'already_recorded');
+  let runs=0;
+  const extractor={extract:async ({segments})=>{
+    runs++;assert.equal(segments.length,30);assert.equal(r.stage,'extract_inflight');
+    assert.equal(s.ceoVideoBudget.spend['2026-10'],320000);
+    return {quotes:[],spentMicros:400,ceilingMicros:900};
+  }};
+  assert.equal((await runCeoVideoStep({...opts,extractor})).status,'ceo_video_no_quotes');
+  assert.equal((await runCeoVideoStep({...opts,extractor})).status,'ceo_video_none');
+  assert.equal((await runtime.importTranscript(input)).status,'already_recorded');
+  assert.equal(runs,1);assert.equal(r.script,undefined);assert.equal(s.supadata,null);
+  assert.equal(s.ceoVideoBudget.months['2026-10'],15);assert.equal(s.ceoVideoBudget.spend['2026-10'],300400);
+  assert.deepEqual(s.videos,{});
+});
+
+test('CEO transcript import rejects unknown, mismatched, sparse, invalid or client-supplied identity, preserves uncertain attempts',async()=>{
+  const {r,runtime,input}=atLimit();
+  for(const extra of [{video:r.video},{text:input.text.replace('abcdefghijk','bbbbbbbbbbb')},{text:input.text.slice(0,450)},{text:input.text.replace('en\n','ko\n')},{text:input.text.replace('[2:00]','[3:65]')},{text:input.text+'\nVideo ID: abcdefghijk\n'},{videoId:'bbbbbbbbbbb',provenance:{method:'youtube_ui',videoId:'bbbbbbbbbbb'}}]){
+    await assert.rejects(runtime.importTranscript({...input,...extra}));
+  }
+  r.stage='outcome_unknown';
+  assert.equal((await runtime.importTranscript(input)).status,'already_recorded');
+  assert.equal(r.script,undefined);
+});
+
+test('publisher can skip the caption limit, never the AI limit, and sends only guest turns',async()=>{
+  const {s,r,opts}=atLimit();let reads=0,calls=0;
+  const publisher={supports:()=>true,get:async()=>{reads++;return {segments:segments.map((x,i)=>({...x,speaker:i%2?'Jensen Huang':'Host'})),sourceUrl:'https://example.test/episode'};}};
+  const extractor={extract:async ({segments})=>{calls++;assert.equal(segments.length,6);assert.ok(segments.every(t=>t.speaker==='Jensen Huang'));throw Error('luna_http_error');}};
+  s.ceoVideoBudget.spend['2026-10']=390000;
+  assert.equal((await runCeoVideoStep({...opts,publisher,extractor})).status,'ceo_video_budget');
+  assert.equal(reads,0);s.ceoVideoBudget.spend['2026-10']=300000;
+  assert.equal((await runCeoVideoStep({...opts,publisher,extractor})).status,'ceo_video_extract_failed');
+  assert.equal(s.ceoVideoBudget.spend['2026-10'],320000);
+  assert.equal(r.source.method,'publisher');assert.equal(r.failure,'luna_http_error');
+  assert.equal((await runCeoVideoStep({...opts,publisher,extractor})).status,'ceo_video_none');
+  assert.equal(calls,1);assert.equal(s.supadata,null);
+});
+
+test('speaker check rejects a host, ungrounded identities, mismatched blocks and quoted questions',()=>{
+  const speaker='Jensen Huang',quote=segments[3].text;
+  const blocks=transcriptBlocks([{start:0,speaker:'Host',text:quote},{start:2,speaker,text:quote}]);
+  const x={blockId:'B0001',speakerBlockId:'B0001',speakerConfidence:'high',speaker,quote};
+  assert.equal(verifyQuotes({items:[x]},blocks,speaker).length,1);
+  for(const changes of [{speaker:'Host'},{speakerConfidence:'low'},{blockId:'B0000',speakerBlockId:'B0000'},{speakerBlockId:'B0000'},{quote:quote+'?'},{quote:quote.slice(1)}]){
+    assert.equal(verifyQuotes({items:[{...x,...changes}]},blocks,speaker).length,0);
+  }
+  assert.equal(verifyQuotes({items:[x]},transcriptBlocks(segments),speaker).length,0);
+});
+
+test('only a confirmed pending caption may be retried once, after the next interval',async()=>{
+  const {s,r,opts}=atLimit();s.ceoVideoBudget={days:{},months:{},spend:{}};let calls=0;
+  const run=time=>runCeoVideoStep({...opts,now:time,supadata:{balance:async()=>({organizationId:'org',maximum:100,remaining:90}),get:async()=>{calls++;return {status:'pending'};}},extractor:{}});
+  await run(now);assert.equal(r.stage,'waiting');await run(now+1000);assert.equal(calls,1);
+  await run(now+6*3600000);assert.equal(calls,2);assert.equal(r.stage,'caption_failed');
 });

@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { marketCapLeaders } from '../../shared/marketCapLeaders';
 import { CEO_SCHEMA_VERSION, type CeoDataset, type CeoStatement } from '../../src/ceo/types';
+import { teslaFilings } from './teslaFilings';
+import { verifiedVideoInterviews } from './verifiedVideoInterviews';
+import { normalizeQuote } from '../../src/ceo/text';
 
 interface Update {
   company: 'aapl' | 'amzn' | 'avgo';
@@ -197,12 +200,29 @@ const records = updates.map((row): ReviewedStatement => {
   };
 });
 
+records.push(...teslaFilings, ...verifiedVideoInterviews);
+
+// Publisher and video captions may differ in punctuation or line breaks.
+const captionWords = (text: string) => normalizeQuote(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
 // Read-time supplement only. Keep the live collector's longer transcript when it arrives.
 export function withVerifiedExecutiveUpdates(dataset: CeoDataset): CeoDataset {
   if (dataset.isExample) return dataset;
   const ids = new Set(dataset.statements.map(s => s.statementId));
   const additions = records.filter(row => {
     if (ids.has(row.statementId) || !dataset.persons.some(p => p.personId === row.personId)) return false;
+    if (row.referenceDate?.basis === 'video') {
+      const words = captionWords(row.quoteText);
+      return !dataset.statements.some(s => s.personId === row.personId && s.quoteText
+        && captionWords(s.quoteText).includes(words));
+    }
+    if (row.companyId === 'tsla') {
+      if (!dataset.roles.some(role =>
+        role.personId === row.personId && role.companyId === 'tsla' && role.roleType === 'ceo')) return false;
+      const excerpt = normalizeQuote(row.quoteText);
+      return !dataset.statements.some(s => s.personId === row.personId && s.companyId === row.companyId
+        && s.quoteText && normalizeQuote(s.quoteText).includes(excerpt));
+    }
     return !dataset.statements.some(s => s.personId === row.personId && s.quoteText?.includes(row.quoteText));
   });
   return additions.length ? { ...dataset, statements: [...dataset.statements, ...additions] } : dataset;

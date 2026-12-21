@@ -1,5 +1,6 @@
 import { recentTreasuryCapital } from './treasuryCapital';
 import { recentMoneyMarket } from './moneyMarket';
+import { seriesPages, verifiedOn, verifiedSeries } from '../shared/systemObservations';
 
 const economies = ['USA', 'CHN', 'EUU', 'JPN', 'IND', 'KOR', 'WLD'];
 const indicators = ['NY.GDP.MKTP.CD', 'NY.GDP.MKTP.KD.ZG', 'SL.GDP.PCAP.EM.KD', 'BX.KLT.DINV.CD.WD', 'BX.PEF.TOTL.CD.WD'];
@@ -11,8 +12,8 @@ const coferKey = 'G001.AFXRA.CI_USD.SHRO_PT.Q';
 type Observation = { date: string; value: number };
 type WorldBankRow = { date: string; value: number | null; obs_status?: string; countryiso3code: string; indicator: { id: string } };
 
-async function source(url: string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+async function source(url: string, timeout = 15000) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
   if (!response.ok) throw new Error(`Economic data source returned ${response.status}`);
   return response;
 }
@@ -23,17 +24,52 @@ function lastEight(dates: Map<string, number>): Observation[] {
 
 async function recentFred(id: typeof fredIds[number], collectedAt: string): Promise<Observation[]> {
   const start = Number(collectedAt.slice(0, 4)) - 2;
-  const response = await source(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${start}-01-01`);
+  const response = await source(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${start}-01-01`,
+    id === 'DTWEXBGS' || id === 'A191RL1Q225SBEA' ? 9000 : 15000);
   const [header, ...rows] = (await response.text()).trim().split(/\r?\n/);
-  if (!header.endsWith(`,${id}`)) throw new Error(`Unexpected FRED header for ${id}`);
+  if (!['DATE', 'observation_date'].some(name => header === name + ',' + id)) throw new Error(`Unexpected FRED header for ${id}`);
   const dates = new Map<string, number>();
   for (const row of rows) {
     const [date, raw] = row.split(',');
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date <= collectedAt.slice(0, 10) && raw?.trim() && Number.isFinite(Number(raw))) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && date <= collectedAt.slice(0, 10) && new Date(date).toJSON()?.slice(0, 10) === date &&
+      /^[-+]?\d+(?:\.\d+)?$/.test(raw?.trim()) && Number.isFinite(Number(raw)) && (id !== 'DTWEXBGS' || Number(raw) > 0) &&
+      (id !== 'A191RL1Q225SBEA' || /-(01|04|07|10)-01$/.test(date))) {
       dates.set(date, Number(raw));
     }
   }
   if (!dates.size) throw new Error(`Missing FRED observation for ${id}`);
+  return lastEight(dates);
+}
+
+// Original publishers of the two FRED series. Keep the observation period, never the release date.
+async function publisherSeries(provider: 'BEA' | 'Fed', collectedAt: string) {
+  const html = await (await source(seriesPages[provider], 6000)).text();
+  const text = html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/\s+/g, ' ');
+  const cutoff = collectedAt.slice(0, 10);
+  const dates = new Map<string, number>();
+  if (provider === 'Fed') {
+    const daily = text.split(/Nominal Broad Dollar Index\s*[-–]\s*Daily Index/i)[1];
+    if (!daily) throw new Error('Missing Fed daily nominal broad dollar series');
+    const months = 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ');
+    for (const [, day, month, year, raw] of daily.matchAll(/\b(\d{1,2})-([A-Z]{3})-(\d{2})\s+(\d+\.\d+)(?=\s|$)/g)) {
+      const date = ['20' + year, String(months.indexOf(month) + 1).padStart(2, '0'), day.padStart(2, '0')].join('-');
+      if (date <= cutoff && new Date(date).toJSON()?.slice(0, 10) === date && Number.isFinite(+raw) && +raw > 0) dates.set(date, +raw);
+    }
+  } else {
+    if (!/real gross domestic product \(GDP\)[^.]{0,100}annual rate/i.test(text)) throw new Error('Missing BEA annualized real GDP');
+    const table = html.match(/<table\b[^>]*\bbea-special\b[^>]*>([\s\S]*?)<\/table>/i)?.[1] ?? '';
+    for (const [, row] of table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+      const cells = Array.from(row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi), x => x[1].replace(/<[^>]*>/g, '').trim());
+      const period = /^Q([1-4]) (\d{4})(?: \([^)]*\))?$/.exec(cells[0]);
+      const rate = /^([+-]?\d+(?:\.\d+)?)%$/.exec(cells[1]?.replace(/−|&minus;/g, '-'));
+      if (!period || !rate || !Number.isFinite(+rate[1])) continue;
+      const month = (+period[1] - 1) * 3;
+      if (Date.UTC(+period[2], month + 3, 1) <= Date.parse(cutoff)) {
+        dates.set(new Date(Date.UTC(+period[2], month, 1)).toISOString().slice(0, 10), +rate[1]);
+      }
+    }
+  }
+  if (!dates.size) throw new Error('No valid publisher observations');
   return lastEight(dates);
 }
 
@@ -106,8 +142,15 @@ async function recentWorldBank(collectedAt: string) {
   return { research: countrySeries(researchId), currentAccount: countrySeries(accountId), updated: metadata.lastupdated, years, latestYear, worldBank, debt };
 }
 
-export async function fetchSystemHealth() {
+type Metric = keyof typeof verifiedSeries;
+type Provider = 'FRED' | keyof typeof seriesPages;
+type Saved = { provider: Provider; checkedAt: string; rows: Observation[] };
+type SeriesCache = Partial<Record<Metric, Saved>>;
+
+export async function fetchSystemHealth(cache?: SeriesCache) {
   const collectedAt = new Date().toISOString();
+  const providers: Record<Metric, Provider> = { dollar: 'FRED', growth: 'FRED', mmf: 'ICI' };
+  const seriesInfo: Partial<Record<Metric, { provider: Provider; checkedAt: string; stored: boolean }>> = {};
   // Keep independent sources usable even if a provider times out or sends invalid data.
   const [wdi, ...results] = await Promise.allSettled([
     recentWorldBank(collectedAt),
@@ -115,16 +158,43 @@ export async function fetchSystemHealth() {
     recentCofer(collectedAt),
     recentMoneyMarket(collectedAt),
     recentTreasuryCapital(collectedAt),
-    ...fredIds.map(id => recentFred(id, collectedAt)),
+    ...fredIds.map(id => recentFred(id, collectedAt).catch(error => {
+      if (id === 'DTWEXBGS') {
+        providers.dollar = 'Fed';
+        return publisherSeries('Fed', collectedAt);
+      }
+      if (id === 'A191RL1Q225SBEA') {
+        providers.growth = 'BEA';
+        return publisherSeries('BEA', collectedAt);
+      }
+      throw error;
+    })),
   ] as const);
   const bank = wdi.status === 'fulfilled' ? wdi.value : undefined;
   const histories = results.map(result => result.status === 'fulfilled' ? result.value : []);
   if (!bank && histories.every(series => !series.length)) throw new Error('No system health data available');
 
-  const [ofr, cofer, mmf, tic, profits, nfci, dollar, growth] = histories;
+  // At most three histories per router. A failed refresh never extends a stored reading's lifetime.
+  function readings(key: Metric, rows: Observation[]) {
+    const last = cache?.[key];
+    if (rows.length && (!last || last.rows.at(-1)!.date <= rows.at(-1)!.date)) {
+      const provider = providers[key];
+      seriesInfo[key] = { provider, checkedAt: collectedAt, stored: false };
+      if (cache) cache[key] = { provider, checkedAt: collectedAt, rows };
+      return rows;
+    }
+    if (!cache) return rows;
+    const saved = last ?? { provider: key === 'mmf' ? 'ICI' : 'FRED', checkedAt: verifiedOn, rows: verifiedSeries[key] };
+    const age = Date.parse(collectedAt) - Date.parse(saved.checkedAt);
+    if (age < 0 || age > 14 * 86400000) return [];
+    seriesInfo[key] = { provider: saved.provider, checkedAt: saved.checkedAt, stored: true };
+    return saved.rows;
+  }
+  const [ofr, cofer, moneyMarketRows, tic, profits, nfci, dollarRows, growthRows] = histories;
+  const mmf = readings('mmf', moneyMarketRows), dollar = readings('dollar', dollarRows), growth = readings('growth', growthRows);
   const debt = bank?.debt ?? [];
   return {
-    collectedAt, updated: bank?.updated, years: bank?.years, latestYear: bank?.latestYear, worldBank: bank?.worldBank,
+    collectedAt, seriesInfo, updated: bank?.updated, years: bank?.years, latestYear: bank?.latestYear, worldBank: bank?.worldBank,
     research: bank?.research, currentAccount: bank?.currentAccount,
     additional: { ofr, cofer, mmf, tic },
     usHistory: { profits, nfci, dollar, growth, debt },

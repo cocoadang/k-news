@@ -16,3 +16,34 @@ test('only reports with a warning are sent',()=>{
  assert.equal(statusHasIssue(buildStatusReport({date:'x',now,poll:{articles:1},analysis:{screened:1,detailed:1,failed:0}})),false);
  assert.equal(statusHasIssue(buildStatusReport({date:'x',now,poll:{error:'boom'}})),true);
 });
+
+test('reviewed uploads supersede stale failures and waiting records once in the 36-hour report', () => {
+  const now = Date.parse('2026-12-21T22:00:00Z');
+  const row = (id, programme, stage) => ({video: {id}, programmes: [programme], stage, firstSeen: now - 12 * 3600_000});
+  const youtube = {videos: {
+    '71U-_scdVkk': {...row('71U-_scdVkk', 'bullbear', 'text_review_required'), summaryFailure: 'stale_failure'},
+    'Q9oeO6mPsfs': row('Q9oeO6mPsfs', 'jeoningu', 'text_waiting'),
+    '3LxcIXj8KYw': row('3LxcIXj8KYw', 'crypto', 'text_caption_expired'),
+    '4QqNlfc4wK0': row('4QqNlfc4wK0', 'songteamjang', 'sent'),
+    historical: row('historical', 'crypto', 'historical_complete'),
+  }};
+  const before = structuredClone(youtube);
+  const text = buildStatusReport({date: '12/22', now, youtube});
+  assert.match(text, /요약 완료 5 · 대기 0 · 실패\/보류 0/);
+  assert.doesNotMatch(text, /stale_failure|수동 자막 보류/);
+  assert.equal(statusHasIssue(text), false);
+  assert.deepEqual(youtube, before);
+});
+
+test('unpublished UI captions are visible without triggering an automatic failure warning', () => {
+  const cutoff = now - 36 * 3600_000;
+  const youtube = {videos: {
+    pending: {firstSeen: cutoff, programmes: ['crypto'], stage: 'text_waiting', hold: 'youtube_ui_transcript_pending'},
+    busy: {firstSeen: now, programmes: ['wallstreet'], stage: 'caption_inflight'},
+    held: {firstSeen: now, programmes: ['hsacademy'], stage: 'text_review_required'},
+    old: {firstSeen: cutoff - 1, programmes: ['bullbear'], stage: 'text_review_required'},
+  }};
+  const text = buildStatusReport({date: '11/01', now, youtube});
+  assert.match(text, /요약 완료 0 · 대기 2 · 실패\/보류 0 · 수동 자막 보류 1/);
+  assert.equal(statusHasIssue(text), false);
+});

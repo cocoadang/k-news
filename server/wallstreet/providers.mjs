@@ -8,7 +8,7 @@ import {rssDiscovery} from './rssDiscovery.mjs';
 import {uploadsDiscovery,verifyDiscoveredVideo} from './uploadsDiscovery.mjs';
 import {boundedSummarizer} from './summaryClient.mjs';
 import {groundedSummarizer} from './groundedSummary.mjs';
-import {createLunaClient} from './lunaClient.mjs';
+import {createLunaClient,lunaUsageCost} from './lunaClient.mjs';
 import {lunaSummarizer} from './lunaSummary.mjs';
 import {createWallstreetRuntime} from './runtime.mjs';
 import {canStartFastPilot,wallstreetConfig} from './config.mjs';
@@ -18,7 +18,8 @@ import {FirestoreWallstreetStore} from './firestoreStore.mjs';
 import {PROGRAMMES,usesYouTubeUiCaptions} from './programmes.mjs';
 import {createTextRuntime,TEXT_PROJECT} from './textRuntime.mjs';
 import {createSupadataProvider} from './supadata.mjs';
-import {ceoVideoDiscovery,createCeoQuoteExtractor} from './ceoVideo.mjs';
+import {isPublisherVideo,publisherTranscript} from './publisherTranscript.mjs';
+import {ceoScriptQueue,ceoVideoDiscovery,createCeoQuoteExtractor} from './ceoVideo.mjs';
 
 // Same stateless Interactions contract used in the completed supervised text trial.
 export function createGeminiTextSdkClient({GoogleGenAI,apiKey}){
@@ -86,8 +87,7 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
     if(config.mode!=='caption_text'||config.projectId!==TEXT_PROJECT||config.paidFallback!==false)throw Error('text_configuration');
     const db=getFirestore();if(!db)throw Error('wallstreet_firestore_unavailable');
     const dependencies={...textDependencies};
-    if(!dependencies.supadata&&config.supadataApproved===true){
-      if(!env.SUPADATA_API_KEY)throw Error('supadata_server_credential_required');
+    if(!dependencies.supadata&&config.supadataApproved===true&&env.SUPADATA_API_KEY){
       dependencies.supadata=createSupadataProvider({apiKey:env.SUPADATA_API_KEY,organizationId:config.supadataOrganizationId,approved:true,fetcher});
     }
     if(!dependencies.captions&&config.vidiqApproved===true){
@@ -116,15 +116,16 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
       const transport=telegramTransport({token:env.TELEGRAM_BOT_TOKEN,approved:true,fetcher});
       dependencies.telegram={send(id,text,meta){if(id!==config.recipient)throw Error('recipient_mismatch');return transport.send(id,text,meta);}};
     }
-    if(config.ceoVideo?.enabled===true&&dependencies.supadata&&!dependencies.ceoDiscovery){
-      try{
-        dependencies.ceoDiscovery=ceoVideoDiscovery({apiKey:env.YOUTUBE_API_KEY,fetcher});
+    if(config.ceoVideo?.enabled===true){
+      if(env.YOUTUBE_API_KEY&&config.discoveryApproved===true)dependencies.ceoDiscovery??=ceoVideoDiscovery({apiKey:env.YOUTUBE_API_KEY,fetcher});
+      dependencies.ceoPublisher??={supports:isPublisherVideo,get:video=>publisherTranscript(video,fetcher)};
+      if(!dependencies.ceoExtractor&&env.OPENAI_API_KEY&&config.summaryApproved===true&&config.combinedTokenCapVerified===true){
         const luna=createLunaClient({apiKey:env.OPENAI_API_KEY,fetcher});
-        dependencies.ceoExtractor=createCeoQuoteExtractor({model:'gpt-6-luna',inputMicrosPerToken:.125,outputMicrosPerToken:.5,client:{
-          countTokens:async args=>({totalTokens:luna.estimateInputTokens({...args,maxOutputTokens:2500})}),
-          generate:async args=>{const r=await luna.generate(args);return {text:r.text};},
+        dependencies.ceoExtractor=createCeoQuoteExtractor({client:{
+          countTokens:async args=>({totalTokens:luna.estimateInputTokens(args)}),
+          generate:async args=>{const r=await luna.generate(args);return {text:r.text,spentMicros:lunaUsageCost(r.usage)};},
         }});
-      }catch{delete dependencies.ceoDiscovery;delete dependencies.ceoExtractor;}
+      }
     }
     return createTextRuntime({verifyDiscoveredVideo:(video,now,knownRecovery,strictRegular)=>verifyDiscoveredVideo(video,{apiKey:env.YOUTUBE_API_KEY,fetcher,now,knownRecovery,strictRegular}),
       ...dependencies,store:new FirestoreWallstreetStore(db),config});
@@ -139,7 +140,7 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
       summaryModel:config.model,summaryCredentialReady:config.model==='gpt-6-luna'?Boolean(env.OPENAI_API_KEY?.trim()):Boolean(env.GEMINI_API_KEY?.trim()),
       captionProviders:{wallstreet:config.vidiqApproved===true?'vidiq':'disabled',bullbear:config.supadataApproved===true?'supadata_native':'disabled',
         ...Object.fromEntries(PROGRAMMES.filter(p=>usesYouTubeUiCaptions(p.id)).map(p=>[p.id,'youtube_ui_import']))},automaticCaptionsReady:false}),
-    async library(){const db=getFirestore();if(!db)throw Error("store_unavailable");const state=await new FirestoreWallstreetStore(db).read();return {...summaryLibrary(state),...(state.text?.reconciliation?{reconciliation:state.text.reconciliation}:{})};},
+    async library(){const db=getFirestore();if(!db)throw Error("store_unavailable");const state=await new FirestoreWallstreetStore(db).read();return {...summaryLibrary(state),ceoScriptQueue:ceoScriptQueue(state,config),...(state.text?.reconciliation?{reconciliation:state.text.reconciliation}:{})};},
     async publicLibrary(){const db=getFirestore();if(!db)throw Error('store_unavailable');return publicSummaryLibrary(await new FirestoreWallstreetStore(db).read(),reviewedVideoSummaries());},
     async sendChannelTest(videoId){
       if(!config.enabled||!config.deliveryApproved||!env.TELEGRAM_BOT_TOKEN)return {status:'disabled'};

@@ -5,11 +5,12 @@ export function HistoryPanel({ title, children }: { title: string; children: Rea
   </section>;
 }
 
-export function HistoryEntry({ date, dateLabel, dateBasis, source, summaryLink, children, focusId, openDetails }: {
+export function HistoryEntry({ date, dateLabel, dateBasis, publicationLabel, source, summaryLink, children, focusId, openDetails }: {
   focusId?: string;
   date: string | null;
   dateLabel: string;
   dateBasis?: string;
+  publicationLabel?: string;
   source?: ReactNode;
   summaryLink?: { href: string; onClick?: MouseEventHandler<HTMLAnchorElement> };
   openDetails?: { label: string; onClick: () => void };
@@ -18,6 +19,7 @@ export function HistoryEntry({ date, dateLabel, dateBasis, source, summaryLink, 
   return <li id={focusId} tabIndex={focusId ? -1 : undefined}
     className={focusId ? 'rounded-md focus:outline-2 focus:outline-offset-2 focus:outline-cyan-400' : undefined}>
     <div className="tl-date">
+      {publicationLabel && <span className="text-xs text-slate-400">{publicationLabel}</span>}
       <strong title={dateBasis}>{date ? <time dateTime={date}>{dateLabel}</time> : dateLabel}</strong>
     </div>
     {summaryLink ? <a className="tl-card tl-summary-card" href={summaryLink.href} onClick={summaryLink.onClick}>

@@ -16,7 +16,7 @@ const result = withVerifiedExecutiveUpdates(base);
 
 test('each covered leader gains dated, sourced, reviewed forecasts without changing the stored dataset', () => {
   assert.equal(base.statements.length, 0);
-  for (const [id, count] of [['john-ternus', 3], ['andy-jassy', 8], ['hock-tan', 10]] as const) {
+  for (const [id, count] of [['john-ternus', 4], ['andy-jassy', 8], ['hock-tan', 10]] as const) {
     const rows = result.statements.filter(s => s.personId === id);
     assert.equal(rows.length, count);
     for (const row of rows) {
@@ -51,4 +51,37 @@ test('a longer live quote takes precedence while unrelated statements remain', (
   assert.equal(rows.length, result.statements.length);
   assert.ok(rows.includes(full));
   assert.ok(!rows.includes(quote));
+});
+
+test('video links open the relevant answer and keep the publisher transcript and upload date', () => {
+  const withGates = withVerifiedExecutiveUpdates({ ...base, persons: [...base.persons,
+    { personId: 'bill-gates', displayName: '빌 게이츠', nameVariants: ['Bill Gates'], isExample: false },
+  ] });
+  for (const [id, speaker, start, published, publisher, level] of [
+    ['7mbi2VObQqg', 'john-ternus', 668, '2026-12-13', 'omr.podigee.io', 1],
+    ['RuSoCiYpYUI', 'bill-gates', 2176, '2026-12-11', 'pressroom.versantmedia.com', -1],
+  ] as const) {
+    const row = withGates.statements.find(s => s.statementId === 'executive_video_' + id);
+    assert.equal(row.personId, speaker);
+    assert.equal(row.spokenAt.value, null);
+    assert.deepEqual(row.referenceDate, { value: published, basis: 'video', precision: 'day' });
+    assert.equal(row.evidence[0].url, 'https://www.youtube.com/watch?v=' + id + '&t=' + start + 's');
+    assert.equal(new URL(row.evidence[1].url).hostname, publisher);
+    assert.ok(row.evidence.every(e => e.excerpt === row.quoteText && e.articlePublishedAt === published));
+    assert.ok(row.quoteText.split(/\s+/).length <= 20);
+    assert.equal(statementOutlook(row)?.level, level);
+    assert.equal(reviewedCollectedOutlook({ ...row, quoteText: 'changed' }), undefined);
+  }
+  assert.strictEqual(withVerifiedExecutiveUpdates(withGates), withGates);
+});
+
+test('a differently punctuated Siri caption wins without hiding the separate optimism answer', () => {
+  const row = result.statements.find(s => s.statementId === 'executive_video_7mbi2VObQqg');
+  const live = { ...row, statementId: 'live-video',
+    quoteText: 'And so Siri AI is our approach to that. We’re super excited about it. More context.' };
+  const rows = withVerifiedExecutiveUpdates({ ...base, statements: [live] }).statements;
+  assert.ok(rows.includes(live));
+  assert.ok(!rows.some(s => s.statementId === row.statementId));
+  assert.ok(rows.some(s => s.statementId === 'executive_aapl_2026-12-14'));
+  assert.equal(rows.length, result.statements.length);
 });

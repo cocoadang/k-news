@@ -6,7 +6,7 @@ import { getGeminiClient, getGeminiModel } from './newsAnalysisClient';
 import { checkArticleAnalysisEligibility } from './newsNoiseFilter';
 import {
   screeningEvidenceKey, currentScreen, hasLegacyScore, screeningPrompt, needsDetailedAnalysis, withinDetailWindow, fairAnalysisOrder,
-  priorityAnalysisOrder, parseScreeningBatch, screeningResponseSchema, reviewedScreen, screenPatch,
+  priorityAnalysisOrder, parseScreeningBatch, screeningResponseSchema, reviewedScreen, screenPatch, matchesReviewTarget,
 } from './screeningAnalysis';
 import type { RawArticle, NewsEvent } from './types';
 
@@ -31,7 +31,7 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
   const summary = { eligible: 0, screened: 0, reused: 0, detailed: 0, failed: 0, excluded: 0,
     unassessed: 0, awaitingDetail: 0, screeningCalls: 0, detailedCalls: 0,
     accountedTokens: 0, actualTokens: 0, estimatedCalls: 0, isRateLimited: false, completedEventIds: [] as string[],
-    timeBudgetExceeded: false };
+    timeBudgetExceeded: false, storageFailures:0, reviewPendingPersistence:0 as number | null };
   const pastDeadline = () => {
     if (options.deadlineAt && Date.now() >= options.deadlineAt) { summary.timeBudgetExceeded = true; return true; }
     return false;
@@ -55,7 +55,7 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
       responseMimeType: 'application/json', maxOutputTokens: 4096,
       responseSchema: screeningResponseSchema(batch),
     } }) : null);
-  const commit = options.commit || (async (expected: NewsEvent, patch: Partial<NewsEvent>) => {
+  const write = options.commit || (async (expected: NewsEvent, patch: Partial<NewsEvent>) => {
     if (getIsFirestoreAvailable()) {
       const saved = await firestoreRepo.commitScreeningAnalysis(expected, patch);
       if (saved) db.syncEventFromCloud(saved);
@@ -68,6 +68,16 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
     const saved = { ...current, ...patch, updatedAt: new Date().toISOString() };
     await db.saveEvent(saved); return saved;
   });
+  // A transport failure is not a bad model response. Keep the previous
+  // state and never send the other rows in the same batch through failScreen.
+  const commit = async (expected: NewsEvent, patch: Partial<NewsEvent>) => {
+    try {
+      const result = await write(expected,patch);
+      if (result) return result;
+    } catch { /* The next cycle reads the authoritative row again. */ }
+    summary.storageFailures++;
+    return null;
+  };
   const analyze = options.analyze || analyzeArticleWithGemini;
   const resolved = (e: NewsEvent) => e.analysisStatus === 'completed' || (!e.analysisStatus && e.importance > 0) || e.isSentToTelegram;
   const rateLimited = (error: unknown) => /429|quota|RESOURCE_EXHAUSTED|rate.?limit/i.test(String(error));
@@ -77,9 +87,31 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
     summary.accountedTokens += valid ? actual! : reserved;
     if (valid) summary.actualTokens += actual!; else summary.estimatedCalls++;
   };
+  const durableReview = getIsFirestoreAvailable() && !options.commit && options.includeBacklog && !options.eventIds;
   if (getIsFirestoreAvailable() && !options.commit) {
     const outstanding = await firestoreRepo.getOutstandingAnalysisEvents();
-    for (const event of outstanding) db.syncEventFromCloud(event);
+    for (const event of outstanding) {
+      if (durableReview && !db.getEventById(event.id) && matchesReviewTarget(event)) continue;
+      db.syncEventFromCloud(event);
+    }
+  }
+  if (durableReview) {
+    const stop = Math.min(Date.now()+12_000, (options.deadlineAt ?? Infinity)-DETAIL_RESERVE_MS);
+    summary.reviewPendingPersistence = null;
+    for (let i=0; i<4 && Date.now()<stop; i++) {
+      try {
+        const { progress, updated } = await firestoreRepo.persistReviewPage(now);
+        summary.reviewPendingPersistence = progress.remaining;
+        summary.reused += updated.length;
+        summary.screened += updated.length;
+        if (updated.length) db.syncExistingEventsFromCloud(updated);
+        if (!progress.remaining) break;
+      } catch {
+        summary.storageFailures++;
+        db.addLog('Gemini','warn','[TwoStage] 검토 기사 일괄 저장 실패. 다음 실행에서 마지막 저장 지점부터 재개합니다.');
+        break;
+      }
+    }
   }
   type Screen = NonNullable<NewsEvent['screening']>;
   const eligible: NewsEvent[] = [];
@@ -91,6 +123,9 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
   for (const event of db.getEvents()) {
     if (options.eventIds && !options.eventIds.includes(event.id)) continue;
     if (resolved(event) || !mayResumeAnalysis(event)) continue;
+    // Unmigrated rows belong exclusively to the checkpoint worker, even
+    // when its transaction failed. Never fall through to paid screening.
+    if (durableReview && matchesReviewTarget(event) && !currentScreen(event)) continue;
     if (currentScreen(event) && event.analysisStatus !== 'skipped') {
       cache.set(event.screening!.evidenceKey, event.screening!);
       eligible.push(event);
@@ -133,7 +168,7 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
     const patch = screenPatch(event,screening,now);
     const needsDetail = patch.analysisStatus === 'pending';
     const saved = await commit(event, { ...patch, ...retryResult(event,needsDetail?'ready':'recovered') });
-    if (saved?.screening?.evidenceKey === screening.evidenceKey) {
+    if (saved?.screening?.evidenceKey === screening.evidenceKey && currentScreen(saved)) {
       summary.screened++;
       if (reused) summary.reused++;
       if (needsDetail && maxDetailCalls && (ai || options.analyze)) {
@@ -166,9 +201,9 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
   }
   const failScreen = async (event:NewsEvent,code:string) => {
     const retry = mayResumeAnalysis({...event,analysisStatus:'failed',analysisFailureCode:code});
-    await commit(event, { analysisStatus:'failed',analysisFailureCode:code,...retryResult(event,'review_required'),
+    const saved = await commit(event, { analysisStatus:'failed',analysisFailureCode:code,...retryResult(event,'review_required'),
       analysisError:retry ? '간단 평가 실패: 다음 정기 실행에서 1회 재처리 대기' : '간단 평가 실패: 관리자 확인 필요' });
-    summary.failed++;
+    if (saved?.analysisStatus === 'failed') summary.failed++;
   };
   for (let offset = 0; offset < unique.length; offset += SCREEN_BATCH) {
     let batch = unique.slice(offset, offset + SCREEN_BATCH);
@@ -243,11 +278,11 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
       if (!detailSettled) settle(reservation,usage);
       // Do not turn quota failures or malformed responses into low-importance results.
       summary.isRateLimited = summary.isRateLimited || rateLimited(error);
-      await commit(event, { analysisStatus:'failed', analysisRetryCount:(event.analysisRetryCount || 0)+1,
+      const saved = await commit(event, { analysisStatus:'failed', analysisRetryCount:(event.analysisRetryCount || 0)+1,
         analysisFailureCode:analysisFailureCode(error),...retryResult(event,'review_required'),
         analysisError: mayResumeAnalysis({...event,analysisStatus:'failed',analysisFailureCode:analysisFailureCode(error)}) ? '상세 분석 실패: 다음 정기 실행에서 1회 재처리 대기' : '상세 분석 실패: 관리자 확인 필요',
         lastAnalysisAttemptAt:now.toISOString() });
-      summary.failed++;
+      if (saved?.analysisStatus === 'failed') summary.failed++;
     }
   }
   let demoted = 0;
@@ -265,7 +300,10 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
         if (event.analysisStatus !== 'failed' && event.analysisDeferredReason !== reason) await commit(event, { analysisDeferredReason: reason });
       }
     } else {
-      if (reviewedScreen(event)) continue;
+      if (reviewedScreen(event)) {
+        if (summary.reviewPendingPersistence !== null) summary.reviewPendingPersistence++;
+        continue;
+      }
       summary.unassessed++;
       // Keep an existing score until its upgrade succeeds. No mass backlog writes.
       if (event.screening) continue;

@@ -9,6 +9,7 @@
  * 이 모듈은 db 싱글턴·Firestore SDK·수집기·스케줄러·Telegram을 불러오지 않습니다(이벤트 목록·저장소는 주입).
  */
 import { koPriority } from './koPriority';
+import { teslaAccessMessage } from './teslaFilings';
 import { pdfToText } from './pdfText';
 import { randomUUID } from 'node:crypto';
 import { CeoApiResponse, CeoPerson, CeoRole, CeoSourceReport, CeoTopic } from '../../src/ceo/types';
@@ -176,7 +177,8 @@ export class CeoRuntime {
       historyDurable: store.durable,
       storeRevision: st.head.revision,
       withdrawnCount: records.filter(x => x.status === 'withdrawn' || x.status === 'source_removed').length,
-      message: attempt ? `마지막 갱신 시도(${attempt.at})가 실패해 저장된 확인 기록(${st.head.committedAt})을 표시합니다: ${attempt.message}` : r.message,
+      message: attempt ? `마지막 갱신 시도(${attempt.at})가 실패해 저장된 확인 기록(${st.head.committedAt})을 표시합니다: ${attempt.message}`
+        : r.status === 'partial' ? teslaAccessMessage(r.sources) ?? r.message : r.message,
     };
   }
 

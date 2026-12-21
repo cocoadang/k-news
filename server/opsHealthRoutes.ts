@@ -28,6 +28,7 @@ export function createOpsHealthRouter(getRuntime: () => CeoRuntime) {
         const { publicNewsEvent } = await import('./screeningAnalysis');
         const events=db.getEvents().map(publicNewsEvent);
         const analysisRecovery={enabled:db.getSettings().autoAnalyzeWithGemini!==false,limit:1,
+          reviewPersistence:await firestoreRepo.getReviewProgress().catch(() => null),
           pending:events.filter(e=>(e.analysisStatus==='failed'&&mayResumeAnalysis(e))||e.analysisAutoRetry?.status==='ready').length,
           reviewRequired:events.filter(e=>(e.analysisStatus==='failed'&&!mayResumeAnalysis(e))||['inflight','review_required'].includes(e.analysisAutoRetry?.status||'')).length,
           recovered:events.filter(e=>e.analysisAutoRetry?.status==='recovered').length};

@@ -2,8 +2,70 @@ import crypto from 'node:crypto';
 import { getIsFirestoreAvailable, handleFirestoreError, initFirestore } from './firestoreConnection';
 import { computeUrlHash, computeNormalizedTitle, sanitizeForFirestore, stripTelegramLifecycleFields } from './firestoreValues';
 import { TELEGRAM_LIFECYCLE_KEYS, type NewsEvent, type RawArticle } from './types';
+import { currentScreen, hasLegacyScore, matchesReviewTarget, reviewedScreen, screenPatch } from './screeningAnalysis';
+import { retryResult } from './analysisAutoRetry';
+import targets from './reviewedNewsTargets20261221.json';
+
+// The ordered manifest is immutable for a checkpoint. A changed manifest
+// starts a fresh pass and skips matches already stored in the previous pass.
+const reviewJob = 'news-20261221-' + crypto.createHash('sha256').update(JSON.stringify(targets)).digest('hex').slice(0,16);
+const reviewCounters = ['saved','current','protected','changed','missing'] as const;
+function readReviewProgress(raw: Record<string,unknown> | undefined) {
+  const state = { saved:0, current:0, protected:0, changed:0, missing:0 };
+  if (raw) for (const key of reviewCounters) {
+    const value = raw[key];
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw Error('invalid_review_checkpoint');
+    state[key] = value;
+  }
+  const cursor = Object.values(state).reduce((sum, count) => sum + count, 0);
+  if (cursor > targets.length) throw Error('invalid_review_checkpoint');
+  return { ...state, cursor, total:targets.length, remaining:targets.length-cursor };
+}
 
 export const firestoreNewsRepo = {
+  // Read-only. No scans of the events collection and no writes on GET.
+  async getReviewProgress() {
+    const fs = getIsFirestoreAvailable() && initFirestore();
+    if (!fs) return null;
+    return readReviewProgress((await fs.collection('maintenance').doc(reviewJob).get()).data());
+  },
+
+  // Transaction retries re-read both checkpoint and sources. A crash cannot
+  // advance the cursor past uncommitted rows, or repeat a committed page.
+  async persistReviewPage(now: Date) {
+    const fs = getIsFirestoreAvailable() && initFirestore();
+    if (!fs) throw Error('firestore_unavailable');
+    const checkpoint = fs.collection('maintenance').doc(reviewJob);
+    return fs.runTransaction(async tx => {
+      const state = readReviewProgress((await tx.get(checkpoint)).data());
+      const updated: NewsEvent[] = [];
+      if (!state.remaining) return { progress:state, updated };
+      const page = targets.slice(state.cursor, state.cursor + 32);
+      const docs = await tx.getAll(...page.map(([id]) => fs.collection('events').doc(id)));
+      const byId = new Map(docs.map(doc => [doc.id, doc]));
+      for (const [id] of page) {
+        const doc = byId.get(id);
+        if (!doc) throw Error('incomplete_review_page');
+        if (!doc.exists) { state.missing++; continue; }
+        const event = { ...doc.data(), id } as NewsEvent;
+        if (!matchesReviewTarget(event)) { state.changed++; continue; }
+        if (currentScreen(event)) { state.current++; continue; }
+        const screen = reviewedScreen(event);
+        if (!screen) { state.protected++; continue; }
+        if (hasLegacyScore(event)) screen.score = event.screening!.score;
+        const patch = screenPatch(event,screen,now);
+        const fields = { ...patch, ...retryResult(event,patch.analysisStatus === 'pending' ? 'ready' : 'recovered'),
+          updatedAt: new Date().toISOString() };
+        tx.update(doc.ref, sanitizeForFirestore(fields));
+        updated.push({ ...event, ...fields });
+        state.saved++;
+      }
+      const progress = readReviewProgress(state);
+      tx.set(checkpoint,progress);
+      return { progress, updated };
+    });
+  },
+
   // 3. Articles (Permanent URL deduplication index)
   async isArticleProcessed(link: string, title?: string): Promise<boolean> {
     if (!getIsFirestoreAvailable()) return false;

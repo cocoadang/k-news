@@ -1,5 +1,7 @@
 // 매일 아침 수집 뒤 관리자(TELEGRAM_CHAT_ID)에게만 보내는 상태 보고. 이상이 있을 때만 발송(statusHasIssue). 순수 함수(테스트 가능).
 import {usesYouTubeUiCaptions} from './wallstreet/programmes.mjs';
+import {reviewedVideoIds} from './wallstreet/reviewedVideoLibrary.mjs';
+const reviewedIds = new Set(reviewedVideoIds);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const usd = n => Number.isFinite(n) ? `$${n.toFixed(3)}` : '?';
 
@@ -16,11 +18,22 @@ export function buildStatusReport({ date, now = Date.now(), poll = {}, analysis 
   if (analysis) lines.push(`   분석: 간단 ${a.screened ?? 0} · 상세 ${a.detailed ?? 0} · 알림 ${poll.telegram ?? 0} · 남은 미평가 ${a.unassessed ?? 0} · 상세 대기 ${a.awaitingDetail ?? 0}`);
   // 유튜브: 최근 36시간에 처음 본 영상
   if (youtube) {
-    const recent = Object.values(youtube.videos || {}).filter(r => (r.firstSeen || 0) >= now - 36 * 3600_000 && !(r.programmes || []).some(usesYouTubeUiCaptions));
-    const sent = recent.filter(r => ['sent', 'text_delivery'].includes(r.stage));
-    const waiting = recent.filter(r => ['text_waiting', 'text_summary', 'supadata_inflight', 'vidiq_inflight', 'text_summary_inflight'].includes(r.stage));
-    const failed = recent.filter(r => r.stage === 'text_review_required' || /expired|failed/.test(r.stage || ''));
-    lines.push(`<b>유튜브</b> 요약 완료 ${sent.length} · 대기 ${waiting.length} · 실패/보류 ${failed.length}`);
+    let done = 0, waiting = 0, uiHeld = 0;
+    const failed = [];
+    for (const r of Object.values(youtube.videos || {})) {
+      if (!(r.firstSeen >= now - 36 * 3600_000 && r.firstSeen <= now)) continue;
+      // 공개된 검수본은 작업 기록에 남은 대기·실패보다 우선한다.
+      if (reviewedIds.has(r.video?.id) || ['sent', 'text_delivery', 'historical_complete'].includes(r.stage)) {
+        done++;
+      } else if (['text_waiting', 'text_summary', 'supadata_inflight', 'vidiq_inflight', 'text_summary_inflight', 'caption_inflight'].includes(r.stage)) {
+        waiting++;
+      } else if (r.stage === 'text_review_required' || /expired|failed/.test(r.stage || '')) {
+        // 수동 자막 채널의 보류는 집계하되 자동 요약 실패 알림을 보내지 않는다.
+        if ((r.programmes || []).some(usesYouTubeUiCaptions)) uiHeld++;
+        else failed.push(r);
+      }
+    }
+    lines.push(`<b>유튜브</b> 요약 완료 ${done} · 대기 ${waiting} · 실패/보류 ${failed.length}` + (uiHeld ? ` · 수동 자막 보류 ${uiHeld}` : ''));
     for (const r of failed.slice(0, 3)) lines.push(`   · ${esc(String(r.video?.title || r.video?.id).slice(0, 40))} — ${esc(r.summaryFailure || r.captionFailure || r.hold || r.stage)}`);
     if (failed.length) warn.push(`유튜브 요약 실패/보류 ${failed.length}건`);
     const day = new Date(now).toISOString().slice(0, 10);

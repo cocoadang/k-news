@@ -5,7 +5,7 @@ type TimedValue = { value: number; asOf: string };
 export type MarketIndicators = {
   ndx: (TimedValue & { recentClosingPeak: number; drawdownAverage?: DrawdownAverage }) | null;
   vix: TimedValue | null;
-  fearGreed: (TimedValue & { label: string }) | null;
+  fearGreed: (TimedValue & { label: string; stored?: boolean }) | null;
   rsi: Awaited<ReturnType<typeof fetchQqqRsi>> | null;
 };
 
@@ -78,14 +78,21 @@ async function requestFearGreed(): Promise<NonNullable<MarketIndicators['fearGre
   return { value: score, asOf: new Date(time).toISOString(), label: index.rating };
 }
 
-// CNN updates on its own cadence. Back off when the source rejects requests.
+// Keep the original timestamp through transient failures, including a long weekend.
+const cnnMaxAge = 4 * 86400000;
 let cnn: { reading: MarketIndicators['fearGreed']; expiresAt: number } | undefined;
 let cnnPending: Promise<MarketIndicators['fearGreed']> | undefined;
 
-function fetchFearGreed(): Promise<MarketIndicators['fearGreed']> {
+export function fetchFearGreed(): Promise<MarketIndicators['fearGreed']> {
   if (cnn && Date.now() < cnn.expiresAt) return Promise.resolve(cnn.reading);
-  return cnnPending ??= requestFearGreed().catch(() => null).then(reading => {
-    cnn = { reading, expiresAt: Date.now() + (reading ? 15 : 60) * 60_000 };
+  return cnnPending ??= requestFearGreed().catch(() => null).then(result => {
+    const now = Date.now(), prior = cnn?.reading;
+    const fresh = result && now - Date.parse(result.asOf) <= cnnMaxAge &&
+      (!prior || result.asOf >= prior.asOf);
+    const reading = fresh ? result : prior && now - Date.parse(prior.asOf) <= cnnMaxAge
+      ? { ...prior, stored: true } : null;
+    const retryAt = now + (fresh ? 15 : 60) * 60_000;
+    cnn = { reading, expiresAt: reading ? Math.min(retryAt, Date.parse(reading.asOf) + cnnMaxAge) : retryAt };
     return reading;
   }).finally(() => { cnnPending = undefined; });
 }

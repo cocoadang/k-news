@@ -591,3 +591,14 @@ test('attributed company releases and translated posts show original excerpts im
     assert.equal(html.match(/<a /g)?.length, 1);
   }
 });
+
+test('video publication date is explicit when the actual interview day is unknown',()=>{
+  const statement={kind:'video_quote',personId:'bill-gates',referenceDate:{value:'2026-12-11',precision:'day',basis:'video'},
+    quoteText:'A statement about the year ahead.',evidence:[{url:'https://example.org/video'}]};
+  const row={entry:{key:'video',personId:statement.personId,statement,date:statement.referenceDate.value}};
+  const html=renderToStaticMarkup(createElement(CeoNewsStatement,{
+    row:row as unknown as Parameters<typeof CeoNewsStatement>[0]['row'],personName:'빌 게이츠',onClose(){},
+  }));
+  assert.match(html,/영상 공개일 2026\.12\.11 · 발언일 미상/);
+  assert.equal(html.match(/<a /g)?.length,1);
+});

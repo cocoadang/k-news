@@ -97,7 +97,8 @@ function ComparisonTable({head, shortHead, rows, historical = false, columnWidth
 
 const card = 'strategy-card min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:p-5';
 
-function Kpi({id, title, value, average, tone, historyLabel, onOpen}: {
+function Kpi({id, title, value, average, tone, historyLabel, basis, onOpen}: {
+  basis?: string;
   id: string; title: string; value: string; average: string; tone?: 'ok' | 'warn' | 'bad'; historyLabel: string; onOpen: () => void;
 }) {
   const {t} = useLang();
@@ -109,6 +110,7 @@ function Kpi({id, title, value, average, tone, historyLabel, onOpen}: {
     <span id={valuesId} className="block">
       <span className={`mt-1 block text-xl font-bold leading-6 tabular-nums ${color}`}>{value}</span>
       <span className="mt-0.5 block text-xs leading-4 tabular-nums text-slate-400">{t('평균', 'Mean')} {average}</span>
+      {basis && <span className="mt-0.5 block text-xs leading-4 text-slate-400">{basis}</span>}
     </span>
   </button>;
 }
@@ -282,6 +284,21 @@ function StrategyDialog({title, onClose, children}: {
 const quoteDate = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
 });
+
+export function fearGreedReading(cnn: MarketIndicators['fearGreed'], live: Live | null, now = Date.now()) {
+  const score = num(live?.market?.fearGreed?.score), date = live?.asOf;
+  const today = quoteDate.format(now);
+  const strategy = score !== null && score >= 0 && score <= 100 && date && /^\d{4}-\d\d-\d\d$/.test(date) &&
+    new Date(date).toJSON()?.slice(0, 10) === date && date <= today && Date.parse(today) - Date.parse(date) <= 7 * 86400000
+    ? { value: score, date, provider: 'KS Wealth', stored: true } : null;
+  const time = Date.parse(cnn?.asOf ?? '');
+  if (!cnn || !Number.isFinite(cnn.value) || cnn.value < 0 || cnn.value > 100 ||
+    !Number.isFinite(time) || time > now || now - time > 4 * 86400000) return strategy;
+  const cnnDate = quoteDate.format(time);
+  return strategy && strategy.date > cnnDate ? strategy
+    : { value: cnn.value, date: cnnDate, provider: 'CNN', stored: cnn.stored };
+}
+
 function MarketIndicatorCards({live}: {live: Live | null}) {
   const {t} = useLang();
   const [quotes, setQuotes] = useState<MarketIndicators | null>(null);
@@ -317,7 +334,8 @@ function MarketIndicatorCards({live}: {live: Live | null}) {
   const dd = usableNdx && peak ? (1 - usableNdx.value / peak) * 100 : num(m?.dd);
   const vixQuote = quotes?.vix && (!live || quoteDate.format(new Date(quotes.vix.asOf)) >= live.asOf) ? quotes.vix : null;
   const vix = vixQuote?.value ?? num(m?.vix?.value);
-  const fg = quotes?.fearGreed?.value ?? num(m?.fearGreed?.score);
+  const fear = fearGreedReading(quotes?.fearGreed, live);
+  const fg = fear?.value ?? null;
   const rsi = quotes?.rsi;
   const drawdownAverage = ndx?.drawdownAverage;
   const historyLabels: Record<MarketHistoryKey, string> = {
@@ -337,6 +355,7 @@ function MarketIndicatorCards({live}: {live: Live | null}) {
         tone={vix === null ? undefined : vix < 20 ? 'ok' : vix < 30 ? 'warn' : 'bad'}
         historyLabel={historyLabels.vix} onOpen={() => setActiveIndicator('vix')}/>
       <Kpi id="strategy-fear" title="Fear & Greed" value={fg === null ? '—' : fg.toFixed(1)} average={indicatorHistory.fear.mean.toFixed(2)}
+        basis={fear ? [fear.date, fear.provider, fear.stored && t('저장값', 'Saved')].filter(Boolean).join(' · ') : t('확인 대기', 'Unavailable')}
         tone={fg === null ? undefined : fg < 25 || fg > 75 ? 'bad' : fg < 45 || fg > 55 ? 'warn' : undefined}
         historyLabel={historyLabels.fear} onOpen={() => setActiveIndicator('fear')}/>
       <Kpi id="strategy-rsi" title="QQQ RSI(14)" value={rsi ? rsi.value.toFixed(1) : '—'} average={indicatorHistory.rsi.mean.toFixed(2)}

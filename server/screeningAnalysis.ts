@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { Type } from '@google/genai';
 import type { InvestmentImpact, NewsEvent } from './types';
 import { screeningCompanies } from './screeningCompanies';
-import { getEffectiveEventTime, projectEventAnalysisStatus } from './newsNoiseFilter';
+import { checkArticleAnalysisEligibility, getEffectiveEventTime, projectEventAnalysisStatus } from './newsNoiseFilter';
 import reviewArchive from './reviewedNews20261221.json';
+import reviewTargets from './reviewedNewsTargets20261221.json';
 import { mayResumeAnalysis } from './analysisAutoRetry';
 
 // The cache key covers exactly what the model sees, excluding the row ID.
@@ -30,10 +31,24 @@ type Screen = NonNullable<NewsEvent['screening']>;
 // snippets. Each row stores [score, ordered company IDs, signs, ...reasons].
 // The key binds the entire source input. Never transfer verdicts by title.
 const reviews: Record<string, (string | number)[]> = reviewArchive.reviews;
+// Fixed manifest, independent of the rolling public page. Failed and still
+// pending rows first, then the oldest score-only articles.
+const targetKeys = new Map(reviewTargets.map(([id, key]) => [id, key]));
+export function matchesReviewTarget(event: NewsEvent): boolean {
+  if (!targetKeys.has(event.id) || !event.primarySource || !(event.originalTitle || event.title)) return false;
+  // An incomplete source document cannot be matched safely. Keep it intact
+  // and let the other records on this page advance their checkpoint.
+  try { return targetKeys.get(event.id) === screeningEvidenceKey(event); }
+  catch { return false; }
+}
 const signs = new Map<string,InvestmentImpact>([['+','positive'],['-','negative'],['0','neutral']]);
-export function reviewedScreen(event: NewsEvent, key = screeningEvidenceKey(event)): Screen | undefined {
+export function reviewedScreen(event: NewsEvent): Screen | undefined {
+  const key = screeningEvidenceKey(event);
   const row = reviews[key];
-  if (!row || event.analysisStatus === 'completed' || event.isSentToTelegram || !mayResumeAnalysis(event) ||
+  if (!row || event.analysisStatus === 'completed' || (!event.analysisStatus && event.importance > 0) ||
+      event.isSentToTelegram || event.telegramDispatchStatus === 'sent' || !mayResumeAnalysis(event) ||
+      (event.analysisRetryCount || 0) >= 3 ||
+      !checkArticleAnalysisEligibility(event, new Date(), {allowStaleScreen:true}).eligible ||
       (event.analysisStatus === 'skipped' && !event.skipReason?.startsWith('오래된 기사'))) return;
   const [score, ids, codes, ...reasons] = row;
   const targets = screeningCompanies(event);
@@ -154,11 +169,12 @@ export function parseScreeningBatch(text: string, events: NewsEvent[], now = new
   if (result.items && !Array.isArray(result.items) && typeof result.items === 'object') {
     result.items = Object.entries(result.items).map(([id, value]: [string, any]) => ({ ...value, id }));
   }
-  if (!Array.isArray(result.items) || result.items.length !== events.length) throw new Error('screening_missing_results');
+  if (!Array.isArray(result.items) || result.items.length > events.length ||
+      (!isolateInvalid && result.items.length !== events.length)) throw new Error('screening_missing_results');
   const expected = new Map(events.map(e => [e.id,e]));
   const validated = new Map<string, Screen>();
-  // Never salvage an ambiguous mapping. A malformed verdict with an exact
-  // ID, however, should not consume a retry for the other 15 articles.
+  // A missing ID or a malformed verdict need not consume retries for its
+  // peers. Reject unknown or repeated IDs before the caller writes anything.
   const seen = new Set<string>();
   for (const item of result.items) {
     const event = expected.get(item?.id);

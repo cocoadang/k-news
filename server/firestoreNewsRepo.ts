@@ -4,6 +4,7 @@ import { computeUrlHash, computeNormalizedTitle, sanitizeForFirestore, stripTele
 import { TELEGRAM_LIFECYCLE_KEYS, type NewsEvent, type RawArticle } from './types';
 import { currentScreen, hasLegacyScore, matchesReviewTarget, reviewedScreen, screenPatch } from './screeningAnalysis';
 import { retryResult } from './analysisAutoRetry';
+import reviewArchive from './reviewedNews20261221.json';
 import targets from './reviewedNewsTargets20261221.json';
 
 // The ordered manifest is immutable for a checkpoint. A changed manifest
@@ -22,12 +23,74 @@ function readReviewProgress(raw: Record<string,unknown> | undefined) {
   return { ...state, cursor, total:targets.length, remaining:targets.length-cursor };
 }
 
+
+// Temporary, bounded release migration. Runs before the process loads any
+// feed cache, never from an HTTP handler. No analysis or delivery workers.
+export async function finishDec21Review() {
+  const service = 'spacex-intelligence-news-monitor';
+  const end = Date.parse('2026-12-22T00:00:00Z');
+  if (process.env.NODE_ENV !== 'production' || process.env.K_SERVICE !== service ||
+      !process.env.K_REVISION?.startsWith(service + '-gh-') || Date.now() >= end ||
+      reviewJob !== 'news-20261221-716cc34204100902' || targets.length !== 1288) return;
+  const fs = initFirestore();
+  if (!fs) throw Error('firestore_unavailable');
+  const checkpoint = fs.collection('maintenance').doc(reviewJob);
+  const raw = (await checkpoint.get()).data();
+  if (!raw || raw.audit?.total === targets.length) return;
+  let state = readReviewProgress(raw);
+  if (state.cursor < 256) return;
+  const deadline = Math.min(Date.now() + 90_000, end);
+  for (let i = 0; i < 33 && state.remaining; i++) {
+    if (Date.now() >= deadline) return;
+    const { progress } = await firestoreNewsRepo.persistReviewPage(new Date());
+    if (progress.cursor <= state.cursor) throw Error('review_stalled');
+    state = progress;
+  }
+  if (state.remaining) return;
+
+  // Verify actual stored fields against the archive, independently of the
+  // read-time fallback. Keep only aggregate counts on the job document.
+  const archive: Record<string,(number|string)[]> = reviewArchive.reviews;
+  const signs: Record<string,string> = { '+':'positive', '-':'negative', '0':'neutral' };
+  let verified = 0;
+  for (let start = 0; start < targets.length; start += 64) {
+    if (Date.now() >= deadline) return;
+    const page = targets.slice(start, start + 64);
+    const docs = await fs.getAll(...page.map(([id]) => fs.collection('events').doc(id)),
+      { fieldMask:['screening','originalTitle','title','primarySource','sourceTier','relatedSources','companyImpacts','matchedCompanyIds'] });
+    const byId = new Map(docs.map(doc => [doc.id,doc]));
+    for (const [id,key] of page) {
+      const doc = byId.get(id);
+      if (!doc?.exists || !archive[key]) continue;
+      const event = { ...doc.data(), id } as NewsEvent;
+      const screen = event.screening;
+      if (!screen || !matchesReviewTarget(event) || !currentScreen(event) ||
+          !Number.isInteger(screen.score) || screen.score < 1 || screen.score > 5) continue;
+      const [,ids,codes,...reasons] = archive[key];
+      const impacts = screen.companyImpacts!;
+      if (typeof codes !== 'string' || screen.reason !== reasons.join(' ')) continue;
+      if (ids === '_article'
+          ? impacts.length === 0 && screen.impact === signs[codes]
+          : impacts.map(c=>c.companyId).join(',') === ids && impacts.length === codes.length &&
+            impacts.every((c,i)=>c.impact === signs[codes[i]] && c.rationale === reasons[i])) verified++;
+    }
+  }
+  await checkpoint.update({ audit:{ total:targets.length, verified, unmatched:targets.length-verified, at:new Date().toISOString() } });
+}
+
 export const firestoreNewsRepo = {
   // Read-only. No scans of the events collection and no writes on GET.
   async getReviewProgress() {
     const fs = getIsFirestoreAvailable() && initFirestore();
     if (!fs) return null;
-    return readReviewProgress((await fs.collection('maintenance').doc(reviewJob).get()).data());
+    const data = (await fs.collection('maintenance').doc(reviewJob).get()).data();
+    const state = readReviewProgress(data);
+    const audit = data?.audit;
+    if (!state.remaining && audit?.total === state.total && Number.isInteger(audit.verified) &&
+        audit.verified >= 0 && audit.verified <= state.total) {
+      return { ...state, verified:audit.verified, unmatched:state.total-audit.verified };
+    }
+    return state;
   },
 
   // Transaction retries re-read both checkpoint and sources. A crash cannot

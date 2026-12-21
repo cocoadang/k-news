@@ -1,6 +1,6 @@
 import { DetailDialog } from '../../DetailDialog';
 import { CeoProfileDialog } from './CeoProfileDialog';
-import { SourcedInvestorEntry, investorProfiles, reviewedStanceForEntry, stanceHistoryEntry } from './InvestorHistory';
+import { investorProfiles, reviewedStanceForEntry, stanceHistoryEntry } from './InvestorHistory';
 import { useEffect, useMemo, useRef, useState, type MouseEventHandler } from 'react';
 import { druckenmillerEntries, druckenmillerPersonId } from './DruckenmillerHistory';
 import { trumpPolicyEntries } from './TrumpPolicyHistory';
@@ -42,19 +42,6 @@ function stanceEvidenceFor(entry: TimelineEntry) {
   }
   const { quoteText, translationKo } = entry.statement;
   return { original: quoteText || '', translation: translationKo?.status === 'reviewed' ? translationKo.text : '' };
-}
-
-function StatementSources({ statement: s }: { statement: CeoStatement }) {
-  const unique = new Map(s.evidence?.filter(source => /^https?:\/\//i.test(source.url ?? '')).map(source => [source.url, source]));
-  const kind = String(s.kind);
-  const action = kind === 'video_quote' ? tr('영상 보기', 'Watch video')
-    : kind === 'reported_headline' || kind === 'reported_excerpt' ? tr('보도 보기', 'View report') : tr('원문 보기', 'View original');
-  if (!unique.size) return null;
-  return <ul className="flex min-w-0 flex-wrap gap-x-4">
-    {[...unique].map(([url, source]) => <li key={url}>
-      <a href={url} target="_blank" rel="noopener noreferrer">{action} · {source.sourceName || tr('출처', 'Source')} ↗</a>
-    </li>)}
-  </ul>;
 }
 
 const reviewedPostSummaries = [
@@ -131,7 +118,7 @@ function statementCopy(s: PublishedStatement, english: boolean) {
 
 const financePeople = new Set(['bill-ackman', 'ray-dalio', druckenmillerPersonId, ...Object.keys(investorProfiles), leopoldProfile.id]);
 const PAGE_SIZE = 40;
-const outlookDirections = [['부정', 'Negative'], ['중립·신중', 'Neutral / cautious'], ['긍정', 'Positive']] as const;
+const outlookDirections = [['부정', 'Negative'], ['중립', 'Neutral'], ['긍정', 'Positive']] as const;
 
 function StatementHistoryEntry({ statement, dateBasis, assessment, focusId, onOpen }: {
   statement: CeoStatement;
@@ -144,12 +131,12 @@ function StatementHistoryEntry({ statement, dateBasis, assessment, focusId, onOp
   const copy = statementCopy(statement, lang === 'en');
   const useTranslatedBasis = Boolean(assessment?.basis?.translation && (lang === 'ko' || !assessment?.basis?.original));
   const excerpt = useTranslatedBasis ? assessment?.basis?.translation : assessment?.basis?.original;
-  const text = copy.savedSummary || excerpt || copy.summary;
-  const textLanguage = !copy.savedSummary && excerpt ? (useTranslatedBasis ? 'ko' : copy.originalLanguage) : copy.summaryLanguage;
+  const text = excerpt || copy.savedSummary || copy.summary;
+  const textLanguage = excerpt ? (useTranslatedBasis ? 'ko' : copy.originalLanguage) : copy.summaryLanguage;
   return <HistoryEntry date={dateBasis.value} dateLabel={fmt(dateBasis.value)} focusId={focusId}
     dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
     openDetails={onOpen && {label: t('뉴스피드에서 발언 보기', 'View statement in news feed'), onClick: onOpen}}>
-    {assessment && <StatementAssessment assessment={assessment}/>}
+    {assessment && <StatementAssessment assessment={assessment} destination={onOpen && t('뉴스 피드', 'News')}/>}
     {text && <p className="tl-text" lang={textLanguage}>{shortExcerpt(text)}</p>}
   </HistoryEntry>;
 }
@@ -163,16 +150,16 @@ function OutlookHistoryEntry({ row, onVideoClick, onOpenNewsStatement, focusId }
   const { t } = useLang();
   const { entry, assessment } = row;
   if ('sourced' in entry) {
-    const badge = <StatementAssessment assessment={assessment}/>;
-    if (entry.creatorVideoId && !onOpenNewsStatement) return <SourcedInvestorEntry entry={entry.sourced} focusId={focusId}
-      assessment={badge} videoId={entry.creatorVideoId} onVideoClick={onVideoClick}/>;
+    const video = entry.creatorVideoId;
+    const news = !video && onOpenNewsStatement && /^https?:\/\//i.test(entry.sourced.url);
     return <HistoryEntry date={entry.date} dateLabel={fmt(entry.date)} focusId={focusId}
-      openDetails={onOpenNewsStatement && /^https?:\/\//i.test(entry.sourced.url) ? {
+      summaryLink={video ? { href: `/?video=${video}`, onClick: onVideoClick } : undefined}
+      openDetails={news ? {
         label: t('뉴스피드에서 발언 보기', 'View statement in news feed'),
         onClick: () => onOpenNewsStatement(entry.personId, undefined, entry.key),
       } : undefined}>
-      {badge}
-      {!entry.sourced.hideHeadline && <h4 className="tl-milestone">{t(...entry.sourced.headline)}</h4>}
+      <StatementAssessment assessment={assessment}
+        destination={video ? t('유튜브 요약', 'YouTube') : news ? t('뉴스 피드', 'News') : undefined}/>
       <p className="tl-text">{shortExcerpt(t(...entry.sourced.text))}</p>
     </HistoryEntry>;
   }
@@ -217,13 +204,14 @@ function TimelineList({ entries, onVideoClick, onOpenNewsStatement, target }: {
   </>;
 }
 
-function StatementAssessment({ assessment }: { assessment: ConfirmedOutlook }) {
+function StatementAssessment({ assessment, destination }: { assessment: ConfirmedOutlook; destination?: string }) {
   const { t } = useLang();
   const { level, scope } = assessment;
   const [ko, en] = outlookDirections[Math.sign(level) + 1];
   return <div className="tl-assessment">
     <strong data-direction={Math.sign(level)}>{t(ko, en)}</strong>
-    <span>{t(...scope)}</span>
+    <span className="min-w-0 flex-1">{t(...scope)}</span>
+    {destination && <span className="whitespace-nowrap text-cyan-300">{destination} <span aria-hidden="true">›</span></span>}
   </div>;
 }
 
@@ -238,14 +226,18 @@ function LatestOutlook({ row }: { row?: OutlookEntry }) {
   const { level, scope } = row.assessment;
   const [directionKo, directionEn] = outlookDirections[Math.sign(level) + 1];
   return <section aria-label={title} className="tl-card tl-latest">
-    <h2>{title}</h2>
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h2>{title}</h2>
+      <span className="text-sm text-slate-300">{t(...scope)}</span>
+      <span className="ml-auto text-xs tabular-nums text-slate-400">{fmt(row.entry.date)}</span>
+    </div>
     <div className="tl-outlook-meter">
       <div className="tl-outlook-track" role="meter" aria-label={t(...scope)} aria-valuemin={-2} aria-valuemax={2}
         aria-valuenow={level} aria-valuetext={t(directionKo, directionEn)}>
         <span className="tl-outlook-marker" aria-hidden="true" style={{ left: `${(level + 2) * 25}%` }}/>
       </div>
       <div className="tl-outlook-scale" aria-hidden="true">
-        {outlookDirections.map(([ko, en]) => <span key={en}>{t(ko, en)}</span>)}
+        {outlookDirections.map(([ko, en]) => <span key={en} className={en === directionEn ? 'font-semibold text-white' : undefined}>{t(ko, en)}</span>)}
       </div>
     </div>
   </section>;
@@ -368,22 +360,18 @@ export function statementPreview({ entry }: NewsStatementEntry, english: boolean
   return { title: shortExcerpt(copy.summary) || tr('발언 보기', 'View statement') };
 }
 
-export function CeoNewsStatement({ row, personName, onClose, onVideoClick }: {
+export function CeoNewsStatement({ row, personName, onClose }: {
   row: NewsStatementEntry;
   personName: string;
   onClose: () => void;
-  onVideoClick?: MouseEventHandler<HTMLAnchorElement>;
 }) {
   const { t, lang } = useLang();
   const { entry } = row;
   if ('sourced' in entry) {
-    const { sourced, creatorVideoId } = entry;
+    const { sourced } = entry;
     return <DetailDialog source={personName} date={entry.date} onClose={onClose}
       title={sourced.hideHeadline ? t('발언 내용', 'Statement') : t(...sourced.headline)}
-      links={<>
-        <a href={sourced.url} target="_blank" rel="noopener noreferrer">{t('원문 보기', 'View original')} · {sourced.source} ↗</a>
-        {creatorVideoId && <a href={`/?video=${creatorVideoId}`} onClick={onVideoClick}>{t('유튜브 요약 보기', 'View YouTube summary')}</a>}
-      </>}>
+      href={sourced.url}>
       <p className="whitespace-pre-wrap">{t(...sourced.text)}</p>
     </DetailDialog>;
   }
@@ -397,11 +385,15 @@ export function CeoNewsStatement({ row, personName, onClose, onVideoClick }: {
     : kind === 'social_post' ? t('게시글', 'Post')
     : kind === 'video_quote' ? t('영상 속 발언', 'Video excerpt') : t('발언 내용', 'Statement');
   const hasSummary = copy.summary && copy.summary !== copy.detail;
-  const useSummaryTitle = hasSummary && copy.summary.length <= 85 && !kind.startsWith('reported_');
-  return <DetailDialog source={personName} date={entry.date} title={useSummaryTitle ? copy.summary : heading}
-    onClose={onClose} links={<StatementSources statement={statement} />}>
+  const useSummaryTitle = hasSummary && copy.summary.length <= 100;
+  const firstSentence = copy.detail.match(/^.{12,85}?[.!?。！？](?=\s)/u)?.[0];
+  const splitTitle = copy.detailLanguage === 'ko' && !hasSummary && firstSentence && copy.detail.length > firstSentence.length + 12 ? firstSentence : '';
+  const source = statementSource(statement);
+  const title = useSummaryTitle ? copy.summary : splitTitle || [source?.sourceName, heading].filter(Boolean).join(' · ');
+  return <DetailDialog source={personName} date={entry.date} title={title}
+    onClose={onClose} href={source?.url}>
     {hasSummary && !useSummaryTitle && <p lang={copy.summaryLanguage}>{copy.summary}</p>}
-    <p lang={copy.detailLanguage} className="whitespace-pre-wrap">{copy.detail}</p>
+    <p lang={copy.detailLanguage} className="whitespace-pre-wrap">{copy.detail.slice(splitTitle.length).trimStart()}</p>
     {showOriginal && <details>
       <summary>{t('원문 발췌 보기', 'View original excerpt')}</summary>
       <blockquote lang={copy.originalLanguage} className="whitespace-pre-wrap border-l-2 border-slate-700 pl-3">{copy.original}</blockquote>

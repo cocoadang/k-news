@@ -5,11 +5,15 @@ import {programmesByLatestVideo} from './youtubeSummary.mjs';
 import {ProfileFilters} from './ui';
 import {useLang,tr} from '../i18n';
 import {INVESTING_CHANNELS} from '../../server/wallstreet/programmes.mjs';
+import {creatorOutlookEntries, creatorProfiles} from './ceo/timeline/creatorVideoOutlooks.mjs';
 import {reviewedVideoSummaries} from '../../server/wallstreet/reviewedCryptoSummaries.mjs';
 
 type Video={id:string;title:string;publishedAt:number|null;publishedDateOnly?:boolean;programmes:string[];status:string;source:string;url:string;summary:string|null};
 // Only summaries already shipped as public editorial entries are bundled.
 const reviewed: Video[] = reviewedVideoSummaries().sort((a,b)=>b.publishedAt-a.publishedAt);
+// A reviewed passage is not a full episode summary. Only use it for an exact video deep link.
+const passages = new Map([...creatorProfiles.values()].flatMap(channel =>
+  creatorOutlookEntries(channel.id).map(entry => [entry.videoId, { ...entry, channel }] as const)));
 const PUBLIC_RESPONSE_MAX_AGE_MS = 120000;
 let lastPublished: { videos: Video[]; verifiedAt: number } | undefined;
 const initialVideos = () => {
@@ -46,6 +50,9 @@ export function YoutubeMenu({ linkedVideoId, onCloseLinkedVideo }: {
   const closeVideo = () => {
     setSelected(null);
     if (linkedVideoId) onCloseLinkedVideo();
+    else if (selected && window.location.hash.startsWith(`#topic-${selected}-`)) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    }
   };
   useEffect(()=>{
     const controller=new AbortController();
@@ -67,6 +74,7 @@ export function YoutubeMenu({ linkedVideoId, onCloseLinkedVideo }: {
   },[]);
   const activeVideoId = linkedVideoId ?? selected;
   const video = videos.find(row => row.id === activeVideoId);
+  const passage = linkedVideoId ? passages.get(linkedVideoId) : undefined;
   return <section aria-label={t('유튜브 요약','YouTube summaries')} className="min-w-0 space-y-4 text-slate-200">
     {status==='loading' && <p role="status">{t('저장된 요약을 표시 중입니다. 최신 목록을 확인하고 있습니다.','Showing saved summaries. Checking for updates…')}</p>}
     {status==='error' && <p role="status">{t('최신 목록을 확인하지 못했습니다. 저장된 공개 요약을 표시합니다.','Could not check for updates. Showing saved public summaries.')}</p>}
@@ -81,17 +89,18 @@ export function YoutubeMenu({ linkedVideoId, onCloseLinkedVideo }: {
        {!videos.some(v=>filter==='all'||v.programmes.includes(filter)) && <p className="rounded-xl border border-dashed border-slate-700 p-6 text-slate-400">{status==='ready' ? t('이 코너에 저장된 영상이 없습니다. 새 결과가 저장되면 여기에 표시됩니다.','No saved videos for this programme yet.') : t('이 코너의 최신 요약 목록은 아직 확인하지 못했습니다.','The latest summary list for this programme has not been confirmed.')}</p>}
     </>
     {activeVideoId && <DetailDialog key={activeVideoId} onClose={closeVideo}
-      source={video?.programmes.map(p => programmes[p]).filter(Boolean).join(' · ') || t('유튜브 요약', 'YouTube')}
-      date={video?.publishedAt ?? null} dateOnly={video?.publishedDateOnly}
-      title={video?.title || (status === 'loading'
+      source={video?.programmes.map(p => programmes[p]).filter(Boolean).join(' · ') || (passage ? programmes[passage.channel.id] : t('유튜브 요약', 'YouTube'))}
+      date={video?.publishedAt ?? passage?.date ?? null} dateOnly={video?.publishedDateOnly}
+      title={video?.title || (passage && t(...passage.headline)) || (status === 'loading'
         ? t('이 영상의 공개 요약을 확인하고 있습니다.', 'Checking for this video’s public summary…')
         : status === 'error'
           ? t('이 영상의 공개 요약을 확인하지 못했습니다.', 'Could not check this video’s public summary.')
           : t('이 영상은 아직 공개 요약이 없습니다.', 'This video does not have a public summary yet.'))}
-      links={(video || status !== 'loading') && <a href={`https://www.youtube.com/watch?v=${activeVideoId}`} target="_blank" rel="noopener noreferrer">
-        {t('원본 영상 보기', 'Watch on YouTube')} ↗
-      </a>}>
-      {video?.summary && <YoutubeSummaryBody text={video.summary} videoId={video.id} />}
+      href={passage?.url ?? `https://www.youtube.com/watch?v=${activeVideoId}`}>
+      {video?.summary ? <YoutubeSummaryBody text={video.summary} videoId={video.id} /> : passage && <section>
+        <h3>{t('발언 요약', 'Statement summary')}</h3>
+        <p>{t(...passage.text)}</p>
+      </section>}
     </DetailDialog>}
   </section>;
 }

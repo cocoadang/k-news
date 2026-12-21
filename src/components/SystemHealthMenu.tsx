@@ -6,38 +6,47 @@ type SystemHealth = Awaited<ReturnType<typeof fetchSystemHealth>>;
 const regions = { USA: '미국', CHN: '중국', EUU: 'EU', JPN: '일본', IND: '인도', KOR: '한국' } as const;
 type Region = keyof typeof regions;
 const seedYears = [2022, 2023, 2024, 2025];
-const seedWorldBank: Record<Region | 'WLD', (number | null)[][]> = {"USA":[[26054614000000,2.52421385073222,148959.870283952,425816000000,2586000000],[27811517000000,2.93436322440155,150827.869327123,349697000000,45460000000],[29298013000000,2.79318715363841,153968.886553244,248584000000,307492000000],[30769700000000,2.16138195623856,156983.22001681,307018000000,748760000000]],"CHN":[[18316765021690.2,3.13385438394069,41490.0973232747,190203789092.51,38464324948.92],[18270356654533.2,5.41600334492955,43341.7549241021,51338076801.59,11291258950.41],[18729668435848,4.95830378788091,45833.8320616544,42646542014.57,-12750703764.9],[19498039388042.6,4.95994886240992,48125.7905914578,79979865650.02,35761944465.28]],"EUU":[[17023620598906.4,3.56455510630462,117042.448043554,242728043991.05,14490790343.2052],[18659279022583.3,0.4380089249495,116309.801735632,-234524788475.055,221993133095.386],[19501078750999.4,1.08657885620458,117217.338596448,196214848196.863,715671268388.609],[21243212570163.3,1.53795434836212,119167.837033365,261971191926.971,973484440541.201]],"JPN":[[4447976207314.78,1.33164750653741,87268.6309096929,48153832744.0586,-8289793060.56092],[4384854269961.93,0.720785304749811,87546.4872756228,20007989122.9042,25135296918.8012],[4190008188358.57,-0.240084236041696,86865.5866268669,18874093729.4008,13566220219.8966],[4435162999976.94,1.19311288444599,87888.272953476,45805721094.5082,57424264211.3909]],"IND":[[3249938492013.47,7.6093649776932,21964.7753232287,49940258404.2659,-16572089325.951],[3500906030644.76,7.210224629335,22582.0964727472,28086193530.3979,21427093556.532],[3760813470500.86,7.09927893176518,23429.8477381713,27139853378.1402,-827439999.99999],[3956067115771.63,7.56666179284244,24842.1119490755,40791693366.9814,-18535150000.0001]],"KOR":[[1799363116866.52,2.72756456708991,96960.0305578976,25044700000,-5096200000],[1844800934391.54,1.58301467403629,97026.6007247124,19042300000,11710200000],[1875388209406.8,2.00361101838986,98258.5741422485,12862500000,2385800000],[1872374961553.15,1.00701840291242,99045.9987724777,15804100000,-5754200000]],"WLD":[[102862471365575,3.44001097265658,47984.6244521612,1956914683172.6,null],[107348614073350,2.85938493335971,48571.1283070888,952073859537.851,null],[111669432109121,2.90001340156711,49572.5987251651,1374130881712.05,null],[118350166039396,2.92127318539153,50671.7228169014,1800206355375.76,null]]};
+const seedWorldBank: Record<Region | 'WLD', (number | null)[][]> = {"USA":[[26054614000000,2.52421385073222,148959.870283952,425816000000,2586000000],[27811517000000,2.93436322440155,150827.869327122,349697000000,45460000000],[29298013000000,2.79318715363841,153968.886553243,248584000000,307492000000],[30769700000000,2.16138195623856,156983.220016809,307018000000,748760000000]],"CHN":[[18316765021690.2,3.13385438389491,41490.0973232562,190203789092.51,38464324948.92],[18270356654533.2,5.41600334493752,43341.7549240862,51338076801.59,11291258950.41],[18729668435848,4.95830378787745,45833.832061636,42646542014.57,-12750703764.9],[19498039388042.6,4.95994886238805,48125.7905914285,79979865650.02,35761944465.28]],"EUU":[[17046522710617.6,3.61724988627181,117158.606647533,248931439059.474,14753957394.8616],[18702313011318.8,0.440346691192772,116385.060260014,-228492302412.809,222743474393.587],[19618891328430.7,1.43424425933647,117624.29216338,201910057103.129,718001063196.164],[21325260007167.6,1.39916919064207,119441.367123713,299018877269.036,863579160713.108]],"JPN":[[4447976207314.78,1.33164750653741,87268.6309096929,48153832744.0586,-8289793060.56092],[4384854269961.93,0.720785304749811,87546.4872756228,20007989122.9042,25135296918.8012],[4190008188358.57,-0.240084236041696,86865.5866268669,18874093729.4008,13566220219.8966],[4435162999976.94,1.19311288444599,87888.272953476,45805721094.5082,57424264211.3909]],"IND":[[3257326738089.27,7.85399867475213,22014.7089342034,49940258404.2659,-16572089325.951],[3511701744072.44,7.32458491438675,22657.5763720445,28086193530.3979,21427093556.532],[3759774813082.04,7.19386279098725,23528.9222594535,27139853378.1402,-827439999.99999],[3908963178796.46,7.81882437165595,25005.6405586953,40791693366.9814,-18535150000.0001]],"KOR":[[1802760469705.1,2.90863775204883,97209.9305914695,25044700000,-5096200000],[1843949565833.44,1.48249535288623,97180.4142616982,19042300000,11710200000],[1880776895571.65,2.19314603044359,98597.2064068706,12862500000,2385800000],[1881747723984.24,1.13903989041719,99517.2492574251,15804100000,-5754200000]],"WLD":[[102945962594237,3.45755895562081,48037.5313530342,1963186150317.18,42995837453.1356],[107497875590360,2.86043018935295,48625.6921457651,1004595164211.9,267840059682.933],[111929253908205,2.98309191782802,49668.1246396595,1380029321848.91,991095458371.583],[118618878739043,2.94930181793272,50918.7524168109,1836741181533.47,1769576553806.76]]};
+const seedResearch = {"USA":[3.48097,3.43591,null,null],"CHN":[2.4945,2.57728,null,null],"EUU":[2.22722503594343,2.26145610097042,null,null],"JPN":[3.25871,3.30651,null,null],"IND":[0.81699,null,null,null],"KOR":[4.84753,4.94352,null,null],"WLD":[2.48571795846324,2.58216029401052,null,null]};
+const seedAccounts = {"USA":[-972359000000,-931394000000,-1198628000000,-1177068000000],"CHN":[404141947756.877,257029393581.815,462283038233.159,735021965565.35],"EUU":[null,null,null,null],"JPN":[90209904940.9152,158349160012.648,193663188265.458,215768947339.997],"IND":[-79050941951.3239,-31955497930.2044,-32015418428.3173,-20227690663.9122],"KOR":[23238400000,32530200000,99973500000,123053800000],"WLD":[null,null,null,null]};
 const format = (value: number | null, unit: string, digits = 1) => value === null ? '—' : `${value.toLocaleString('ko-KR', {maximumFractionDigits: digits})}${unit}`;
 const scaled = (value: number | null, divisor: number) => value === null ? null : value / divisor;
-const sourceLink = 'text-cyan-300 underline underline-offset-2';
+const sourceLink = 'text-cyan-300 hover:underline underline-offset-4 focus-visible:outline-cyan-400';
 const panel = 'rounded-xl border border-slate-700 bg-slate-900 p-4';
 const usMetricInfo = {
-  growth: { label: '실질 GDP 성장률 (연율)', value: 4.3, date: '2026-07-01', unit: '%', digits: 2, scale: 1,
-    rule: '계절조정한 실질 GDP의 전분기 대비 변화율을 연율로 환산한 값입니다. 전년 동기 대비 성장률과 다릅니다.', url: 'https://fred.stlouisfed.org/series/A191RL1Q225SBEA' },
-  profits: { label: '기업 이익 (세후)', value: 4419.035, date: '2026-07-01', unit: '조 달러', digits: 2, scale: 1000,
-    rule: '명목 세후 기업 이익의 수준입니다. 계절조정 연율이며 재고평가·자본소모 조정은 제외합니다.', url: 'https://fred.stlouisfed.org/series/CP' },
-  debt: { label: '중앙정부 부채 / GDP', value: 115.8, date: '2024', unit: '%', digits: 1, scale: 1,
-    rule: '비율이 오르면 GDP 대비 중앙정부 부채가 늘었다는 뜻입니다. 재정 위험은 이자 부담과 만기 구조도 함께 봐야 합니다.', url: 'https://data.worldbank.org/indicator/GC.DOD.TOTL.GD.ZS?locations=US' },
-  nfci: { label: '미국 금융여건 (NFCI)', value: -0.478, date: '2026-11-13', unit: '', digits: 3, scale: 1,
-    rule: '0보다 낮으면 평균보다 완화된 금융여건, 높으면 긴축적인 금융여건을 뜻합니다.', url: 'https://fred.stlouisfed.org/series/NFCI' },
-  dollar: { label: '광의 달러 지수', value: 122.65, date: '2026-11-13', unit: '', digits: 2, scale: 1,
-    rule: '지수가 오르면 무역 상대국 통화에 비해 달러가 강해졌다는 뜻입니다.', url: 'https://fred.stlouisfed.org/series/DTWEXBGS' },
+  growth: { label: '실질 GDP 성장률 (연율)', value: 4.3, date: '2026-07-01', unit: '%', digits: 2, scale: 1, url: 'https://fred.stlouisfed.org/series/A191RL1Q225SBEA' },
+  profits: { label: '기업 이익 (세후)', value: 4419.035, date: '2026-07-01', unit: '조 달러', digits: 2, scale: 1000, url: 'https://fred.stlouisfed.org/series/CP' },
+  debt: { label: '중앙정부 부채 / GDP', value: 117.610178194783, date: '2025', unit: '%', digits: 1, scale: 1, url: 'https://data.worldbank.org/indicator/GC.DOD.TOTL.GD.ZS?locations=US' },
+  nfci: { label: '미국 금융여건 (NFCI)', value: -0.433, date: '2026-12-11', unit: '', digits: 3, scale: 1, url: 'https://fred.stlouisfed.org/series/NFCI' },
+  dollar: { label: '광의 달러 지수', value: 125.1602, date: '2026-12-11', unit: '', digits: 2, scale: 1, url: 'https://fred.stlouisfed.org/series/DTWEXBGS' },
 } as const;
 type UsMetricKey = keyof typeof usMetricInfo;
 const usKeys = Object.keys(usMetricInfo) as UsMetricKey[];
 
 type Observation = NonNullable<SystemHealth['us'][UsMetricKey]>;
-type Comparison = Pick<SystemHealth, 'years' | 'worldBank' | 'latestYear'>;
+type Comparison = Pick<SystemHealth, 'years' | 'worldBank' | 'latestYear'> & Partial<Pick<SystemHealth, 'research' | 'currentAccount'>>;
+
+// Last verified observations. Dates and units match the provider series, including revised values.
+const savedSeries = {
+  ofr: [{date: '2026-12-15', value: -1.317}, {date: '2026-12-16', value: -1.294}],
+  cofer: [{date: '2026-Q2', value: 56.8152313232422}, {date: '2026-Q3', value: 56.3319969177246}],
+  tic: [{date: '2026-09', value: 191.7}, {date: '2026-10', value: -29.1}],
+  mmf: [{date: '2026-12-09', value: 8090.79}, {date: '2026-12-16', value: 8067.57}],
+};
+type Series = keyof typeof savedSeries;
+type Readings = { current: Observation; history: Observation[]; note: string };
+
 type HealthView = {
   comparison: Comparison;
   comparisonNote: string;
-  metrics: Partial<Record<UsMetricKey, { current: Observation; history: Observation[]; note: string }>>;
+  metrics: Partial<Record<UsMetricKey, Readings>>;
+  additional: Partial<Record<Series, Readings>>;
 };
 
 const initialHealth: HealthView = {
-  comparison: { years: seedYears, worldBank: seedWorldBank, latestYear: seedYears.at(-1)! },
+  comparison: { years: seedYears, worldBank: seedWorldBank, research: seedResearch, currentAccount: seedAccounts, latestYear: seedYears.at(-1)! },
   comparisonNote: ' · 저장값',
-  metrics: {},
+  metrics: {}, additional: {},
 };
 
 function validReading(key: UsMetricKey, reading: Observation | null | undefined): reading is Observation {
@@ -57,7 +66,11 @@ function comparisonFrom(data: Partial<SystemHealth>): Comparison | undefined {
       || !rows.every(row => Array.isArray(row) && row.length === 5
         && row.every(value => value === null || Number.isFinite(value)))) return;
   }
-  return { years, latestYear, worldBank };
+  const series = (values: SystemHealth['research']) => values && Object.keys(regions).every(region => {
+    const row = values[region];
+    return Array.isArray(row) && row.length === years.length && row.every(v => v === null || Number.isFinite(v));
+  }) ? values : undefined;
+  return { years, latestYear, worldBank, research: series(data.research), currentAccount: series(data.currentAccount) };
 }
 
 export function mergeHealthResponse(payload: unknown, previous: HealthView = initialHealth): HealthView {
@@ -75,7 +88,26 @@ export function mergeHealthResponse(payload: unknown, previous: HealthView = ini
       metrics[key] = { ...last, note: ' · 이전 조회값' };
     }
   }
+  const additional: HealthView['additional'] = {};
+  for (const key of Object.keys(savedSeries) as Series[]) {
+    const rows = data.additional?.[key];
+    const history = Array.isArray(rows) ? rows.filter(row => {
+      if (typeof row?.date !== 'string' || !Number.isFinite(row.value)) return false;
+      if (key === 'tic') return /^\d{4}-(0[1-9]|1[0-2])$/.test(row.date);
+      if (key === 'cofer') return /^\d{4}-Q[1-4]$/.test(row.date) && row.value >= 0 && row.value <= 100;
+      return /^\d{4}-\d{2}-\d{2}$/.test(row.date) && new Date(row.date).toJSON()?.slice(0, 10) === row.date
+        && (key !== 'mmf' || row.value > 0);
+    }).sort((a, b) => a.date.localeCompare(b.date)) : [];
+    const current = history.at(-1);
+    const last = previous.additional[key];
+    if (current && current.date >= (last?.current ?? savedSeries[key].at(-1)!).date) {
+      additional[key] = { current, history, note: '' };
+    } else if (last) {
+      additional[key] = { ...last, note: ' · 이전 조회값' };
+    }
+  }
   return {
+    additional,
     comparison: comparison ?? previous.comparison,
     comparisonNote: comparison ? '' : previous.comparisonNote || ' · 이전 조회값',
     metrics,
@@ -87,62 +119,86 @@ function observationPeriod(key: UsMetricKey, date: string) {
   return key === 'debt' ? `${date}년` : date;
 }
 
-function UsMetrics({ metrics }: { metrics: HealthView['metrics'] }) {
+function UsMetrics({ metrics, additional }: Pick<HealthView, 'metrics' | 'additional'>) {
   const [selected, setSelected] = useState<UsMetricKey | null>(null);
   const active = selected ? usMetricInfo[selected] : null;
   const history = selected ? metrics[selected]?.history ?? [] : [];
-  return <section className={panel}>
-    <h2 className="font-semibold">미국 경제·금융 지표</h2>
-    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+  const current = selected && (metrics[selected]?.current ?? usMetricInfo[selected]);
+  const rows = current ? [...history.filter(point => point.date < current.date), current] : [];
+  return <section className={`${panel} scroll-mt-24`} id="system-domestic-sources" tabIndex={-1}>
+    <h2 className="font-semibold">미국 내부 시스템 건전성</h2>
+    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-6 lg:grid-cols-5">
       {usKeys.map(key => {
         const info = usMetricInfo[key];
         const reading = metrics[key]?.current ?? info;
         return <button key={key} id={`system-${key}`} type="button" data-open-from-search aria-expanded={selected === key}
           aria-controls={selected === key ? 'us-metric-detail' : undefined}
-          className={`min-w-0 scroll-mt-24 rounded-lg border bg-slate-800/70 p-2.5 text-left focus-visible:outline-2 focus-visible:outline-cyan-400 ${selected === key ? 'border-cyan-400' : 'border-transparent hover:border-slate-500'}`}
+          className={`min-w-0 scroll-mt-24 rounded-lg border bg-slate-800/70 p-2.5 max-sm:last:col-span-2 sm:max-lg:col-span-2 sm:max-lg:nth-[n+4]:col-span-3 text-left focus-visible:outline-2 focus-visible:outline-cyan-400 ${selected === key ? 'border-cyan-400' : 'border-transparent hover:border-slate-500'}`}
           onClick={() => setSelected(current => current === key ? null : key)}>
-          <span className="block text-xs text-cyan-300">{info.label}</span>
+          <span className="block text-xs text-cyan-300">{info.label} <span aria-hidden="true">{selected === key ? '▴' : '▾'}</span></span>
           <strong className="mt-1 block tabular-nums">{format(scaled(reading.value, info.scale), info.unit, info.digits)}</strong>
           <span className="mt-1 block text-xs text-slate-400">{observationPeriod(key, reading.date)}{metrics[key]?.note ?? ' · 저장값'}</span>
         </button>;
       })}
     </div>
-    {selected && active && <section id="us-metric-detail" className="mt-3 rounded-lg border border-slate-700 p-3" aria-label={active.label + ' 추이 및 해석'}>
-      <h3 className="text-sm font-semibold">{active.label} 추이</h3>
-      <p className="mt-1 text-sm leading-6 text-slate-300">{active.rule}</p>
-      {history.length > 1 ? <table className="mt-2 w-full text-sm">
+    {selected && active && <section id="us-metric-detail" className="mt-3 rounded-lg border border-slate-700 p-3" aria-label={active.label + ' 추이'}>
+      <h3 className="text-sm font-semibold">
+        <a href={active.url} className={sourceLink} target="_blank" rel="noopener noreferrer">
+          {active.label} · {selected === 'debt' ? '세계은행' : 'FRED'} ↗
+        </a>
+      </h3>
+      <table className="mt-2 w-full text-sm">
         <thead><tr className="border-b border-slate-700 text-slate-400"><th scope="col" className="py-1 text-left">관측 시기</th><th scope="col" className="py-1 text-right">관측값</th></tr></thead>
-        <tbody>{[...history].reverse().map(({date, value}) => <tr key={date} className="border-b border-slate-800">
+        <tbody>{[...rows].reverse().map(({date, value}) => <tr key={date} className="border-b border-slate-800">
           <th scope="row" className="py-1 text-left font-normal">{observationPeriod(selected, date)}</th>
           <td className="py-1 text-right tabular-nums">{format(scaled(value, active.scale), active.unit, active.digits)}</td>
         </tr>)}</tbody>
-      </table> : <p className="mt-2 text-xs text-slate-400">비교할 이전 관측값이 없습니다.</p>}
-      <a href={active.url} className={`mt-3 inline-flex min-h-11 items-center text-sm ${sourceLink}`} target="_blank" rel="noopener noreferrer">공식 출처 ↗ {selected === 'debt' ? '세계은행' : 'FRED'}</a>
+      </table>
     </section>}
+    <div className="mt-3 grid gap-2 md:grid-cols-3">
+      <Indicator title="S&amp;P 500 주주환원" href="https://sensadvisor.com/sp500-erp/" value="4,175억 달러"
+        comparison="자사주 매입 2,394억 · 배당 1,781억 달러" basis="2026년 3분기 · 잠정 482개사 · SENS 집계"/>
+      <SeriesCard name="cofer" reading={additional.cofer} />
+      <SeriesCard name="ofr" reading={additional.ofr} />
+    </div>
   </section>;
 }
-type SourcePreview = 'profits' | 'gdp' | 'productivity' | 'fdi';
-type SourceRow = readonly [metric: string, provider: string, url: string, description: string, preview?: SourcePreview];
 
-const sections: readonly { id: string; title: string; rows: readonly SourceRow[] }[] = [
-  { id: 'system-domestic-sources', title: 'A. 미국 내부 시스템 건전성', rows: [
-    ['기업 이익·생산성', 'BEA', 'https://www.bea.gov/', '미국 기업의 분기별 이익과 생산 통계를 확인할 수 있습니다.', 'profits'],
-    ['주주환원·자본시장', 'SEC EDGAR', 'https://www.sec.gov/edgar/search/', '기업 공시에서 배당과 자사주 매입을 확인할 수 있습니다.'],
-    ['재정·국채 신뢰', 'Fiscal Data', 'https://fiscaldata.treasury.gov/', '미국 정부 부채와 국채 발행 자료를 확인할 수 있습니다.'],
-    ['달러·통화 신뢰', 'IMF COFER', 'https://data.imf.org/', '세계 외환보유액에서 달러 등 각 통화가 차지하는 비중입니다.'],
-    ['금융시장 스트레스', 'OFR', 'https://www.financialresearch.gov/financial-stress-index/', '금융시장 변동성과 자금 조달 압박을 추적하는 지수입니다.'],
-  ] },
-  { id: 'system-competitiveness-sources', title: 'B. 국가별 상대 경쟁력', rows: [
-    ['실질 GDP 성장률·명목 GDP 점유율', 'IMF WEO', 'https://www.imf.org/en/Publications/WEO/weo-database', '국가별 경제 성장률, 경제 규모와 전망을 비교합니다.', 'gdp'],
-    ['노동생산성·R&D', 'OECD', 'https://data-explorer.oecd.org/', '노동생산성과 연구개발 투자 규모를 확인할 수 있습니다.', 'productivity'],
-    ['FDI 및 국제수지', 'IMF', 'https://data.imf.org/', '외국인 직접투자와 국가 간 거래 흐름을 확인할 수 있습니다.', 'fdi'],
-  ] },
-  { id: 'system-global-capital-sources', title: 'C. 글로벌 자본 이동', rows: [
-    ['외국인의 미국 주식·채권 거래', '미국 재무부 TIC', 'https://home.treasury.gov/data/treasury-international-capital-tic-system', '외국인의 미국 주식·채권 순매수와 보유 동향을 확인할 수 있습니다.'],
-    ['국가 간 증권 보유잔액', 'IMF PIP', 'https://data.imf.org/', '국가별 해외 주식·채권 보유잔액을 비교합니다.'],
-    ['미국 MMF 잔액', 'ICI', 'https://www.ici.org/research/stats/mmf', '미국 머니마켓펀드의 자산 규모와 주간 변화를 확인할 수 있습니다.'],
-  ] },
-];
+function Indicator({ title, href, value, comparison, basis }: {
+  title: string; href: string; value: string; comparison?: string; basis: string;
+}) {
+  return <div className="flex min-w-0 flex-col rounded-lg border border-slate-700/80 bg-slate-950/30 p-3">
+    <h3 className="text-sm font-medium"><a href={href} className={sourceLink} target="_blank" rel="noopener noreferrer">{title} ↗</a></h3>
+    <div className="my-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 tabular-nums">
+      <strong className="text-lg">{value}</strong>
+      {comparison && <span className="text-xs text-slate-300">{comparison}</span>}
+    </div>
+    <span className="mt-auto text-xs text-slate-400">{basis}</span>
+  </div>;
+}
+
+const seriesInfo = {
+  ofr: {title: '글로벌 금융 스트레스 지수', provider: 'OFR FSI', href: 'https://www.financialresearch.gov/financial-stress-index/',
+    scale: 1, unit: '', digits: 3, changeScale: 1, changeUnit: '', changeDigits: 3, period: '직전 대비'},
+  cofer: {title: '세계 외환보유액 중 달러 비중', provider: 'IMF COFER', href: 'https://data.imf.org/en/datasets/IMF.STA%3ACOFER',
+    scale: 1, unit: '%', digits: 2, changeScale: 1, changeUnit: '%p', changeDigits: 2, period: '직전 대비'},
+  tic: {title: '외국인의 미국 주식·장기채 순매수', provider: '미국 재무부 TIC', href: 'https://home.treasury.gov/data/treasury-international-capital-tic-system',
+    scale: 0.1, unit: '억 달러', digits: 0, changeScale: 10, changeUnit: '억 달러', changeDigits: 0, period: '직전 대비'},
+  mmf: {title: '미국 MMF 순자산', provider: 'ICI', href: 'https://www.ici.org/research/stats/mmf',
+    scale: 1000, unit: '조 달러', digits: 2, changeScale: 10, changeUnit: '억 달러', changeDigits: 1, period: '전주 대비'},
+};
+
+function SeriesCard({ name, reading }: { name: Series; reading?: Readings }) {
+  const info = seriesInfo[name];
+  const history = reading?.history ?? savedSeries[name];
+  const current = history.at(-1)!;
+  const prior = history.at(-2);
+  const change = prior && (current.value - prior.value) * info.changeScale;
+  const date = current.date.replace(/^(\d+)-Q(\d)$/, '$1년 $2분기').replace(/^(\d+)-(\d{2})$/, '$1년 $2월');
+  return <Indicator title={info.title} href={info.href} value={format(current.value / info.scale, info.unit, info.digits)}
+    comparison={prior && `${info.period} ${change > 0 ? '+' : ''}${format(change, info.changeUnit, info.changeDigits)}`}
+    basis={`${date} · ${info.provider}${reading?.note ?? ' · 저장값'}`} />;
+}
 
 export function SystemHealthMenu() {
   const [selected, setSelected] = useState<Region>('USA');
@@ -180,11 +236,16 @@ export function SystemHealthMenu() {
   const [gdp, growth, productivity, fdi, equity] = worldBank[selected][index];
   const worldGdp = worldBank.WLD[index][0];
   const gdpShare = gdp !== null && worldGdp ? gdp / worldGdp * 100 : null;
+  const research = snapshot.comparison.research?.[selected] ?? [];
+  const researchYear = years.reduce((best, y, i) => y <= year && Number.isFinite(research[i]) && y > best ? y : best, 0);
+  const currentAccount = snapshot.comparison.currentAccount?.[selected]?.[index] ?? null;
   const metrics = [
     ['실질 GDP 성장률', format(growth, '%', 2), 'NY.GDP.MKTP.KD.ZG'],
     ['명목 GDP', format(scaled(gdp, 1e12), '조 달러', 2), 'NY.GDP.MKTP.CD'],
     ['세계 명목 GDP 비중', format(gdpShare, '%', 2), 'NY.GDP.MKTP.CD'],
     ['취업자 1인당 GDP', format(productivity, ' 국제달러', 0), 'SL.GDP.PCAP.EM.KD'],
+    [`R&D 지출 / GDP${researchYear && researchYear !== year ? ` · ${researchYear}년` : ''}`, format(research[years.indexOf(researchYear)] ?? null, '%', 2), 'GB.XPD.RSDV.GD.ZS'],
+    ['경상수지', format(scaled(currentAccount, 1e9), '십억 달러'), 'BN.CAB.XOKA.CD'],
     ['외국인 직접투자 순유입', format(scaled(fdi, 1e9), '십억 달러'), 'BX.KLT.DINV.CD.WD'],
     ['포트폴리오 주식 순유입', format(scaled(equity, 1e9), '십억 달러'), 'BX.PEF.TOTL.CD.WD'],
   ];
@@ -192,75 +253,51 @@ export function SystemHealthMenu() {
     .map(region => ({region, value: worldBank[region][index][column]}))
     .filter((row): row is {region: Region; value: number} => row.value !== null)
     .sort((a, b) => b.value - a.value);
-  const profits = snapshot.metrics.profits?.current ?? usMetricInfo.profits;
-  const worldBankBasis = `${regions[selected]} · ${year}년 · 세계은행${snapshot.comparisonNote}`;
-  const previews = {
-    profits: {
-      value: `미국 세후 기업 이익 ${format(scaled(profits.value, usMetricInfo.profits.scale), usMetricInfo.profits.unit, usMetricInfo.profits.digits)}`,
-      basis: `${observationPeriod('profits', profits.date)} · BEA(FRED)${snapshot.metrics.profits?.note ?? ' · 저장값'}`,
-    },
-    gdp: (growth !== null || gdpShare !== null) && {
-      value: [growth !== null && `실질 GDP 성장률 ${format(growth, '%', 2)}`, gdpShare !== null && `세계 명목 GDP 비중 ${format(gdpShare, '%', 2)}`].filter(Boolean).join(' · '),
-      basis: worldBankBasis,
-    },
-    productivity: productivity !== null && { value: `취업자 1인당 GDP ${format(productivity, ' 국제달러', 0)}`, basis: worldBankBasis },
-    fdi: fdi !== null && { value: `외국인 직접투자 순유입 ${format(scaled(fdi, 1e9), '십억 달러')}`, basis: worldBankBasis },
-  };
   return (
     <section className="space-y-5 text-slate-100" aria-label="미국 시스템">
-      <UsMetrics metrics={snapshot.metrics}/>
+      <UsMetrics metrics={snapshot.metrics} additional={snapshot.additional}/>
       <section id="system-country-comparison" tabIndex={-1} className={`${panel} scroll-mt-24`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">국가 비교{snapshot.comparisonNote && <span className="text-xs font-normal text-slate-400">{snapshot.comparisonNote}</span>}</h2>
-          <select aria-label="기준연도" className="rounded border border-slate-600 bg-slate-900 p-1.5 text-xs text-slate-300" value={year} onChange={event => setYear(Number(event.target.value))}>
+          <h2 className="scroll-mt-24 font-semibold" id="system-competitiveness-sources" tabIndex={-1}>국가별 상대 경쟁력<span className="text-xs font-normal text-slate-400"> · 세계은행</span>{snapshot.comparisonNote && <span className="text-xs font-normal text-slate-400">{snapshot.comparisonNote}</span>}</h2>
+          <select aria-label="기준연도" className="min-h-10 rounded border border-slate-600 bg-slate-900 p-1.5 text-sm text-slate-300" value={year} onChange={event => setYear(Number(event.target.value))}>
             {years.map(y => <option key={y} value={y}>{y}년</option>)}
           </select>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="국가 선택">
+        <div className="mt-3 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap" role="group" aria-label="국가 선택">
           {(Object.keys(regions) as Region[]).map(r => <button key={r} id={`system-country-${r}`} type="button" data-open-from-search aria-pressed={selected === r}
             onClick={() => setSelected(r)}
-            className={`scroll-mt-24 rounded-lg border px-3 py-2 text-sm ${selected === r ? 'border-cyan-400 bg-cyan-900 text-white' : 'border-slate-700 text-slate-300'}`}>{regions[r]}</button>)}
+            className={`min-h-11 scroll-mt-24 rounded-lg border px-3 py-2 text-sm ${selected === r ? 'border-cyan-400 bg-cyan-900 text-white' : 'border-slate-700 text-slate-300'}`}>{regions[r]}</button>)}
         </div>
-        <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label={regions[selected] + ' 경제 지표'}>
+        <dl className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label={regions[selected] + ' 경제 지표'}>
           {metrics.map(([label, value, id]) => <div key={label} className="min-w-0 rounded-lg bg-slate-800/70 p-2.5">
-            <dt className="text-xs"><a className={sourceLink} href={`https://data.worldbank.org/indicator/${id}?locations=${selected}`}>{label}</a></dt>
-            <dd className="mt-1 font-semibold tabular-nums">{value}</dd>
+            <dt className="text-xs"><a className={sourceLink} target="_blank" rel="noopener noreferrer" href={`https://data.worldbank.org/indicator/${id}?locations=${selected}`}>{label}</a></dt>
+            <dd className="mt-1 break-keep font-semibold tabular-nums">{value}</dd>
           </div>)}
         </dl>
       </section>
       <section id="system-capital-rank" tabIndex={-1} className={`${panel} scroll-mt-24`}>
-        <h2 className="font-semibold">{year}년 자본 유입 순위</h2>
+        <h2 className="font-semibold">{year}년 자본 유입 순위 <span className="text-xs font-normal text-slate-400">· 십억 달러</span></h2>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           {([[3, '외국인 직접투자 순유입'], [4, '포트폴리오 주식 순유입']] as const).map(([column, label]) =>
             <div key={column}>
               <h3 className="text-sm font-semibold">{label}</h3>
               <ol className="mt-1 list-decimal pl-6 text-sm">
                 {rankings(column).map(({region, value}) => <li key={region} className="border-b border-slate-800 py-1.5">
-                  <div className="flex justify-between gap-2"><span>{regions[region]}</span><span className="tabular-nums">{format(value, '')}</span></div>
+                  <div className="flex justify-between gap-2"><span>{regions[region]}</span><span className="tabular-nums">{format(value / 1e9, '', 2)}</span></div>
                 </li>)}
               </ol>
             </div>)}
         </div>
       </section>
-      {sections.map(section => <section key={section.id} id={section.id} tabIndex={-1} className="scroll-mt-24 rounded-xl border border-slate-700 bg-slate-900 p-4">
-        <h2 className="mb-3 font-semibold">{section.title}</h2>
-        <div className="divide-y divide-slate-800">
-          {section.rows.map(([metric, provider, url, description, previewKey]) => {
-            const preview = previewKey && previews[previewKey];
-            return <div key={metric} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-3 text-sm">
-              <div className="min-w-0 flex-1 basis-40">
-                <h3 className="font-medium">{metric}</h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-400">{description}</p>
-                {preview && <p className="mt-1 text-xs leading-relaxed">
-                  <strong className="font-semibold tabular-nums text-slate-100">{preview.value}</strong>
-                  <span className="ml-2 inline-block text-slate-400">{preview.basis}</span>
-                </p>}
-              </div>
-              <a href={url} target="_blank" rel="noopener noreferrer" className={sourceLink}>{provider} 원문</a>
-            </div>;
-          })}
+      <section id="system-global-capital-sources" tabIndex={-1} className={`${panel} scroll-mt-24`}>
+        <h2 className="font-semibold">글로벌 자본 이동</h2>
+        <div className="mt-3 grid gap-2 md:grid-cols-3">
+          <SeriesCard name="tic" reading={snapshot.additional.tic} />
+          <Indicator title="해외 증권 보유액" href="https://data.imf.org/en/news/imf%20data%20brief%20october%207"
+            value="103.6조 달러" comparison="전년 대비 +22.8%" basis="2025년 말 · 80개국 · IMF PIP" />
+          <SeriesCard name="mmf" reading={snapshot.additional.mmf} />
         </div>
-      </section>)}
+      </section>
     </section>
   );
 }

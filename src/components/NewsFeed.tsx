@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEventHandler } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLang } from '../i18n';
 import { isNewsForCompany, newsTime } from '../newsFeed';
 import type { CompanyProfile, NewsEvent } from '../types';
@@ -21,13 +21,12 @@ type FeedItem = { date: number } & (
   { kind: 'event'; event: NewsEvent } | { kind: 'statement'; row: NewsStatementEntry; personName: string }
 );
 
-export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent, onVideoClick }: {
+export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent }: {
   events: NewsEvent[];
   companies: CompanyProfile[];
   selection: NewsSelection;
   onSelect: (selection: NewsSelection) => void;
   onOpenEvent: (event: NewsEvent) => void;
-  onVideoClick: MouseEventHandler<HTMLAnchorElement>;
 }) {
   const { t, lang } = useLang();
   const [detailKey, setDetailKey] = useState<string>();
@@ -129,7 +128,7 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent, 
       </button>}
     </div>}
     {detail && detail.kind === 'statement' && <CeoNewsStatement key={detail.row.entry.key}
-      row={detail.row} personName={detail.personName} onVideoClick={onVideoClick} onClose={() => setDetailKey(undefined)} />}
+      row={detail.row} personName={detail.personName} onClose={() => setDetailKey(undefined)} />}
     {items.length > limit && <button type="button" onClick={() => setPagination({ filter, limit: limit + PAGE_SIZE })}
       className="min-h-11 rounded-lg border border-slate-700 px-3 text-sm text-cyan-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-cyan-400">
       {t('더 보기', 'Show more')}

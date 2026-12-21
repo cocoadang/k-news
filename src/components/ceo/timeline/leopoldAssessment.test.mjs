@@ -319,3 +319,30 @@ test('the top person order reacts only to updates on visible outlooks, not hidde
   assert.ok(markup.indexOf('2026.12.23') < markup.indexOf('2022.12.01'));
   assert.doesNotMatch(markup, /Christmas/);
 });
+
+test('creator cards lead to YouTube even when news navigation is also available', async () => {
+  const { CeoTimeline } = await tsImport('./CeoTimelineCandidate.tsx', import.meta.url);
+  const { YoutubeMenu } = await tsImport('../../YoutubeMenu.tsx', import.meta.url);
+  const markup = renderToStaticMarkup(createElement(CeoTimeline, {
+    dataset: { persons: [], roles: [], statements: [] }, selectedId: 'youtube-migwajang',
+    onVideoClick() {}, onOpenNewsStatement() {},
+  }));
+  assert.match(markup, /href="\/\?video=QW1zCVFDtcM".*긍정.*유튜브 요약.*미과장은 큰 충격 없이/s);
+  assert.match(markup, /중립/);
+  assert.doesNotMatch(markup, /중립·신중|뉴스피드에서 발언 보기|유튜브 요약 보기/);
+  const detail = renderToStaticMarkup(createElement(YoutubeMenu, { linkedVideoId: '6VNVFXXpGe8', onCloseLinkedVideo() {} }));
+  assert.match(detail, /<h2[^>]*><a [^>]*href="https:\/\/www.youtube.com\/watch\?v=6VNVFXXpGe8&amp;t=1651s"/);
+  assert.match(detail, /발언 요약/);
+  assert.doesNotMatch(detail, /<footer|원본 영상 보기/);
+});
+
+test('a reported outlook keeps its attribution and is bound to the right person and evidence', async () => {
+  const { reviewedCollectedOutlook } = await tsImport('./collectedOutlookReviews.ts', import.meta.url);
+  const statement = {statementId: 'rh_dafc812d9c3e2105', personId: 'elon-musk',
+    quoteText: 'Musk Sees “Little Hope” for Junk-Rated AI Builders. SpaceX Wins From Nscale’s Pause.'};
+  const view = reviewedCollectedOutlook(statement);
+  assert.equal(view.level, -1);
+  assert.match(view.basis.translation, /투기등급.*비관한 것으로 보도/);
+  assert.equal(reviewedCollectedOutlook({...statement, personId: 'another-person'}), undefined);
+  assert.equal(reviewedCollectedOutlook({...statement, quoteText: 'Other report.'}), undefined);
+});

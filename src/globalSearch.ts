@@ -1,4 +1,5 @@
 import { INVESTING_CHANNELS } from '../server/wallstreet/programmes.mjs';
+import { isComparableClaim } from './components/ceo/timeline/companyQuestions.mjs';
 import { statementReferenceDate } from './ceo/dates';
 import { safeHttpUrl } from './ceo/text';
 import { archivedOutlookKey } from './ceo/timelineKeys';
@@ -17,7 +18,7 @@ import { categoryLabel, type Lang } from './i18n';
 import type { NewsEvent } from './types';
 
 export const searchMenuLabels = {
-  ceo: ['CEO 발언', 'CEO Quotes'],
+  ceo: ['전망', 'Outlook'],
   youtube: ['유튜브 요약', 'YouTube'],
   news: ['뉴스 피드', 'News'],
   strategy: ['전략', 'Strategy'],
@@ -32,6 +33,7 @@ export type GlobalSearchResult = ResultContent & (
   | { menu: 'ceo'; personId: string; statementId?: string; outlookKey?: string }
   | { menu: 'youtube'; videoId: string }
   | { menu: 'news'; event: NewsEvent }
+  | { menu: 'news'; personId: string; statementId: string }
   | { menu: 'strategy' | 'system' }
 );
 
@@ -200,8 +202,11 @@ export function ceoSearchDocuments(dataset: CeoDataset | null, lang: Lang): Sear
     if (typeof summary !== 'string' || !summary.trim()) continue;
     const personName = localeText(person.labels, lang);
     const title = (lang === 'ko' && machine?.title) || (lang === 'ko' ? '발언' : 'Statement');
-    documents.push(document({ menu: 'ceo', id: entry.statementId, personId: entry.personId,
-      statementId: entry.statementId, title: `${personName} · ${title}`, summary,
+    const assessment = reviewed ?? assessStatementStance({ original: entry.quoteText || '', translation: human });
+    const target = isComparableClaim(entry) && assessment.level !== null && assessment.scope
+      ? { menu: 'ceo' as const, personId: entry.personId, statementId: entry.statementId }
+      : { menu: 'news' as const, personId: entry.personId, statementId: entry.statementId };
+    documents.push(document({ ...target, id: entry.statementId, title: `${personName} · ${title}`, summary,
       label: descriptor([person.companies[0], source.sourceName]) },
     [title, ...person.labels, ...person.aliases],
     [entry.quoteText, entry.topicId, entry.roleTitleAtTime, ...person.companies, source.sourceName, local, source.excerpt],

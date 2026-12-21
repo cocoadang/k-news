@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { safeHttpUrl } from '../ceo/text';
+import { ExternalLink, X } from 'lucide-react';
 import { getLang, tr, useLang } from '../i18n';
 
 export function detailDate(value: number | null, dateOnly = false) {
@@ -16,19 +17,20 @@ function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
   return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
 }
 
-export function DetailDialog({ source, date, dateOnly, title, children, links, onClose }: {
+export function DetailDialog({ source, date, dateOnly, title, children, href, onClose }: {
   source: string;
   date: string | number | null;
   dateOnly?: boolean;
   title: string;
   children?: ReactNode;
-  links?: ReactNode;
+  href?: string;
   onClose: () => void;
 }) {
   const { t } = useLang();
   const dialog = useRef<HTMLDialogElement>(null);
   const pressedBackdrop = useRef(false);
   const titleId = useId();
+  const url = safeHttpUrl(href);
   const rawDate = typeof date === 'string' ? Date.parse(date) : date;
   const timestamp = rawDate !== null && Number.isFinite(rawDate) && Math.abs(rawDate) <= 8.64e15 ? rawDate : null;
   const day = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date);
@@ -61,9 +63,12 @@ export function DetailDialog({ source, date, dateOnly, title, children, links, o
       </form>
     </header>
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
-      <h2 id={titleId} aria-live="polite" className="text-lg font-bold leading-relaxed text-white sm:text-xl">{title}</h2>
+      <h2 id={titleId} aria-live="polite" className="text-lg font-bold leading-relaxed text-white sm:text-xl">
+        {url ? <a className="detail-title" href={url} target="_blank" rel="noopener noreferrer">
+          {title}<ExternalLink aria-hidden="true" className="ml-1.5 inline size-[0.86em] align-baseline text-cyan-300" />
+        </a> : title}
+      </h2>
       <div className="detail-body space-y-4 text-base text-slate-300">{children}</div>
-      {links && <footer className="mt-4 flex flex-wrap gap-x-4 border-t border-slate-700/70 pt-2 text-sm text-cyan-300">{links}</footer>}
     </div>
   </dialog>;
 }

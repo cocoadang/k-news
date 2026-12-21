@@ -90,13 +90,14 @@ export function GlobalSearchDialog({ query, events, onClose, onResult }: SearchP
     if (element && !element.open) element.showModal();
   }, []);
 
+  const statements = useMemo(() => ceo.status === 'ready' && ceo.data ? ceoSearchDocuments(ceo.data, lang) : [], [ceo, lang]);
   const documents = useMemo(() => ({
-    ceo: ceo.status === 'ready' && ceo.data ? ceoSearchDocuments(ceo.data, lang) : [],
+    ceo: statements.filter(row => row.result.menu === 'ceo'),
     youtube: videoSearchDocuments(videos.status === 'ready' ? videos.data : [], lang),
-    news: newsSearchDocuments(news.status === 'ready' ? news.data : events ?? [], lang),
+    news: [...newsSearchDocuments(news.status === 'ready' ? news.data : events ?? [], lang), ...statements.filter(row => row.result.menu === 'news')],
     strategy: topicSearchDocuments('strategy', lang),
     system: topicSearchDocuments('system', lang),
-  }), [ceo, videos, news, events, lang]);
+  }), [statements, videos, news, events, lang]);
   const groups = useMemo(() => searchMenus.map(menu => ({ menu, matches: searchDocuments(documents[menu], query) })), [documents, query]);
   const statuses = { ceo: ceo.status, youtube: videos.status, news: news.status, strategy: 'ready', system: 'ready' };
   const loading = searchMenus.some(menu => statuses[menu] === 'loading');

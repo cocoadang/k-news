@@ -5,6 +5,18 @@ type Review = readonly [id: string, personId: string, evidence: string, level: R
 
 // These reviews apply only while the collected statement still contains the supporting phrase.
 const reviews: readonly Review[] = [
+  ["rh_dafc812d9c3e2105", "elon-musk", "Musk Sees “Little Hope” for Junk-Rated AI Builders.", -1, ["AI 인프라 자금 조달", "AI infrastructure financing"],
+    "머스크는 투기등급을 받은 AI 인프라 기업의 전망을 비관한 것으로 보도됐습니다."],
+  ["xp_656fb5975c99956b", "bill-ackman", "We remain bullish on Microsoft and believe the stock remains undervalued.", 1, ["마이크로소프트 주가", "Microsoft valuation"],
+    "마이크로소프트 주식이 여전히 저평가돼 있다며 주가 전망을 긍정적으로 봤습니다."],
+  ["xp_c949c873b3bb37dc", "dario-amodei", "Yesterday, several bills were announced in California, including the ASSURE Act, the Keep Human Control of AI Act, and others. It’s too early for us to take a position on them", 0, ["캘리포니아 AI 안전 법안", "California AI safety bills"],
+    "캘리포니아에서 공개된 AI 안전 법안들을 두고 아직 찬반 입장을 정하기는 이르다고 밝혔습니다."],
+  ["st_71ce63f826da96b7", "sam-altman", "eliminating poverty will increase productivity", 1, ["빈곤 해소와 생산성", "Poverty reduction and productivity"],
+    "빈곤을 해소하면 생산성도 높아질 것으로 봤습니다."],
+  ["st_8bae78865680b3fd", "sundar-pichai", "why I’m so optimistic about AI and its applications — and the opportunity we have to benefit everyone, everywhere", 1, ["AI 활용과 사회적 혜택", "Social benefits of AI"],
+    "AI를 다양한 분야에 활용하면 전 세계 사람들이 혜택을 받을 수 있다고 전망했습니다."],
+  ["xp_f8b986aea795ba6f", "bill-ackman", "Why individual and corporate flight is a real risk to NY.", -1, ["뉴욕의 인구·기업 유출", "Residents and companies leaving New York"],
+    "개인과 기업이 뉴욕을 떠나는 현상이 뉴욕에 실질적인 위험이 된다고 봤습니다."],
   ["xp_68e9e3e63f5c9c31", "elon-musk", "will be substantially higher than NASA’s entire annual budget", 1, ["스페이스X 매출", "SpaceX revenue"],
     "스페이스X의 해당 분기 매출이 NASA의 연간 예산보다 상당히 높을 것으로 예상했습니다."],
   ["rh_d25ed06ece2228ee", "elon-musk", "Digital Intelligence Will Be “Quadrillions More Than Human.”", 1, ["디지털 지능의 발전", "Digital intelligence progress"],

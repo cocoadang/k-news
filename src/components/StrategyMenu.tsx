@@ -408,7 +408,7 @@ function LiveSection({live}: {live: Live}) {
         <td className={td}>{pct(tracked?.mdd)}</td>
       </tr>
     </Table></div>
-    <div className="mt-4"><LineChart lines={lines} yFormat={v => v.toFixed(1)} height={220} showHint={false} ariaLabel={t('실전 추적 가상 계좌 단위가치', 'Live tracking unit value')}/></div>
+    <div className="mt-4"><LineChart lines={lines} yFormat={v => v.toFixed(1)} height={220} ariaLabel={t('실전 추적 가상 계좌 단위가치', 'Live tracking unit value')}/></div>
     {activeRule && <StrategyDialog title={label(activeRule, live.virtual[activeRule]?.label)} onClose={() => setActiveRule(null)}>
       <p className="text-sm leading-6 text-slate-200">{rules[activeRule]}</p>
     </StrategyDialog>}

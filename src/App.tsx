@@ -19,7 +19,7 @@ const NewsFeed = lazy(() => import('./components/NewsFeed').then(module => ({ de
 const GlobalSearchDialog = lazy(() => import('./components/GlobalSearchDialog').then(module => ({ default: module.GlobalSearchDialog })));
 
 const mainNavigation = [
-  ['ceo', 'CEO 발언', 'CEO Quotes', MessagesSquare],
+  ['ceo', '전망', 'Outlook', MessagesSquare],
   ['youtube', '유튜브 요약', 'YouTube', PlaySquare],
   ['news', '뉴스 피드', 'News', Newspaper],
   ['strategy', '전략', 'Strategy', TrendingUp],
@@ -121,6 +121,10 @@ export default function App() {
         openVideo(result.videoId);
         break;
       case 'news':
+        if ('statementId' in result) {
+          openNewsStatement(result.personId, result.statementId);
+          break;
+        }
         if (newsSelection.kind === 'person' || (newsSelection.kind === 'company' && !isNewsForCompany(result.event, newsSelection.id))) {
           setNewsSelection({ kind: 'all' });
         }
@@ -207,7 +211,7 @@ export default function App() {
         <ScreenBoundary key={mainView} message={t('화면을 불러오지 못했습니다. 새로고침해 주세요.', 'Could not load this screen. Please refresh.')}>
         <Suspense fallback={<p role="status" className="text-sm text-slate-400">{t('화면을 불러오는 중…', 'Loading…')}</p>}>
         {mainView === 'youtube' ? (<YoutubeMenu linkedVideoId={linkedVideoId} onCloseLinkedVideo={closeLinkedVideo} />) : mainView === 'ceo' ? (
-          <CeoMenu onOpenNewsStatement={openNewsStatement} selectedId={ceoSelection.personId}
+          <CeoMenu onVideoClick={openCreatorSummary} onOpenNewsStatement={openNewsStatement} selectedId={ceoSelection.personId}
             preferredStatementId={ceoSelection.statementId} preferredOutlookKey={ceoSelection.outlookKey}
             onSelect={personId => setCeoSelection({personId})} />
         ) : mainView === 'strategy' ? (
@@ -216,7 +220,7 @@ export default function App() {
           <SystemHealthMenu />
         ) : (
           <NewsFeed events={newsFeed} companies={companies} selection={newsSelection}
-            onSelect={setNewsSelection} onOpenEvent={setDetailEvent} onVideoClick={openCreatorSummary} />
+            onSelect={setNewsSelection} onOpenEvent={setDetailEvent} />
         )}
         </Suspense>
         </ScreenBoundary>

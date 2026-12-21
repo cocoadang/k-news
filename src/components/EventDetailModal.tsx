@@ -1,3 +1,4 @@
+import { safeHttpUrl } from '../ceo/text';
 import type { NewsEvent } from '../types';
 import { useLang, categoryLabel } from '../i18n';
 import { newsCompanyDisplayName, newsSummaryPoints } from '../newsFeed';
@@ -19,7 +20,7 @@ export function EventDetailModal({ event, onClose }: { event: NewsEvent | null; 
   const title = lang === 'en' ? event.originalTitle || event.title : event.titleKo || event.title;
   const source = event.primarySource;
   const published = Number.isFinite(Date.parse(source.publishedAt)) ? source.publishedAt : null;
-  const sources = [source, ...(event.relatedSources ?? [])].filter(item => /^https?:\/\//i.test(item.url));
+  const related = (event.relatedSources ?? []).filter(item => item.url !== source.url && item.title && safeHttpUrl(item.url));
   const points = newsSummaryPoints(event);
   const analysed = event.analysisStatus === 'completed' || (!event.analysisStatus && event.importance > 0);
   const impact = event.investmentImpactExplanation || event.impactRationale;
@@ -46,10 +47,7 @@ export function EventDetailModal({ event, onClose }: { event: NewsEvent | null; 
     : event.importance > 0 ? t('중요도', 'Importance') + ' ' + event.importance + '★' : t('미평가', 'Unscored');
 
   return <DetailDialog source={source.name || t('뉴스 피드', 'News feed')} date={published} title={title} onClose={onClose}
-    links={sources.length > 0 && sources.map(item =>
-      <a key={item.url} href={item.url} target="_blank" rel="noopener noreferrer">
-        {t('원문 보기', 'View original')} · {item.name} ↗
-      </a>)}>
+    href={source.url}>
     {Boolean(event.relatedCompanies?.length) && <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-cyan-300">
       {event.relatedCompanies.map(company => <span key={company}>#{newsCompanyDisplayName(company)}</span>)}
     </div>}
@@ -79,6 +77,7 @@ export function EventDetailModal({ event, onClose }: { event: NewsEvent | null; 
       <summary>{t('기사 정보', 'Article information')}</summary>
       <p>{[categoryLabel(event.category, lang), typeLabels[event.contentType], score, tierLabels[tier]].filter(Boolean).join(' · ')}</p>
       {event.detectedOriginalSource && <p>{t('원출처', 'Original source')} · {event.detectedOriginalSource}</p>}
+      {related.map(item => <p key={item.url}><a className="text-cyan-300 hover:underline" href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a></p>)}
       <p>{t('최초 발견', 'First seen')} · {detailDate(Date.parse(event.firstSeenAt))}</p>
     </details>
   </DetailDialog>;

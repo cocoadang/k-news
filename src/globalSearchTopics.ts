@@ -132,20 +132,20 @@ export const systemSearchTopics: readonly SearchTopic[] = [
   },
   {
     id: 'system-domestic-sources', title: '미국 내부 시스템 건전성', titleEn: 'US domestic system health',
-    keywords: ['BEA', 'SEC EDGAR', 'Fiscal Data', 'IMF COFER', 'OFR', '기업 이익·생산성', '주주환원', '자본시장', '재정·국채 신뢰', '달러·통화 신뢰', '금융시장 스트레스'],
-    summary: '미국의 기업 이익, 주주환원, 국채, 외환보유액, 금융시장 스트레스 원문 자료를 찾습니다.',
+    keywords: ['BEA', 'S&P 500', '배당', '자사주', '외환보유액', 'IMF COFER', 'OFR', '기업 이익·생산성', '주주환원', '자본시장', '재정·국채 신뢰', '달러·통화 신뢰', '금융시장 스트레스'],
+    summary: '기업 이익 · 주주환원 · 정부 부채 · 달러 비중 · 금융 스트레스',
     summaryEn: 'Original sources for corporate profits, shareholder returns, debt, reserves and financial stress.',
   },
   {
     id: 'system-competitiveness-sources', title: '국가별 상대 경쟁력', titleEn: 'Relative competitiveness by country',
-    keywords: ['IMF WEO', 'OECD', '세계경제전망', '명목 GDP 점유율', '노동생산성', 'R&D', '국제수지', 'balance of payments'],
-    summary: '경제 성장률, 노동생산성, 연구개발과 국제수지 자료의 출처를 확인합니다.',
+    keywords: ['세계은행', '경상수지', '연구개발비', '명목 GDP 점유율', '노동생산성', 'R&D', '국제수지', 'balance of payments'],
+    summary: '국가별 성장률 · 생산성 · 연구개발비 · 경상수지',
     summaryEn: 'Sources for economic growth, labor productivity, research spending and balance of payments.',
   },
   {
     id: 'system-global-capital-sources', title: '글로벌 자본 이동', titleEn: 'Global capital flows',
     keywords: ['TIC', 'IMF PIP', 'ICI', 'MMF', '머니마켓펀드', '외국인 미국 주식 채권 거래', '국가 간 증권 보유잔액'],
-    summary: '외국인의 미국 증권 거래, 국가 간 증권 보유, 미국 머니마켓펀드 자료의 출처를 확인합니다.',
+    summary: '미국 장기 증권 순매수 · 해외 증권 보유액 · MMF 순자산',
     summaryEn: 'Sources for foreign holdings and trades in US securities and US money-market fund assets.',
   },
 ];

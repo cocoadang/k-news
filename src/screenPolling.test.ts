@@ -143,11 +143,11 @@ test('public app keeps five navigation destinations and ignores the former admin
   });
   try {
     const markup = renderToStaticMarkup(createElement(App));
-    for (const publicLabel of ['CEO 발언', '유튜브 요약', '뉴스 피드', '전략', '미국 시스템']) {
+    for (const publicLabel of ['전망', '유튜브 요약', '뉴스 피드', '전략', '미국 시스템']) {
       assert.match(markup, new RegExp(publicLabel));
     }
     assert.match(markup, /https:\/\/t\.me\/dsoom_news/);
-    assert.doesNotMatch(markup, /관리자|Admin settings|로그인|Manual poll|aria-label="설정"/i);
+    assert.doesNotMatch(markup, /CEO 발언|관리자|Admin settings|로그인|Manual poll|aria-label="설정"/i);
   } finally {
     if (prior) Object.defineProperty(globalThis, 'window', prior);
     else Reflect.deleteProperty(globalThis, 'window');
@@ -167,7 +167,7 @@ test('public news detail retains summary and sources without disclosing operatio
   const markup = renderToStaticMarkup(createElement(EventDetailModal, { event, onClose: () => {} }));
   assert.match(markup, /공개 뉴스 요약/);
   assert.match(markup, />#Google<\/span>/);
-  assert.match(markup, />공개 뉴스 제목: Alphabet \/ Google<\/h2>/);
+  assert.match(markup, /<h2[^>]*>\s*<a [^>]*href="https:\/\/example\.com\/story"[^>]*>공개 뉴스 제목: Alphabet \/ Google/);
   const card = renderToStaticMarkup(createElement(EventCard, { event, onOpenDetail: () => {} }));
   assert.match(card, />Google<\/p>/);
   assert.match(card, />공개 뉴스 제목: Alphabet \/ Google<\/h2>/);
@@ -175,12 +175,32 @@ test('public news detail retains summary and sources without disclosing operatio
   assert.doesNotMatch(markup, /private-.*?-sentinel|Telegram|관리자|재분석|재시도 횟수/i);
 });
 
-test('system source rows explain their links and identify the actual provider of saved previews', () => {
-  const markup = renderToStaticMarkup(createElement(SystemHealthMenu));
-  assert.match(markup, /미국 세후 기업 이익 4\.42조 달러[\s\S]*?BEA\(FRED\) · 저장값/);
-  assert.match(markup, /세계 명목 GDP 비중 26%[\s\S]*?미국 · 2025년 · 세계은행 · 저장값[\s\S]*?IMF WEO 원문/);
-  assert.match(markup, /세계 외환보유액에서 달러 등 각 통화가 차지하는 비중입니다\.<\/p><\/div><a[^>]*>IMF COFER 원문/);
-  assert.match(markup, /미국 머니마켓펀드의 자산 규모와 주간 변화를 확인할 수 있습니다\.<\/p><\/div><a[^>]*>ICI 원문/);
+test('system panels show dated economic readings, currencies and changes in place of descriptions', () => {
+  const html = renderToStaticMarkup(createElement(SystemHealthMenu));
+  assert.match(html, /4\.42조 달러.*2026년 3분기/s);
+  assert.match(html, /4,175억 달러.*자사주 매입.*배당.*잠정 482개사/s);
+  assert.match(html, /56\.33%.*-0\.48%p.*IMF COFER/s);
+  assert.match(html, /-1\.294.*\+0\.023.*OFR FSI/s);
+  assert.match(html, /R&amp;D 지출 \/ GDP · 2023년.*3\.44%.*경상수지/s);
+  assert.match(html, /-291억 달러.*2026년 10월.*미국 재무부 TIC/s);
+  assert.match(html, /103\.6조 달러.*IMF PIP.*8\.07조 달러.*-232\.2억 달러.*ICI/s);
+  assert.doesNotMatch(html, /확인할 수 있습니다|차지하는 비중입니다|공식 출처|원문/);
+});
+
+test('supplementary sources retain the latest valid point and reject incorrect periods or units', () => {
+  const next = mergeHealthResponse({additional: {
+    cofer: [{date: '2026-Q4', value: 56}, {date: '2026-Q5', value: 54}, {date: '2027-Q1', value: 103}],
+    ofr: [{date: '2026-12-17', value: 0}, {date: '2027-02-30', value: 1}],
+    mmf: [{date: '2026-12-23', value: -1}], tic: [null, {date: '2026-11', value: -10}],
+  }});
+  assert.equal(next.additional.cofer.current.value, 56);
+  assert.equal(next.additional.ofr.current.value, 0);
+  assert.equal(next.additional.mmf, undefined);
+  assert.equal(next.additional.tic.current.value, -10);
+  const stale = mergeHealthResponse({additional: {cofer: [{date: '2026-Q3', value: 45}], ofr: 'invalid'}}, next);
+  assert.equal(stale.additional.cofer.current.value, 56);
+  assert.equal(stale.additional.ofr.current.value, 0);
+  assert.match(stale.additional.tic.note, /이전 조회값/);
 });
 
 test('the public entry and menu modules do not reference admin controls or diagnostics', () => {
@@ -278,7 +298,7 @@ test('article detail uses one native dialog and keeps sources without repeated p
   const event = {
     id: 'short', title: 'A news headline', originalTitle: 'A news headline', category: '기타',
     primarySource: { name: 'Publisher', url: 'https://example.org/a', publishedAt: '2026-12-20T22:00:00Z' },
-    relatedSources: [{ name: 'Wire', url: 'https://example.org/b' }],
+    relatedSources: [{ name: 'Wire', title: 'Related headline', url: 'https://example.org/b' }],
     summaryBulletPoints: ['A news headline   Publisher', '출처: Publisher [TIER3] (2026. 12. 20.)'],
     importance: 0, analysisStatus: 'skipped', relatedCompanies: ['Google'], firstSeenAt: '2026-12-20T23:00:00Z',
   } as NewsEvent;
@@ -286,5 +306,40 @@ test('article detail uses one native dialog and keeps sources without repeated p
   assert.match(html, /<dialog[^>]+detail-dialog.*<header.*Publisher.*2026년 12월 21일.*method="dialog".*<h2/s);
   assert.equal(html.match(/A news headline/g)?.length, 1);
   assert.doesNotMatch(html, /출처: Publisher|뉴스 상세|\[TIER3\]/);
-  assert.match(html, /<footer.*https:\/\/example.org\/a.*https:\/\/example.org\/b/s);
+  assert.match(html, /<h2[^>]*><a [^>]*href="https:\/\/example.org\/a"[^>]*>A news headline/);
+  assert.match(html, /<details.*https:\/\/example.org\/b[^>]*>Related headline/s);
+  assert.doesNotMatch(html, /<footer|원문 보기/);
+});
+
+test('the strategy chart keeps its data series without an idle instruction', async () => {
+  const { LineChart } = await import('./components/StrategyLineChart');
+  const html = renderToStaticMarkup(createElement(LineChart, {
+    lines: [{key: 'qqq', label: 'QQQ', color: 'blue', points: [{ t: 1000, y: 1 }, { t: 2000, y: 3 }]}],
+    ariaLabel: 'Example chart', yFormat: String,
+  }));
+  assert.match(html, /QQQ.*<polyline/);
+  assert.doesNotMatch(html, /그래프 위를 누르거나|Tap or hover/);
+});
+
+test('global search separates an unassessed post from a supported outlook', async () => {
+  const { ceoSearchDocuments, searchMenuLabels } = await import('./globalSearch');
+  const personId = 'fixture';
+  const results = ceoSearchDocuments({
+    persons: [{personId, displayName: '테스트'}], roles: [{personId, companyName: 'Tesla'}],
+    statements: ['We have launched an app.', 'Tesla expects revenue to rise next quarter.'].map((quoteText, index) => ({
+      personId, statementId: String(index), quoteText, kind: 'social_post', evidence: [{url: 'https://example.org/news'}],
+    })),
+  } as unknown as import('./ceo/types').CeoDataset, 'ko').map(d => d.result);
+  assert.deepEqual(searchMenuLabels.ceo, ['전망', 'Outlook']);
+  assert.equal(results.find(d => d.id === '0')?.menu, 'news');
+  assert.equal(results.find(d => d.id === '1')?.menu, 'ceo');
+});
+
+test('a missing or invalid source keeps the title readable without a clickable URL', async () => {
+  const { DetailDialog } = await import('./components/DetailDialog');
+  for (const href of [undefined, 'javascript:void(0)', 'bad link']) {
+    const html = renderToStaticMarkup(createElement(DetailDialog, { source: 'Fixture', date: null, title: 'A headline', href, onClose() {} }));
+    assert.match(html, /<h2[^>]*>A headline<\/h2>/);
+    assert.doesNotMatch(html, /href=|<footer/);
+  }
 });

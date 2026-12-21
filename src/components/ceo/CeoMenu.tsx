@@ -35,7 +35,7 @@ export function useCeoPublicView() {
   return { view, failed, load };
 }
 
-/** The public CEO screen reads statement history only. */
+/** The public CEO screen reads outlooks only. */
 export function CeoMenu(props: Omit<ComponentProps<typeof CeoTimeline>, 'dataset'>) {
   const { t } = useLang();
   const { view, failed, load } = useCeoPublicView();
@@ -43,18 +43,18 @@ export function CeoMenu(props: Omit<ComponentProps<typeof CeoTimeline>, 'dataset
   return (
     <div>
       {view?.dataset && view.status !== 'not_loaded' ? (
-        <SectionBoundary label={t('CEO 발언 타임라인', 'CEO timeline')}>
+        <SectionBoundary label={t('전망', 'Outlook')}>
           <CeoTimeline dataset={view.dataset} {...props} />
         </SectionBoundary>
       ) : !view && !failed ? (
         <p role="status" className="py-2 text-sm text-slate-400">
-          {t('발언 이력을 불러오는 중…', 'Loading statement history…')}
+          {t('발언 이력을 불러오는 중…', 'Loading outlooks…')}
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-3 py-2 text-sm text-slate-300">
           <p role="status">{view?.status === 'not_loaded'
-            ? t('아직 표시할 발언 이력이 없습니다.', 'No statement history is available yet.')
-            : t('발언 이력을 불러오지 못했습니다.', 'Could not load statement history.')}</p>
+            ? t('아직 표시할 전망이 없습니다.', 'No outlooks are available yet.')
+            : t('전망을 불러오지 못했습니다.', 'Could not load outlooks.')}</p>
           <button type="button" onClick={load} className="min-h-11 rounded-lg border border-slate-700 px-3 text-cyan-200 hover:bg-slate-800">
             {t('다시 시도', 'Retry')}
           </button>

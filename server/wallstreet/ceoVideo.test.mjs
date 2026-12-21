@@ -194,3 +194,58 @@ test('only a confirmed pending caption may be retried once, after the next inter
   await run(now);assert.equal(r.stage,'waiting');await run(now+1000);assert.equal(calls,1);
   await run(now+6*3600000);assert.equal(calls,2);assert.equal(r.stage,'caption_failed');
 });
+
+test('legacy HTTP failures require new evidence, preserve spend and are never retried via the caption provider',async()=>{
+  const {s,r,runtime,input,opts}=atLimit();let charges=0;
+  r.stage='extract_failed';r.failure='luna_http_error';r.processedAt=now-1000;
+  const supadata={balance:async()=>{charges++;}};
+  const extractor={extract:async()=>{throw Object.assign(Error('luna_http_error'),{httpStatus:400});}};
+  assert.equal((await runCeoVideoStep({...opts,supadata,extractor})).status,'ceo_video_none');
+  assert.equal(ceoScriptQueue(s,cfg).length,1);
+  assert.equal((await runtime.importTranscript(input)).status,'ceo_script_queued');
+  assert.equal(r.recovery.priorFailure,'luna_http_error');
+  assert.equal((await runCeoVideoStep({...opts,supadata,extractor})).status,'ceo_video_extract_failed');
+  assert.equal(r.extractHttpStatus,400);assert.equal(charges,0);assert.equal(s.ceoVideoBudget.spend['2026-10'],320000);
+  assert.equal(ceoScriptQueue(s,cfg).length,0);
+  assert.equal((await runtime.importTranscript(input)).status,'already_recorded');
+});
+
+test('historic publisher interviews use public metadata and exact identities, never paid caption fallback',async()=>{
+  const channelId='UCSHZKyawb77ixDdsGog4iWA',publishedAt='2023-12-14T12:00:00Z';
+  const item=(id,title,channel=channelId)=>({id,snippet:{channelId:channel,publishedAt,title,liveBroadcastContent:'none'},status:{privacyStatus:'public'},contentDetails:{duration:'PT1H'}});
+  const fetcher=async url=>{
+    assert.equal(url.pathname,'/youtube/v3/videos');
+    assert.equal(url.searchParams.get('id').split(',').length,6);
+    return {ok:true,json:async()=>({items:[
+      item('jvqFAi7vkBc','Sam Altman: GPT and Elon Musk'),item('DcWqzZ3I2cY','Jeff Bezos: Amazon and Blue Origin'),
+      item('PgGKhsWhUu8','Bill Ackman: Investing','other'),item('vif8NQcjVf0','Jensen Huang: NVIDIA'),
+      item('aaaaaaaaaaa','Jensen Huang: NVIDIA'),
+    ]})};
+  };
+  const rows=await ceoVideoDiscovery({apiKey:'mock',clock:()=>now,fetcher}).archive();
+  assert.deepEqual(rows.map(v=>matchCeoVideo(v).personId),['sam-altman','jeff-bezos','jensen-huang']);
+  assert.ok(!matchCeoVideo({...rows[0],title:'Sundar Pichai: AI'}));
+  let reads=0,charges=0;
+  const s=memoryState(),discovery={list:async()=>[],archive:async()=>{reads++;return [rows[1]];}};
+  const base={s,save:async()=>{},c:cfg,now,discovery,supadata:{balance:async()=>{charges++;}},extractor:{extract:async()=>({quotes:[{text:'Blue Origin has a plan.'},{text:'Amazon has a plan.'}]})}};
+  await runCeoVideoStep({...base,publisher:{supports:()=>true,get:async()=>null}});
+  assert.equal(charges,0);assert.equal(ceoScriptQueue(s,cfg).length,0);
+  await runCeoVideoStep({...base,now:now+86400000,publisher:{supports:()=>true,get:async()=>({segments:segments.map(x=>({...x,speaker:'Jeff Bezos'}))})}});
+  assert.equal(charges,0);assert.equal(reads,1);
+  assert.deepEqual(s.ceoVideos.DcWqzZ3I2cY.quotes,[{text:'Amazon has a plan.'}]);
+});
+
+test('production Luna request includes the named, strict JSON schema, never describing the host as the executive',async()=>{
+  const {createLunaClient}=await import('./lunaClient.mjs');
+  let sent;
+  const api=createLunaClient({apiKey:'mock',fetcher:async (_url,o)=>{
+    sent=JSON.parse(o.body);
+    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"items":[]}'}]}]});
+  }});
+  const extractor=createCeoQuoteExtractor({client:{generate:api.generate,countTokens:async a=>({totalTokens:api.estimateInputTokens(a)})}});
+  await extractor.extract({video:v('abc12345678','Jensen Huang interview'),personName:'Jensen Huang',segments,maxCostMicros:20000});
+  assert.equal(sent.text.format.name,'ceo_quotes');assert.equal(sent.text.format.strict,true);
+  assert.equal(sent.text.format.schema.properties.items.items.additionalProperties,false);
+  assert.ok(sent.text.format.schema.properties.items.items.required.includes('speakerConfidence'));
+  assert.equal(sent.store,false);
+});

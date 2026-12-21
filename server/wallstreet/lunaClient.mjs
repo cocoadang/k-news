@@ -23,7 +23,7 @@ export function createLunaClient({apiKey,fetcher=fetch}){
    if(!Number.isSafeInteger(args.maxOutputTokens)||args.maxOutputTokens<1||args.maxOutputTokens>6000)throw Error('luna_output_cap');
    const r = await requestOpenAIResponse({scope: 'youtube_pipeline', apiKey, fetcher, body: body(args), timeoutMs: Number.isSafeInteger(args.timeoutMs)&&args.timeoutMs>0?Math.min(60_000,args.timeoutMs):60_000});
    // Do not expose provider bodies (or retry uncertain paid requests).
-   if(!r.ok)throw Error(r.status===429?'luna_rate_limited':'luna_http_error');
+   if(!r.ok)throw Object.assign(Error(r.status===429?'luna_rate_limited':'luna_http_error'),{httpStatus:r.status});
    const result = await readOpenAIResponse(r, 'youtube_pipeline', LUNA_MODEL);
    const usage = result.usage;
    const content=(result.output||[]).filter(x=>x.type==='message').flatMap(x=>x.content||[]);

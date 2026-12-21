@@ -1,5 +1,6 @@
 // 운영 점검용 공개 요약(/api/ops/health). 비밀값·IP·로그 원문 없이 숫자/상태만 내보낸다. 순수 함수(테스트 가능).
 import { packWallstreetState, STATE_STORAGE_LIMIT } from './wallstreet/firestoreStore.mjs';
+import { ceoScriptQueue } from './wallstreet/ceoVideo.mjs';
 import { reviewedVideoIds } from './wallstreet/reviewedVideoLibrary.mjs';
 const H = 3600_000;
 const kstDay = t => new Date(t + 9 * H).toISOString().slice(0, 10);
@@ -107,6 +108,11 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     const clips=Object.values(youtube.ceoVideos||{});
     const stageCount=stage=>clips.filter(r=>r.stage===stage).length;
     const monthClips=clips.filter(r=>Number.isFinite(r.processedAt)&&kstDay(r.processedAt).startsWith(month));
+    const manual=ceoScriptQueue(youtube,config);
+    const httpStatusCounts={};
+    for(const r of monthClips)if(Number.isInteger(r.extractHttpStatus)&&r.extractHttpStatus>=400&&r.extractHttpStatus<600){
+      httpStatusCounts[r.extractHttpStatus]=(httpStatusCounts[r.extractHttpStatus]||0)+1;
+    }
     const scripts=monthClips.filter(r=>['youtube_ui','publisher'].includes(r.source?.method));
     const aiReserved=budget?.spend?.[month]||0;
     yt = {
@@ -129,7 +135,9 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
         processedThisMonth:monthClips.length,publishedThisMonth:monthClips.filter(r=>r.stage==='done').length,
         noQuotesThisMonth:monthClips.filter(r=>r.stage==='no_quotes').length,
         extractFailedThisMonth:monthClips.filter(r=>r.stage==='extract_failed').length,
-        httpFailedThisMonth:monthClips.filter(r=>r.failure==='luna_http_error').length,
+        eligibleForScript:manual.length,legacyScriptRecovery:manual.filter(r=>r.stage==='extract_failed').length,
+        recoveredFromScript:clips.filter(r=>r.recovery&&r.stage==='done').length,
+        httpStatusCounts,httpFailedThisMonth:monthClips.filter(r=>r.failure==='luna_http_error').length,
         scriptProcessedThisMonth:scripts.length,scriptPublishedThisMonth:scripts.filter(r=>r.stage==='done').length,
         aiMonthMicros:aiReserved,aiMonthlyLimitMicros:cfg?.monthlyMicros??null,
         aiTodayMicros:budget?.spend?.[today]||0,aiDailyLimitMicros:cfg?.dailyMicros??null,

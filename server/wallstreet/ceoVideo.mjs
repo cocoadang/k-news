@@ -1,4 +1,5 @@
 // 공식 스크립트 및 관리자 검증 자막 우선. Supadata 사용만 일 1편·월 15편. 발언 추출 예산은 모든 경로에서 공유.
+import {isPublisherVideo} from './publisherTranscript.mjs';
 import {validateTranscript} from './core.mjs';
 import {createHash} from 'node:crypto';
 import {reserveSupadata,refundSupadata} from './supadata.mjs';
@@ -53,39 +54,65 @@ const COMMENTARY=/\b(?:reacts?|reaction|explained|analysis|breakdown|what .* mea
 const SPEAKING=/^[:|–—-]\s+|^(?:(?:full |long |exclusive )?(?:interview|conversation|keynote|speech|fireside chat|Q&A)|on|says|talks|tells|speaks|discusses|joins|explains|reveals|answers|warns|predicts|sits down)\b/i;
 const INTRO=/\b(?:interviews|interview with|conversation with|fireside chat with|sits down with|talks to|Q&A with)\s+(?:[\w'’-]+\s+){0,4}$/i;
 
+// Independently checked publisher index and transcripts. These IDs do not
+// grant permission to request a caption credit. Recheck public status, channel,
+// guest and publication date using a single videos.list call before any use.
+const archiveGuests=new Map([
+  ['vif8NQcjVf0','jensen-huang'],['9V6tWC4CdFQ','sundar-pichai'],
+  ['jvqFAi7vkBc','sam-altman'],['PgGKhsWhUu8','bill-ackman'],
+  ['MVYrJJNdrEg','mark-zuckerberg'],['DcWqzZ3I2cY','jeff-bezos'],
+]);
 export function matchCeoVideo(v){
   if(!v||!/^[\w-]{11}$/.test(v.id)||typeof v.title!=='string'||COMMENTARY.test(v.title))return null;
   if(!Number.isFinite(v.publishedAt))return null;
   if(!Number.isFinite(v.durationSeconds)||v.durationSeconds<300||v.durationSeconds>6*3600)return null;
-  const candidates=CEO_PEOPLE.filter(p=>p.re.test(v.title));
+  const archiveGuest=archiveGuests.get(v.id);
+  // A second name in an archived episode's title can be a topic. Only
+  // labeled turns for the verified guest may be extracted for these IDs.
+  if(archiveGuest&&!isPublisherVideo(v))return null;
+  const candidates=CEO_PEOPLE.filter(p=>(!archiveGuest||archiveGuest===p.personId)&&p.re.test(v.title));
   if(candidates.length!==1)return null;
   const p=candidates[0],match=p.re.exec(v.title);
   if(p.since && v.publishedAt<p.since)return null;
+  if(archiveGuest&&(!v.title.startsWith(p.name+':')||v.publishedAt<Date.UTC(2020,0,1)))return null;
   const before=v.title.slice(0,match.index),after=v.title.slice(match.index+match[0].length).trimStart();
   if(/\b(?:about|on|discusses|criticizes|responds to|reacts to|biography of|story of|rise of|fall of)\s*$/i.test(before))return null;
   const cue=p.personId==='elon-musk'?after.replace(/^(?:Tesla|SpaceX)\s+(?=interview\b)/i,''):after;
   if(!SPEAKING.test(cue)&&!INTRO.test(before))return null;
-  if(p.role==='founder' && /\b(?:CEO|chief executive|Blue Origin|Washington Post|Gates Foundation|record producer|music producer)\b/i.test(v.title))return null;
+  if(!archiveGuest && p.role==='founder' && /\b(?:CEO|chief executive|Blue Origin|Washington Post|Gates Foundation|record producer|music producer)\b/i.test(v.title))return null;
   const companyId=p.company(v.title,v.channelId);
   return companyId?{personId:p.personId,personName:p.name,companyId}:null;
 }
 
-/** YouTube 업로드 목록 조회(공식 API 키). 채널당 최근 1페이지·최대 3요청, 최근 maxAgeMs 이내만. */
+/** YouTube 업로드 목록 조회(공식 API 키). 최근 업로드는 채널당 최대 3요청. 공식 대본 확인 목록은 별도 1회 일괄 조회. */
 export function ceoVideoDiscovery({apiKey,fetcher=fetch,clock=Date.now,maxAgeMs=30*86400000}={}){
-  return {async list(channelId){
-    if(!apiKey||!CEO_CHANNELS.some(c=>c.id===channelId))throw Error('ceo_discovery_configuration');
-    const get=async(resource,params)=>{const url=new URL('https://www.googleapis.com/youtube/v3/'+resource);for(const [k,v]of Object.entries(params))url.searchParams.set(k,String(v));
-      let r;try{r=await fetcher(url,{headers:{'X-Goog-Api-Key':apiKey},signal:AbortSignal.timeout(20000)});}catch{throw Error('ceo_discovery_network');}
-      if(!r.ok)throw Error('ceo_discovery_http_'+r.status);const d=await r.json();if(!Array.isArray(d.items))throw Error('ceo_discovery_shape');return d;};
-    const ch=await get('channels',{part:'contentDetails,snippet',...(channelId.startsWith('@')?{forHandle:channelId.slice(1)}:{id:channelId})});const c=ch.items[0];const playlist=c?.contentDetails?.relatedPlaylists?.uploads;
-    if(!playlist)throw Error('ceo_discovery_channel');
-    const pl=await get('playlistItems',{part:'contentDetails',playlistId:playlist,maxResults:50});
-    const now=clock(),ids=pl.items.map(x=>x.contentDetails?.videoId).filter(id=>/^[\w-]{11}$/.test(id||''));if(!ids.length)return [];
+  const get=async(resource,params)=>{
+    const url=new URL('https://www.googleapis.com/youtube/v3/'+resource);for(const [k,v]of Object.entries(params))url.searchParams.set(k,String(v));
+    let r;try{r=await fetcher(url,{headers:{'X-Goog-Api-Key':apiKey},signal:AbortSignal.timeout(20000)});}catch{throw Error('ceo_discovery_network');}
+    if(!r.ok)throw Error('ceo_discovery_http_'+r.status);const d=await r.json();if(!Array.isArray(d.items))throw Error('ceo_discovery_shape');return d;};
+  const videos=async(ids,channelId,channelTitle,archive=false)=>{
+    const now=clock();
     const vd=await get('videos',{part:'snippet,contentDetails,status',id:ids.join(',')});
     return vd.items.flatMap(x=>{const publishedAt=Date.parse(x.snippet?.publishedAt),d=x.contentDetails?.duration?.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
-      if(!d||!Number.isFinite(publishedAt)||publishedAt>now||now-publishedAt>maxAgeMs||x.status?.privacyStatus!=='public'||x.snippet?.liveBroadcastContent!=='none')return [];
-      return [{id:x.id,channelId:c.id||channelId,channelTitle:x.snippet.channelTitle||c.snippet?.title||'',title:x.snippet.title||'',publishedAt,durationSeconds:Number(d[1]||0)*3600+Number(d[2]||0)*60+Number(d[3]||0)}];});
-  }};
+      if(!ids.includes(x.id)||!d||!Number.isFinite(publishedAt)||publishedAt>now||
+        (archive ? !isPublisherVideo({id:x.id,channelId:x.snippet?.channelId})||publishedAt<Date.UTC(2020,0,1) : now-publishedAt>maxAgeMs)||
+        x.status?.privacyStatus!=='public'||x.snippet?.liveBroadcastContent!=='none')return [];
+      return [{id:x.id,channelId:archive?x.snippet.channelId:channelId,channelTitle:x.snippet.channelTitle||channelTitle||'',title:x.snippet.title||'',publishedAt,durationSeconds:Number(d[1]||0)*3600+Number(d[2]||0)*60+Number(d[3]||0)}];});
+  };
+  return {
+    async archive(){
+      if(!apiKey)throw Error('ceo_discovery_configuration');
+      return videos([...archiveGuests.keys()],null,'Lex Fridman',true);
+    },
+    async list(channelId){
+      if(!apiKey||!CEO_CHANNELS.some(c=>c.id===channelId))throw Error('ceo_discovery_configuration');
+      const ch=await get('channels',{part:'contentDetails,snippet',...(channelId.startsWith('@')?{forHandle:channelId.slice(1)}:{id:channelId})});const c=ch.items[0];const playlist=c?.contentDetails?.relatedPlaylists?.uploads;
+      if(!playlist)throw Error('ceo_discovery_channel');
+      const pl=await get('playlistItems',{part:'contentDetails',playlistId:playlist,maxResults:50});
+      const ids=pl.items.map(x=>x.contentDetails?.videoId).filter(id=>/^[\w-]{11}$/.test(id||''));if(!ids.length)return [];
+      return videos(ids,c.id||channelId,c.snippet?.title);
+    },
+  };
 }
 
 const norm=t=>String(t||'').toLowerCase().replace(/[^a-z0-9가-힣]+/g,' ').replace(/\s+/g,' ').trim();
@@ -157,15 +184,25 @@ const eligible=(r,c)=>{
   const m=matchCeoVideo(r?.video);
   return m&&m.personId===r.personId&&m.companyId===r.companyId&&m.personName===r.personName
     &&!c.excludedVideoIds?.includes(r.video.id)
-    &&CEO_CHANNELS.some(ch=>ch.id===(r.discoveryChannel||r.video.channelId));
+    &&(isPublisherVideo(r.video)||CEO_CHANNELS.some(ch=>ch.id===(r.discoveryChannel||r.video.channelId)));
 };
+
+// A new, independently verified script can recover a rejected legacy
+// request once. Do not replay any old HTTP request or release its reservation.
+const legacyRejected=r=>r.stage==='extract_failed'&&r.failure==='luna_http_error'&&!r.source&&!r.recovery&&!r.quotes?.length;
+const canImport=r=>!r.script&&!archiveGuests.has(r.video.id)&&(['waiting','caption_failed'].includes(r.stage)||legacyRejected(r));
+function beginRecovery(r){
+  if(!legacyRejected(r))return;
+  r.recovery={priorFailure:r.failure,priorProcessedAt:r.processedAt??null};
+  delete r.processedAt;delete r.failure;
+}
 
 // Accept only an administrator's transcript for an existing, server-discovered candidate.
 // The client cannot choose a speaker, publication date, video metadata or output quotes.
 export async function queueCeoTranscript({s,save,now,c,videoId,text,parse}){
   const r=s.ceoVideos?.[videoId];
   if(!c.ceoVideo?.enabled||!eligible(r,c)||r.video.id!==videoId)throw Error('ceo_import_identity');
-  if(!['waiting','caption_failed'].includes(r.stage)||r.script)return {status:'already_recorded'};
+  if(!canImport(r))return {status:'already_recorded'};
   if(Object.values(s.ceoVideos).filter(x=>x.script).length>=4)return {status:'ceo_script_queue_full'};
   const raw=text.replace(/\r\n/g,'\n');
   if(Buffer.byteLength(raw)>300000||!raw.startsWith('YouTube transcript\n')||
@@ -174,20 +211,20 @@ export async function queueCeoTranscript({s,save,now,c,videoId,text,parse}){
   const segments=parse(raw,r.video);
   if(segments.length<20||segments[0].start>90||segments.at(-1).start<r.video.durationSeconds-90||
     segments.some((x,i)=>i&&x.start-segments[i-1].start>180))throw Error('incomplete_transcript');
-  r.script=segments;r.stage='waiting';
+  beginRecovery(r);r.script=segments;r.stage='waiting';
   r.source={method:'youtube_ui',importedAt:now,sha256:createHash('sha256').update(raw).digest('hex')};
   await save();
   return {status:'ceo_script_queued',videoId};
 }
 
 export function ceoScriptQueue(s,c){
-  return Object.values(s.ceoVideos||{}).filter(r=>eligible(r,c)&&['waiting','caption_failed'].includes(r.stage)&&!r.script)
+  return Object.values(s.ceoVideos||{}).filter(r=>eligible(r,c)&&canImport(r))
     .map(r=>({id:r.video.id,title:r.video.title,personId:r.personId,publishedAt:r.video.publishedAt,stage:r.stage}))
     .sort((a,b)=>b.publishedAt-a.publishedAt);
 }
 
 async function refreshCandidates(s,save,now,discovery){
-  if(!discovery||(s.ceoVideoDiscoveryVersion===3&&s.ceoVideoLastDiscovery&&now-s.ceoVideoLastDiscovery<6*3600000))return;
+  if(!discovery||(s.ceoVideoDiscoveryVersion===4&&s.ceoVideoLastDiscovery&&now-s.ceoVideoLastDiscovery<6*3600000))return;
   let failures=0;
   for(const ch of CEO_CHANNELS){
     try{
@@ -199,8 +236,18 @@ async function refreshCandidates(s,save,now,discovery){
       }
     }catch{failures++;}
   }
+  if(discovery.archive&&s.ceoVideoArchiveVersion!==1){
+    try{
+      for(const video of await discovery.archive()){
+        const m=matchCeoVideo(video);
+        if(!m||!archiveGuests.has(video.id)||archiveGuests.get(video.id)!==m.personId)continue;
+        s.ceoVideos[video.id]??={video,...m,official:false,stage:'waiting',firstSeen:now,discoveryChannel:'@lexfridman'};
+      }
+      s.ceoVideoArchiveVersion=1;
+    }catch{failures++;}
+  }
   s.ceoVideoDiscoveryFailures=failures;
-  s.ceoVideoLastDiscovery=now;s.ceoVideoDiscoveryVersion=3;await save();
+  s.ceoVideoLastDiscovery=now;s.ceoVideoDiscoveryVersion=4;await save();
 }
 
 /** Called under the existing store lock, at most one extraction per run. */
@@ -211,13 +258,14 @@ export async function runCeoVideoStep({s,save,now,c,discovery,supadata,extractor
   await refreshCandidates(s,save,now,discovery);
   const waiting=Object.values(s.ceoVideos).filter(r=>r.stage==='waiting'&&eligible(r,c))
     .sort((a,b)=>(b.official-a.official)||(b.video.publishedAt-a.video.publishedAt));
-  if(!waiting.length)return {status:'ceo_video_none'};
+  const scriptRecovery=publisher?Object.values(s.ceoVideos).filter(x=>legacyRejected(x)&&eligible(x,c)&&publisher.supports(x.video)):[];
+  if(!waiting.length&&!scriptRecovery.length)return {status:'ceo_video_none'};
   if(!extractor)return {status:'ceo_video_extractor_unavailable'};
   if((B.spend[day]||0)+cfg.reservationMicros>cfg.dailyMicros||(B.spend[month]||0)+cfg.reservationMicros>cfg.monthlyMicros)return {status:'ceo_video_budget'};
 
   let r=waiting.find(x=>x.script),segments=r?.script;
   if(!r&&publisher){
-    const candidate=waiting.filter(x=>publisher.supports(x.video)&&(!x.publisherCheckedAt||now-x.publisherCheckedAt>=24*3600000))
+    const candidate=[...scriptRecovery,...waiting].filter(x=>publisher.supports(x.video)&&(!x.publisherCheckedAt||now-x.publisherCheckedAt>=24*3600000))
       .sort((a,b)=>(a.publisherCheckedAt||0)-(b.publisherCheckedAt||0))[0];
     if(candidate){
       candidate.publisherCheckedAt=now;
@@ -232,7 +280,7 @@ export async function runCeoVideoStep({s,save,now,c,discovery,supadata,extractor
           const stride=Math.max(1,Math.ceil(chars/90000));
           const selected=turns.filter((_,i)=>i%stride===0);
           validateTranscript(selected,candidate.video);
-          r=candidate;segments=selected;
+          r=candidate;beginRecovery(r);segments=selected;
           r.source={method:'publisher',turns:turns.length,selected:selected.length,url:doc.sourceUrl,sha256:createHash('sha256').update(JSON.stringify(segments)).digest('hex')};
         }
       }catch{/* Independently bounded native-caption fallback below. */}
@@ -240,7 +288,7 @@ export async function runCeoVideoStep({s,save,now,c,discovery,supadata,extractor
     }
   }
   if(!r){
-    r=waiting.find(x=>!x.retryAfter||x.retryAfter<=now);
+    r=waiting.find(x=>!archiveGuests.has(x.video.id)&&(!x.retryAfter||x.retryAfter<=now));
     if(!r)return {status:'ceo_video_caption_pending'};
     if(!supadata)return {status:'ceo_video_script_needed'};
     if((B.days[day]||0)>=cfg.dailyVideos||(B.months[month]||0)>=cfg.monthlyVideos)return {status:'ceo_video_cap'};
@@ -265,13 +313,20 @@ export async function runCeoVideoStep({s,save,now,c,discovery,supadata,extractor
   r.stage='extract_inflight';delete r.script;await save();
   try{
     const {quotes,spentMicros,ceilingMicros}=await extractor.extract({video:r.video,personName:r.personName,segments,maxCostMicros:cfg.reservationMicros});
-    r.quotes=quotes;r.stage=quotes.length?'done':'no_quotes';
+    // This mixed-company interview is associated only with the Amazon
+    // founder profile. Require the actual quotation to identify the business.
+    r.quotes=r.video.id==='DcWqzZ3I2cY'
+      ? quotes.filter(q=>/\b(?:Amazon|AWS)\b/i.test(q.text)&&!/\b(?:Blue Origin|spaceflight|rocket)\b/i.test(q.text))
+      : quotes;
+    r.stage=r.quotes.length?'done':'no_quotes';
     // Reconcile only a confirmed success. Preserve the full reservation on uncertain outcomes.
     if(Number.isSafeInteger(spentMicros)&&spentMicros>=0&&spentMicros<=ceilingMicros&&ceilingMicros<=cfg.reservationMicros){
       const unused=cfg.reservationMicros-spentMicros;
       B.spend[day]-=unused;B.spend[month]-=unused;
     }
-  }catch(e){r.stage='extract_failed';r.failure=/^[a-z_]{1,60}$/.test(e?.message||'')?e.message:'unclassified';}
+  }catch(e){r.stage='extract_failed';
+    if(Number.isInteger(e?.httpStatus)&&e.httpStatus>=400&&e.httpStatus<600)r.extractHttpStatus=e.httpStatus;
+    r.failure=/^[a-z_]{1,60}$/.test(e?.message||'')?e.message:'unclassified';}
   r.processedAt=now;await save();return {status:'ceo_video_'+r.stage,videoId:r.video.id};
 }
 

@@ -129,12 +129,21 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         return {status:'imported'};
       });
     },
-    async run({manualRunId,fastLane=false}={}){if(fastLane&&(c.fastLaneEnabled!==true||manualRunId))return {status:'fast_lane_disabled'};if(fastLane&&!canStartFastPilot(c.fastPilotEndsAt,clock()))return {status:'fast_pilot_window_closed'};if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
+    async run({manualRunId,fastLane=false,fastRunId}={}){if(fastLane&&(c.fastLaneEnabled!==true||manualRunId))return {status:'fast_lane_disabled'};if(fastLane&&!canStartFastPilot(c.fastPilotEndsAt,clock()))return {status:'fast_pilot_window_closed'};if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
       return store.exclusive(async(s,save,{recoveredLock=false}={})=>{const now=clock();s.text ||= {coverage:{}};s.text.coverage ||= {};
         if(fastLane){
+          if(fastRunId!==undefined&&(typeof fastRunId!=='string'||!/^\d{1,20}$/.test(fastRunId)))throw Error('invalid_fast_run_id');
           if(!canStartFastPilot(c.fastPilotEndsAt,now))return {status:'fast_pilot_window_closed'};
+          if(fastRunId!==undefined){
+            s.text.fastRuns ||= {};
+            if(Object.hasOwn(s.text.fastRuns,fastRunId))return {status:'fast_run_already_recorded'};
+            for(const [id,at] of Object.entries(s.text.fastRuns))if(now-at>48*60*60*1000)delete s.text.fastRuns[id];
+            if(Object.keys(s.text.fastRuns).length>=200)throw Error('fast_run_history_limit');
+          }
           if(s.text.lastFastLaneAt&&now-s.text.lastFastLaneAt<FAST_LANE_INTERVAL_MS)return {status:'fast_lane_throttled'};
-          s.text.lastFastLaneAt=now;await save();
+          s.text.lastFastLaneAt=now;
+          if(fastRunId!==undefined)s.text.fastRuns[fastRunId]=now;
+          await save();
         }
         const discovered=[];
         // Free space before the first checkpoint. Keep held captions from the last

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { fetchSystemHealth } from '../../server/systemHealth';
+import { DetailDialog } from './DetailDialog';
 
 type SystemHealth = Awaited<ReturnType<typeof fetchSystemHealth>>;
 
@@ -124,37 +125,34 @@ function UsMetrics({ metrics, additional }: Pick<HealthView, 'metrics' | 'additi
   const active = selected ? usMetricInfo[selected] : null;
   const history = selected ? metrics[selected]?.history ?? [] : [];
   const current = selected && (metrics[selected]?.current ?? usMetricInfo[selected]);
-  const rows = current ? [...history.filter(point => point.date < current.date), current] : [];
+  const rows = current ? [current, ...history.filter(point => point.date < current.date).reverse()] : [];
   return <section className={`${panel} scroll-mt-24`} id="system-domestic-sources" tabIndex={-1}>
     <h2 className="font-semibold">미국 내부 시스템 건전성</h2>
     <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-6 lg:grid-cols-5">
       {usKeys.map(key => {
         const info = usMetricInfo[key];
         const reading = metrics[key]?.current ?? info;
-        return <button key={key} id={`system-${key}`} type="button" data-open-from-search aria-expanded={selected === key}
-          aria-controls={selected === key ? 'us-metric-detail' : undefined}
-          className={`min-w-0 scroll-mt-24 rounded-lg border bg-slate-800/70 p-2.5 max-sm:last:col-span-2 sm:max-lg:col-span-2 sm:max-lg:nth-[n+4]:col-span-3 text-left focus-visible:outline-2 focus-visible:outline-cyan-400 ${selected === key ? 'border-cyan-400' : 'border-transparent hover:border-slate-500'}`}
-          onClick={() => setSelected(current => current === key ? null : key)}>
-          <span className="block text-xs text-cyan-300">{info.label} <span aria-hidden="true">{selected === key ? '▴' : '▾'}</span></span>
+        return <button key={key} id={`system-${key}`} type="button" data-open-from-search aria-haspopup="dialog"
+          className="min-w-0 scroll-mt-24 cursor-pointer rounded-lg border border-transparent bg-slate-800/70 p-2.5 text-left hover:border-cyan-400/60 focus-visible:outline-2 focus-visible:outline-cyan-400 max-sm:last:col-span-2 sm:max-lg:col-span-2 sm:max-lg:nth-[n+4]:col-span-3"
+          onClick={() => setSelected(key)}>
+          <span className="block text-xs text-cyan-300">{info.label}</span>
           <strong className="mt-1 block tabular-nums">{format(scaled(reading.value, info.scale), info.unit, info.digits)}</strong>
           <span className="mt-1 block text-xs text-slate-400">{observationPeriod(key, reading.date)}{metrics[key]?.note ?? ' · 저장값'}</span>
         </button>;
       })}
     </div>
-    {selected && active && <section id="us-metric-detail" className="mt-3 rounded-lg border border-slate-700 p-3" aria-label={active.label + ' 추이'}>
-      <h3 className="text-sm font-semibold">
-        <a href={active.url} className={sourceLink} target="_blank" rel="noopener noreferrer">
-          {active.label} · {selected === 'debt' ? '세계은행' : 'FRED'} ↗
-        </a>
-      </h3>
-      <table className="mt-2 w-full text-sm">
-        <thead><tr className="border-b border-slate-700 text-slate-400"><th scope="col" className="py-1 text-left">관측 시기</th><th scope="col" className="py-1 text-right">관측값</th></tr></thead>
-        <tbody>{[...rows].reverse().map(({date, value}) => <tr key={date} className="border-b border-slate-800">
-          <th scope="row" className="py-1 text-left font-normal">{observationPeriod(selected, date)}</th>
-          <td className="py-1 text-right tabular-nums">{format(scaled(value, active.scale), active.unit, active.digits)}</td>
+    {selected && active && current && <DetailDialog
+      source={selected === 'debt' ? '세계은행' : 'FRED'} title={active.label} href={active.url}
+      date={null} dateLabel={observationPeriod(selected, current.date) + (metrics[selected]?.note ?? ' · 저장값')}
+      onClose={() => setSelected(null)}>
+      <table id="us-metric-detail" className="w-full text-sm tabular-nums sm:text-base" aria-label={active.label + ' 추이'}>
+        <thead><tr className="border-b border-slate-700 text-slate-400"><th scope="col" className="pb-2 text-left">관측 시기</th><th scope="col" className="pb-2 text-right">관측값</th></tr></thead>
+        <tbody>{rows.map(({date, value}) => <tr key={date} className="border-b border-slate-800 first:font-semibold first:text-cyan-200 last:border-0">
+          <th scope="row" className="py-2 text-left [font-weight:inherit]">{observationPeriod(selected, date)}</th>
+          <td className="py-2 text-right">{format(scaled(value, active.scale), active.unit, active.digits)}</td>
         </tr>)}</tbody>
       </table>
-    </section>}
+    </DetailDialog>}
     <div className="mt-3 grid gap-2 md:grid-cols-3">
       <Indicator title="S&amp;P 500 주주환원" href="https://sensadvisor.com/sp500-erp/" value="4,175억 달러"
         comparison="자사주 매입 2,394억 · 배당 1,781억 달러" basis="2026년 3분기 · 잠정 482개사 · SENS 집계"/>

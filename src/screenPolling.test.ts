@@ -7,6 +7,12 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import App from './App';
+import { NewsFeed } from './components/NewsFeed';
+import { CeoNewsStatement } from './components/ceo/timeline/CeoTimelineCandidate';
+import { marketCapLeaders } from '../shared/marketCapLeaders';
+import { US_MARKET_CAP_SNAPSHOT } from '../shared/marketCapCompanies';
+import { marketCapReleases } from '../server/ceo/marketCapReleases';
+import type { CeoDataset } from './ceo/types';
 import { EventCard } from './components/EventCard';
 import { EventDetailModal } from './components/EventDetailModal';
 import { CompanyTabs } from './components/CompanyTabs';
@@ -177,6 +183,8 @@ test('public news detail retains summary and sources without disclosing operatio
 
 test('system panels show dated economic readings, currencies and changes in place of descriptions', () => {
   const html = renderToStaticMarkup(createElement(SystemHealthMenu));
+  assert.equal(html.match(/data-open-from-search="[^"]*" aria-haspopup="dialog"/g)?.length, 5);
+  assert.doesNotMatch(html, /id="us-metric-detail"|aria-expanded/);
   assert.match(html, /4\.42조 달러.*2026년 3분기/s);
   assert.match(html, /4,175억 달러.*자사주 매입.*배당.*잠정 482개사/s);
   assert.match(html, /56\.33%.*-0\.48%p.*IMF COFER/s);
@@ -307,7 +315,9 @@ test('article detail uses one native dialog and keeps sources without repeated p
   assert.equal(html.match(/A news headline/g)?.length, 1);
   assert.doesNotMatch(html, /출처: Publisher|뉴스 상세|\[TIER3\]/);
   assert.match(html, /<h2[^>]*><a [^>]*href="https:\/\/example.org\/a"[^>]*>A news headline/);
-  assert.match(html, /<section[^>]*><h3>기사 정보<\/h3>.*https:\/\/example.org\/b[^>]*>Related headline/s);
+  assert.match(html, /<section[^>]*><h3>기사 정보<\/h3>/);
+  assert.equal(html.match(/<a /g)?.length, 1);
+  assert.doesNotMatch(html, /Related headline|example\.org\/b/);
   assert.doesNotMatch(html, /<footer|원문 보기/);
 });
 
@@ -370,5 +380,69 @@ test('a missing or invalid source keeps the title readable without a clickable U
     const html = renderToStaticMarkup(createElement(DetailDialog, { source: 'Fixture', date: null, title: 'A headline', href, onClose() {} }));
     assert.match(html, /<h2[^>]*>A headline<\/h2>/);
     assert.doesNotMatch(html, /href=|<footer/);
+  }
+});
+
+test('a syndicated wire story links once to the verified original and omits headline-only snippets', () => {
+  const title = 'Congress rushes to tighten AI export controls in aftermath of Nvidia investigations - cbs19.tv';
+  const primarySource = { title, name: 'Wire', url: 'https://news.google.com/rss/articles/example', publishedAt: '2026-12-20T20:49:16Z' };
+  const event = { title, primarySource, originalTitle: title, category: '기타', sourceTier: 'tier3',
+    relatedSources: [{ name: 'Herald Bulletin', url: 'https://www.heraldbulletin.com/news/example', title }],
+    summaryBulletPoints: [title.replace(' - ', ' ')], analysisStatus: 'screened', screening: { score: 2 },
+  } as NewsEvent;
+  const detail = (event: NewsEvent) => renderToStaticMarkup(createElement(EventDetailModal, { event, onClose() {} }));
+  const html = detail(event);
+  assert.match(html, /Associated Press.*<h2[^>]*><a [^>]*href="https:\/\/apnews.com\/article\/nvidia-.*154d0d0aa1d72b540fdd49ca5e1e7cac"/s);
+  assert.equal(html.match(/Congress rushes/g)?.length, 1);
+  assert.equal(html.match(/<a /g)?.length, 1);
+  assert.doesNotMatch(html, /heraldbulletin|cbs19|news\.google/);
+  assert.match(html, /간단 평가 2★/);
+  const later = detail({ ...event, primarySource: { ...primarySource, publishedAt: '2026-12-22T11:00:00Z' } });
+  assert.match(later, /news\.google/);
+  const mirror = { ...primarySource, url: 'https://heraldbulletin.com/limited', title: 'A second article' };
+  const alt = detail({ ...event, title: mirror.title, primarySource: mirror, relatedSources: [
+    { ...mirror, title: 'A different article', url: 'https://example.org/different' },
+    { ...mirror, url: 'javascript:void(0)' }, { ...mirror, url: 'https://example.org/correct' },
+  ] });
+  assert.match(alt, /https:\/\/example.org\/correct/);
+  assert.doesNotMatch(alt, /limited|different|javascript:/);
+});
+
+test('the ten companies have nine distinct CEO profiles even before any statements arrive', () => {
+  const companies = US_MARKET_CAP_SNAPSHOT.companyIds.map(id => ({ id, name: id, enabled: true })) as CompanyProfile[];
+  const html = renderToStaticMarkup(createElement(NewsFeed, { companies, events: [], selection: {kind:'all'},
+    onSelect() {}, onOpenEvent() {} }));
+  const names = [...html.matchAll(/class="tl-person-name">([^<]+)</g)].map(m => m[1]);
+  const ids = new Set<string>();
+  for (const id of US_MARKET_CAP_SNAPSHOT.companyIds) {
+    const leader = marketCapLeaders[id];
+    ids.add(leader.id);
+    assert.equal(names.filter(n => n === leader.ko).length, 1);
+    assert.ok(html.includes('/ceo-portraits/' + leader.id + '.webp'));
+    assert.ok(readFileSync(new URL('../public/ceo-portraits/' + leader.id + '.webp', import.meta.url)).length);
+  }
+  assert.equal(ids.size, 9);
+  assert.match(html, /spacex · tsla CEO/);
+});
+
+test('attributed company releases and translated posts show original excerpts immediately and only once', () => {
+  const dataset = { roles: [], persons: [], statements: [] } as unknown as CeoDataset;
+  const additions = marketCapReleases(dataset);
+  assert.equal(additions.statements.length, 4);
+  assert.equal(additions.roles.length, 4);
+  assert.equal(additions.persons.length, 4);
+  assert.equal(dataset.statements.length, 0);
+  assert.equal(marketCapReleases({ ...dataset, ...additions } as unknown as CeoDataset).statements.length, 0);
+  for (const statement of [...additions.statements, {kind: 'social_post', personId: 'bill-ackman',
+    quoteText: 'A thoughtful piece on cyber and frontier labs.', aiTranslationKo: '사이버 보안에 관한 글입니다.',
+    evidence: [{url: 'https://example.org/statement'}] }]) {
+    const row = { entry: { key: 'test', personId: statement.personId, statement, date: '2026-12-20' } };
+    const html = renderToStaticMarkup(createElement(CeoNewsStatement, {
+      row: row as unknown as Parameters<typeof CeoNewsStatement>[0]['row'], personName: statement.personId, onClose() {},
+    }));
+    assert.match(html, /<h3>원문 발췌<\/h3><blockquote/);
+    assert.doesNotMatch(html, /<details|<summary/);
+    assert.equal(html.split(statement.quoteText).length, 2);
+    assert.equal(html.match(/<a /g)?.length, 1);
   }
 });

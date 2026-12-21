@@ -8,6 +8,14 @@ import { leopoldProfile, portfolioIdByPerson } from './filingProfiles';
 const ProfileHoldings = lazy(() => import('./ProfileHoldings'));
 
 const companyDescriptions: Readonly<Partial<Record<string, readonly [string, string]>>> = {
+  'john-ternus': ['애플은 아이폰과 맥을 비롯한 기기와 소프트웨어, 디지털 서비스를 제공합니다.',
+    'Apple makes iPhone, Mac and other devices and offers software and digital services.'],
+  'andy-jassy': ['아마존은 온라인 쇼핑과 물류, 아마존 웹 서비스(AWS)를 운영합니다.',
+    'Amazon operates online retail, logistics and Amazon Web Services (AWS).'],
+  'hock-tan': ['브로드컴은 데이터센터용 반도체와 네트워크 장비용 칩을 설계하고 기업용 소프트웨어를 공급합니다.',
+    'Broadcom designs data center and networking chips and provides enterprise software.'],
+  'mark-zuckerberg': ['메타는 페이스북·인스타그램·왓츠앱을 운영하고 AI 모델과 스마트 안경을 개발합니다.',
+    'Meta operates Facebook, Instagram and WhatsApp and develops AI models and smart glasses.'],
   'elon-musk': [
     '테슬라는 전기차와 에너지 저장장치를 만들고, 스페이스X는 재사용 로켓과 스타링크 위성 인터넷을 운영합니다.',
     'Tesla makes electric vehicles and energy storage systems. SpaceX operates reusable rockets and the Starlink satellite internet service.',
@@ -83,6 +91,10 @@ export function CeoProfileDialog({person, onClose}: {
         {description ? t(...description) : t('등록된 회사 소개가 없습니다.', 'No company overview is available.')}
       </p>
       {earnings.length > 0 && <CompanyEarnings reports={earnings}/>}
+      {['john-ternus', 'andy-jassy', 'hock-tan', 'mark-zuckerberg'].includes(person.id) &&
+        <a className="text-xs text-slate-400 hover:underline" href="/ceo-portraits/CREDITS.txt" target="_blank" rel="noopener noreferrer">
+          {t('사진 출처', 'Photo credits')}
+        </a>}
       {(portfolioId || comparison) && <Suspense fallback={<p role="status" className="text-sm text-slate-400">
         {t('보유 종목을 불러오는 중…', 'Loading holdings…')}
       </p>}>

@@ -378,7 +378,7 @@ export function CeoNewsStatement({ row, personName, onClose }: {
 
   const statement: PublishedStatement = entry.statement;
   const copy = statementCopy(statement, lang === 'en');
-  const showOriginal = copy.original && copy.original !== copy.detail && copy.original !== copy.summary;
+  const showOriginal = copy.original && copy.original !== copy.summary;
   const kind = String(statement.kind);
   const heading = kind === 'reported_headline' ? t('보도 제목', 'Reported headline')
     : kind === 'reported_excerpt' ? t('기사에 인용된 발언', 'Excerpt reported in the article')
@@ -393,11 +393,12 @@ export function CeoNewsStatement({ row, personName, onClose }: {
   return <DetailDialog source={personName} date={entry.date} title={title}
     onClose={onClose} href={source?.url}>
     {hasSummary && !useSummaryTitle && <p lang={copy.summaryLanguage}>{copy.summary}</p>}
-    <p lang={copy.detailLanguage} className="whitespace-pre-wrap">{copy.detail.slice(splitTitle.length).trimStart()}</p>
-    {showOriginal && <details>
-      <summary>{t('원문 발췌 보기', 'View original excerpt')}</summary>
+    {(!showOriginal || copy.detail !== copy.original) &&
+      <p lang={copy.detailLanguage} className="whitespace-pre-wrap">{copy.detail.slice(splitTitle.length).trimStart()}</p>}
+    {showOriginal && <section>
+      <h3>{t('원문 발췌', 'Original excerpt')}</h3>
       <blockquote lang={copy.originalLanguage} className="whitespace-pre-wrap border-l-2 border-slate-700 pl-3">{copy.original}</blockquote>
-    </details>}
+    </section>}
     {Array.isArray(statement.relatedHeadlines) && statement.relatedHeadlines.length > 0 && <details>
       <summary>{t('함께 보도된 제목', 'Related headlines')}</summary>
       <ul className="list-disc space-y-1 pl-5">{statement.relatedHeadlines.map(headline => <li key={headline} lang="en">{headline}</li>)}</ul>

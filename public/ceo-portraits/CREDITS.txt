@@ -1,0 +1,23 @@
+K-news · News feed portraits
+Images from Wikimedia Commons, cropped to square, resized to 112 × 112 and converted to WebP.
+The licenses below apply individually to the corresponding portraits, including these adaptations.
+
+Andy Jassy · andy-jassy.webp
+© 2021 Lisi Mezistrano Wolf
+https://commons.wikimedia.org/wiki/File:Andy_Jassy.jpg
+CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
+
+Hock Tan · hock-tan.webp
+© 2022 Greg Bezat, d/b/a Bezat Video Group · Provided by Broadcom
+https://commons.wikimedia.org/wiki/File:Hock_Tan_2022.png
+CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
+
+John Ternus · john-ternus.webp
+© 2026 Tessa Bury
+https://commons.wikimedia.org/wiki/File:John_Ternus_at_the_Apple_50th_Anniversary_Kickoff.jpg
+CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+
+Mark Zuckerberg · mark-zuckerberg.webp
+2025 Official White House Photo by Andrea Hanks · Initial crop by Shoot for the Stars
+https://commons.wikimedia.org/wiki/File:Mark_Zuckerberg_in_September_2025_(cropped).jpg
+Public domain in the US · https://creativecommons.org/publicdomain/mark/1.0/

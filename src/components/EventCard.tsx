@@ -2,7 +2,7 @@ import React from 'react';
 import { ChevronRight } from 'lucide-react';
 import { NewsEvent } from '../types';
 import { useLang } from '../i18n';
-import { newsCompanyDisplayName, newsSummaryPoints } from '../newsFeed';
+import { newsArticle, newsCompanyDisplayName, newsSummaryPoints } from '../newsFeed';
 
 interface EventCardProps {
   event: NewsEvent;
@@ -45,7 +45,7 @@ export function getEventBadgeInfo(stars: number, status?: string): {
 
 export const EventCard: React.FC<EventCardProps> = ({ event, onOpenDetail }) => {
   const { lang } = useLang();
-  const title = lang === 'en' ? event.originalTitle || event.title : event.titleKo || event.title;
+  const { title } = newsArticle(event, lang);
   const companies = (event.relatedCompanies?.length ? event.relatedCompanies : event.companyImpacts?.map(impact => impact.companyName) || [])
     .slice(0, 3)
     .map(newsCompanyDisplayName)

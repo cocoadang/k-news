@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { marketCapLeaders } from '../../shared/marketCapLeaders';
 import { useLang } from '../i18n';
 import { isNewsForCompany, newsTime } from '../newsFeed';
 import type { CompanyProfile, NewsEvent } from '../types';
@@ -14,6 +15,7 @@ export type NewsSelection = { kind: 'all' } | { kind: 'company'; id: string } |
 
 const PAGE_SIZE = 40;
 const portraitIds = new Set(portraits);
+const leaders = new Map(Object.values(marketCapLeaders).map(leader => [leader.id, leader]));
 const statementTime = (row: NewsStatementEntry) =>
   Date.parse(row.entry.publishedAt || '') || Date.parse(row.entry.date || '') || 0;
 
@@ -47,13 +49,23 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent }
       const latest = events.find(event => isNewsForCompany(event, option.id));
       return { ...option, id: `company:${option.id}`, latestAt: latest ? newsTime(latest) : 0 };
     });
-    const personOptions = people
-      .filter(person => (person.isBusinessLeader && newsByPerson.has(person.id)) || person.id === personId)
-      .map(person => ({
-        id: `person:${person.id}`, label: person.name,
-        image: portraitIds.has(person.id) ? `/ceo-portraits/${person.id}.webp` : undefined,
-        latestAt: (newsByPerson.get(person.id) ?? []).reduce((latest, row) => Math.max(latest, statementTime(row)), 0),
-      }));
+    const names = new Map([...leaders].map(([id, leader]) => [id, t(leader.ko, leader.en)]));
+    for (const person of people) {
+      if ((person.isBusinessLeader && newsByPerson.has(person.id)) || person.id === personId) {
+        names.set(person.id, person.name);
+      }
+    }
+    const affiliations = new Map<string, string[]>();
+    for (const [companyId, leader] of Object.entries(marketCapLeaders)) {
+      const company = companyOptions.find(c => c.id === 'company:' + companyId);
+      if (company) affiliations.set(leader.id, [...(affiliations.get(leader.id) ?? []), company.label]);
+    }
+    const personOptions = [...names].map(([id, label]) => ({
+      id: `person:${id}`, label,
+      description: affiliations.has(id) ? affiliations.get(id).join(' · ') + ' CEO' : undefined,
+      image: portraitIds.has(id) ? `/ceo-portraits/${id}.webp` : undefined,
+      latestAt: (newsByPerson.get(id) ?? []).reduce((latest, row) => Math.max(latest, statementTime(row)), 0),
+    }));
     return [{ id: 'all', label: t('전체', 'All') }, ...[...companyOptions, ...personOptions].sort((a, b) => b.latestAt - a.latestAt)];
   }, [companies, events, newsByPerson, people, personId, t]);
 

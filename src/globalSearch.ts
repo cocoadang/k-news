@@ -2,6 +2,7 @@ import { INVESTING_CHANNELS } from '../server/wallstreet/programmes.mjs';
 import { isComparableClaim } from './components/ceo/timeline/companyQuestions.mjs';
 import { statementReferenceDate } from './ceo/dates';
 import { safeHttpUrl } from './ceo/text';
+import { newsArticle, newsSummaryPoints } from './newsFeed';
 import { archivedOutlookKey } from './ceo/timelineKeys';
 import type { CeoDataset } from './ceo/types';
 import { parseSummary } from './components/youtubeSummary.mjs';
@@ -105,11 +106,10 @@ export function searchDocuments(documents: readonly SearchDocument[], query: str
 
 export function newsSearchDocuments(events: readonly NewsEvent[], lang: Lang): SearchDocument[] {
   return events.map(event => {
-    const title = lang === 'ko' ? event.titleKo || event.title : event.originalTitle || event.title;
-    const source = event.primarySource;
+    const { title, source } = newsArticle(event, lang);
     const companies = event.relatedCompanies ?? [];
     const label = descriptor([companies[0], source?.name]);
-    const summary = event.summaryBulletPoints?.[0] || event.factualPoints?.[0] || source?.snippet || '';
+    const summary = newsSummaryPoints(event)[0] || '';
     return document({ menu: 'news', id: event.id, title, summary, label, event },
       [title, event.title, event.titleKo, event.originalTitle, source?.title],
       [...companies, event.category, categoryLabel(event.category, 'en'), event.whyItMatters, source?.name, source?.snippet,

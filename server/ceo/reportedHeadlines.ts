@@ -7,6 +7,7 @@
  * - 같은 헤드라인이 여러 매체에 실리면 하나로 묶고 가장 이른 보도일을 씁니다.
  */
 import crypto from 'node:crypto';
+import { marketCapLeaders } from '../../shared/marketCapLeaders';
 
 export interface HeadlineEvent {
   id?: string;
@@ -17,7 +18,7 @@ export interface HeadlineEvent {
 const VERBS = '(?:says|said|confirms|hints|warns|predicts|expects|tells|told|claims|admits|reveals|calls|sees|touts|insists|vows|urges|argues)';
 const KO_VERBS = '(?:말했|밝혔|밝혀|강조|언급|예고|전망|자신|경고|발언|답했|"|“|‘)';
 
-interface Speaker { personId: string; names: string; koNames: string; company: (text: string) => string | null }
+interface Speaker { personId: string; names: string; koNames: string; company: (text: string) => string | null; since?: string }
 
 const TESLA = /\b(?:Tesla|Optimus|Cybercab|Robotaxi|FSD|Full Self-Driving|Megapacks?|Cybertruck)\b|테슬라|로보택시|옵티머스/i;
 const SPACEX = /\b(?:SpaceX|Starship|Starlink|Starshield|xAI|Grok)\b|스페이스X|스타링크|스타십/i;
@@ -27,12 +28,20 @@ export const SPEAKERS: Speaker[] = [
   { personId: 'jensen-huang', names: '(?:Jensen\\s+)?Huang', koNames: '젠슨\\s*황', company: t => (/\bNvidia\b|엔비디아|\bJensen\b|젠슨/i.test(t) ? 'nvda' : null) },
   { personId: 'satya-nadella', names: '(?:Satya\\s+)?Nadella', koNames: '(?:사티아\\s*)?나델라', company: () => 'msft' },
   { personId: 'sundar-pichai', names: '(?:Sundar\\s+)?Pichai', koNames: '(?:순다르\\s*)?피차이', company: () => 'googl' },
+  { personId: marketCapLeaders.aapl.id, names: '(?:John\\s+)?Ternus', koNames: '(?:존\\s*)?터너스', since: '2026-09-01',
+    company: t => /\b(?:Apple|iPhone|John Ternus)\b|애플|존\s*터너스/i.test(t) ? 'aapl' : null },
+  { personId: marketCapLeaders.amzn.id, names: '(?:Andy\\s+)?Jassy', koNames: '앤디\\s*(?:재시|제시)',
+    company: t => /\b(?:Amazon|AWS|Andy Jassy)\b|아마존|앤디\s*[재제]시/i.test(t) ? 'amzn' : null },
+  { personId: marketCapLeaders.avgo.id, names: 'Hock\\s+(?:E\\.?\\s+)?Tan', koNames: '혹\\s*탄', company: () => 'avgo' },
+  { personId: marketCapLeaders.meta.id, names: '(?:Mark\\s+)?Zuckerberg', koNames: '(?:마크\\s*)?저커버그',
+    company: t => /\b(?:Meta|Facebook|Mark Zuckerberg)\b|메타|페이스북|마크\s*저커버그/i.test(t) ? 'meta' : null },
+  { personId: marketCapLeaders.ant.id, names: 'Dario\\s+Amodei', koNames: '다리오\\s*아모데이', company: () => 'anthropic' },
 ];
 
 const attribution = (sp: Speaker) => new RegExp(
   `\\b${sp.names}\\s+${VERBS}\\b|\\b${sp.names}:\\s|\\b(?:says|said)(?:\\s+CEO)?\\s+${sp.names}\\b|\\bas\\s+${sp.names}\\s+${VERBS}\\b|${sp.koNames}[^.]{0,12}${KO_VERBS}`, 'i');
 // "After Musk said ..."처럼 다른 사람의 반응을 다룬 기사는 제외
-const REACTION = /\b(?:after|when|since)\s+(?:Elon\s+|Jensen\s+|Satya\s+|Sundar\s+)?(?:Musk|Huang|Nadella|Pichai)\s+(?:said|says)\b/i;
+const REACTION = new RegExp(String.raw`\b(?:after|when|since)\s+(?:${SPEAKERS.map(sp => sp.names).join('|')})\s+(?:said|says)\b`, 'i');
 const BLOCKED_TIERS = new Set(['blocked', 'spam']);
 
 // Verified publisher URLs for Google News feed links that readers could not open.
@@ -70,6 +79,7 @@ export function reportedCeoStatements(events: HeadlineEvent[], { limitPerScope =
     const at = ps?.publishedAt && !Number.isNaN(Date.parse(ps.publishedAt)) ? new Date(ps.publishedAt).toISOString() : null;
     if (!title || !at || !ps?.url || BLOCKED_TIERS.has(String(e.sourceTier || ''))) continue;
     for (const sp of SPEAKERS) {
+      if (sp.since && at.slice(0, 10) < sp.since) continue;
       const companyId = sp.company(`${title} ${ps.snippet || ''}`);
       if (!companyId) continue;
       let kind: G['kind'] | null = null, text = '', context: string | undefined;

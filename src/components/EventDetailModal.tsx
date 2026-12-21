@@ -1,7 +1,6 @@
-import { safeHttpUrl } from '../ceo/text';
 import type { NewsEvent } from '../types';
 import { useLang, categoryLabel } from '../i18n';
-import { newsCompanyDisplayName, newsSummaryPoints } from '../newsFeed';
+import { newsCompanyDisplayName, newsSummaryPoints, newsArticle } from '../newsFeed';
 import { DetailDialog } from './DetailDialog';
 
 function Points({ items }: { items: string[] }) {
@@ -17,10 +16,8 @@ export function EventDetailModal({ event, onClose }: { event: NewsEvent | null; 
   const { t, lang } = useLang();
   if (!event) return null;
 
-  const title = lang === 'en' ? event.originalTitle || event.title : event.titleKo || event.title;
-  const source = event.primarySource;
+  const { title, source, tier } = newsArticle(event, lang);
   const published = Number.isFinite(Date.parse(source.publishedAt)) ? source.publishedAt : null;
-  const related = (event.relatedSources ?? []).filter(item => item.url !== source.url && item.title && safeHttpUrl(item.url));
   const points = newsSummaryPoints(event);
   const analysed = event.analysisStatus === 'completed' || (!event.analysisStatus && event.importance > 0);
   const impact = event.investmentImpactExplanation || event.impactRationale;
@@ -36,7 +33,6 @@ export function EventDetailModal({ event, onClose }: { event: NewsEvent | null; 
     recap: t('단순 요약', 'Recap'),
     new_fact: t('취재 사실', 'Reported fact'),
   };
-  const tier = event.sourceTier ?? source.sourceTier;
   const tierLabels = {
     tier1: t('Tier 1 주요통신/공식', 'Tier 1 wire / official'),
     tier2: t('Tier 2 전문지', 'Tier 2 trade press'),
@@ -74,7 +70,6 @@ export function EventDetailModal({ event, onClose }: { event: NewsEvent | null; 
       <h3>{t('기사 정보', 'Article information')}</h3>
       <p>{[categoryLabel(event.category, lang), typeLabels[event.contentType], score, tierLabels[tier]].filter(Boolean).join(' · ')}</p>
       {event.detectedOriginalSource && <p>{t('원출처', 'Original source')} · {event.detectedOriginalSource}</p>}
-      {related.map(item => <p key={item.url}><a className="text-cyan-300 hover:underline" href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a></p>)}
     </section>
   </DetailDialog>;
 }

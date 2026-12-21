@@ -17,10 +17,11 @@ function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
   return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
 }
 
-export function DetailDialog({ source, date, dateOnly, title, children, href, onClose }: {
+export function DetailDialog({ source, date, dateOnly, dateLabel, title, children, href, onClose }: {
   source: string;
   date: string | number | null;
   dateOnly?: boolean;
+  dateLabel?: string;
   title: string;
   children?: ReactNode;
   href?: string;
@@ -49,7 +50,7 @@ export function DetailDialog({ source, date, dateOnly, title, children, href, on
     <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-slate-950/80 px-4 py-2 sm:px-6">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
         <span className="font-medium text-cyan-300">{source}</span>
-        {timestamp !== null
+        {dateLabel ? <span className="text-slate-400">{dateLabel}</span> : timestamp !== null
           ? <time className="text-slate-400" dateTime={day ? date : new Date(timestamp).toISOString()}>
               {detailDate(timestamp, dateOnly || day)}
             </time>

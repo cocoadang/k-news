@@ -3,6 +3,10 @@ import {createRemoteJWKSet,jwtVerify} from 'jose';
 export const FAST_JOB_ISSUER='https://token.actions.githubusercontent.com';
 export const FAST_JOB_AUDIENCE='https://news.dsoom.com/api/jobs/youtube-fast';
 const REPO='cocoadang/k-news';
+const SUBJECTS=new Set([
+  'repo:cocoadang/k-news:ref:refs/heads/main',
+  'repo:cocoadang@191457380/k-news@1438422736:ref:refs/heads/main',
+]);
 const WORKFLOW=REPO+'/.github/workflows/youtube-fast-clock.yml@refs/heads/main';
 const JWKS=createRemoteJWKSet(new URL(FAST_JOB_ISSUER+'/.well-known/jwks'),{timeoutDuration:3500});
 
@@ -17,8 +21,8 @@ export function createFastJobVerifier(keys=JWKS) {
         requiredClaims:['exp','iat','nbf','sub'],maxTokenAge:'5 min',
       });
       const probe=req.get('X-Knews-Fast-Probe')==='1';
-      if(p.aud!==FAST_JOB_AUDIENCE||p.repository_id!=='1438422736'||p.repository!==REPO||
-         p.workflow_ref!==WORKFLOW||p.ref!=='refs/heads/main'||p.sub!=='repo:'+REPO+':ref:refs/heads/main'||
+      if(p.aud!==FAST_JOB_AUDIENCE||p.repository_id!=='1438422736'||p.repository_owner_id!=='191457380'||p.repository!==REPO||
+         p.workflow_ref!==WORKFLOW||p.ref!=='refs/heads/main'||!SUBJECTS.has(p.sub)||
          (p.job_workflow_ref!==undefined&&p.job_workflow_ref!==WORKFLOW)||
          typeof p.run_id!=='string'||!/^\d{1,20}$/.test(p.run_id)||p.run_attempt!=='1'||
          (p.event_name!=='schedule'&&!(p.event_name==='workflow_dispatch'&&probe)))throw Error('invalid_claims');

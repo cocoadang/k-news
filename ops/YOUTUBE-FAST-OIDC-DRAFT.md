@@ -2,6 +2,8 @@
 
 This draft does not change the normal six-hour collect/poll path, IAM, scheduler resources, runtime gate values, or cron timing. The optional dedicated job no longer lists Scheduler resources, impersonates a service account, or reads/reuses poll secrets. The legacy poll endpoint and scheduled summaries retain their existing verifier and cannot consume these GitHub tokens.
 
+Legacy shared-secret activation is explicitly unavailable in this draft, even through a manual deploy selection. Preserving or disabling existing settings remains separate. Any future enable path requires a separate review and authorization.
+
 After independent review and separate release authorization:
 1. Keep runtime fast lane disabled. Verify manual dispatch yields a read-only authenticated receipt (`not_ready` is expected while disabled) with no new state changes.
 2. Separately authorize a short existing probe-window configuration, then observe an actual first-attempt GitHub `schedule` at minute 07 or 37. Check the trigger in Actions and the no-work receipt. Manual dispatch cannot establish this. Keep the worker disabled; if a probe is configured, it takes precedence over the work clock.

@@ -276,6 +276,24 @@ test('strategy positioning shows just the open net chart with two labeled series
   assert.doesNotMatch(markup, /<(?:table|dl|details)\b|직전 대비|기준일별 값/);
 });
 
+test('missing US feeds retain dated saved history until each live series is available', () => {
+  const missing = mergeHealthResponse({ us: { growth: null }, usHistory: { growth: [] } });
+  for (const series of Object.values(missing.metrics)) {
+    assert.match(series.note, /저장값/);
+    assert.ok(series.history.length >= 4);
+    assert.deepEqual(series.history.at(-1), series.current);
+    assert.ok(series.history.every((point, i) => !i || point.date > series.history[i - 1].date));
+  }
+  const growth = { date: '2026-10-01', value: 3 };
+  const live = mergeHealthResponse({ us: { growth }, usHistory: { growth: [growth] } }, missing);
+  assert.equal(live.metrics.growth.note, '');
+  assert.deepEqual(live.metrics.growth.history, [growth]);
+  const failed = mergeHealthResponse({}, mergeHealthResponse({}, live));
+  assert.match(failed.metrics.growth.note, /이전 조회값/);
+  assert.deepEqual(failed.metrics.growth.current, growth);
+  assert.match(failed.metrics.profits.note, /저장값/);
+});
+
 test('system keeps complete comparison rows and valid readings across bad and partial refreshes', () => {
   const initial = mergeHealthResponse(null);
   const worldBank = Object.fromEntries(['USA', 'CHN', 'EUU', 'JPN', 'IND', 'KOR', 'WLD']

@@ -15,11 +15,11 @@ const scaled = (value: number | null, divisor: number) => value === null ? null 
 const sourceLink = 'text-cyan-300 hover:underline underline-offset-4 focus-visible:outline-cyan-400';
 const panel = 'rounded-xl border border-slate-700 bg-slate-900 p-4';
 const usMetricInfo = {
-  growth: { label: '실질 GDP 성장률 (연율)', value: 4.3, date: '2026-07-01', unit: '%', digits: 2, scale: 1, url: 'https://fred.stlouisfed.org/series/A191RL1Q225SBEA' },
-  profits: { label: '기업 이익 (세후)', value: 4419.035, date: '2026-07-01', unit: '조 달러', digits: 2, scale: 1000, url: 'https://fred.stlouisfed.org/series/CP' },
-  debt: { label: '중앙정부 부채 / GDP', value: 117.610178194783, date: '2025', unit: '%', digits: 1, scale: 1, url: 'https://data.worldbank.org/indicator/GC.DOD.TOTL.GD.ZS?locations=US' },
-  nfci: { label: '미국 금융여건 (NFCI)', value: -0.433, date: '2026-12-11', unit: '', digits: 3, scale: 1, url: 'https://fred.stlouisfed.org/series/NFCI' },
-  dollar: { label: '광의 달러 지수', value: 125.1602, date: '2026-12-11', unit: '', digits: 2, scale: 1, url: 'https://fred.stlouisfed.org/series/DTWEXBGS' },
+  growth: { label: '실질 GDP 성장률 (연율)', unit: '%', digits: 2, scale: 1, url: 'https://fred.stlouisfed.org/series/A191RL1Q225SBEA' },
+  profits: { label: '기업 이익 (세후)', unit: '조 달러', digits: 2, scale: 1000, url: 'https://fred.stlouisfed.org/series/CP' },
+  debt: { label: '중앙정부 부채 / GDP', unit: '%', digits: 1, scale: 1, url: 'https://data.worldbank.org/indicator/GC.DOD.TOTL.GD.ZS?locations=US' },
+  nfci: { label: '미국 금융여건 (NFCI)', unit: '', digits: 3, scale: 1, url: 'https://fred.stlouisfed.org/series/NFCI' },
+  dollar: { label: '광의 달러 지수', unit: '', digits: 2, scale: 1, url: 'https://fred.stlouisfed.org/series/DTWEXBGS' },
 } as const;
 type UsMetricKey = keyof typeof usMetricInfo;
 const usKeys = Object.keys(usMetricInfo) as UsMetricKey[];
@@ -40,14 +40,42 @@ type Readings = { current: Observation; history: Observation[]; note: string };
 type HealthView = {
   comparison: Comparison;
   comparisonNote: string;
-  metrics: Partial<Record<UsMetricKey, Readings>>;
+  metrics: Record<UsMetricKey, Readings>;
   additional: Partial<Record<Series, Readings>>;
 };
+
+function storedReadings(first: [string, number], ...rest: [string, number][]): Readings {
+  const history = [first, ...rest].map(([date, value]) => ({ date, value }));
+  return { current: history.at(-1)!, history, note: ' · 저장값' };
+}
 
 const initialHealth: HealthView = {
   comparison: { years: seedYears, worldBank: seedWorldBank, research: seedResearch, currentAccount: seedAccounts, latestYear: seedYears.at(-1)! },
   comparisonNote: ' · 저장값',
-  metrics: {}, additional: {},
+  // FRED and World Bank series from the complete 2026-12-21 response.
+  // Keep a dated series available when a provider omits an entire indicator.
+  metrics: {
+    growth: storedReadings(
+      ['2024-10-01', 2.4], ['2025-01-01', 0.1], ['2025-04-01', 4], ['2025-07-01', 3.9],
+      ['2025-10-01', 0.2], ['2026-01-01', 2.5], ['2026-04-01', 2.2], ['2026-07-01', 4.3],
+    ),
+    profits: storedReadings(
+      ['2024-10-01', 3618.354], ['2025-01-01', 3359.725], ['2025-04-01', 3380.441], ['2025-07-01', 3590.334],
+      ['2025-10-01', 3783.725], ['2026-01-01', 3948.352], ['2026-04-01', 4279.937], ['2026-07-01', 4419.035],
+    ),
+    debt: storedReadings(
+      ['2022', 112.71753248772], ['2023', 114.73985759209], ['2024', 116.235397943198], ['2025', 117.610178194783],
+    ),
+    nfci: storedReadings(
+      ['2026-10-23', -0.459], ['2026-10-30', -0.449], ['2026-11-06', -0.439], ['2026-11-13', -0.433],
+      ['2026-11-20', -0.427], ['2026-11-27', -0.426], ['2026-12-04', -0.429], ['2026-12-11', -0.433],
+    ),
+    dollar: storedReadings(
+      ['2026-12-02', 124.4114], ['2026-12-03', 124.6154], ['2026-12-04', 124.5892], ['2026-12-07', 124.5827],
+      ['2026-12-08', 124.7366], ['2026-12-09', 124.5577], ['2026-12-10', 125.2032], ['2026-12-11', 125.1602],
+    ),
+  },
+  additional: {},
 };
 
 function validReading(key: UsMetricKey, reading: Observation | null | undefined): reading is Observation {
@@ -77,7 +105,7 @@ function comparisonFrom(data: Partial<SystemHealth>): Comparison | undefined {
 export function mergeHealthResponse(payload: unknown, previous: HealthView = initialHealth): HealthView {
   const data: Partial<SystemHealth> = payload && typeof payload === 'object' ? payload : {};
   const comparison = comparisonFrom(data);
-  const metrics: HealthView['metrics'] = {};
+  const metrics = { ...previous.metrics };
   for (const key of usKeys) {
     const current = data.us?.[key];
     const history = data.usHistory?.[key];
@@ -85,7 +113,7 @@ export function mergeHealthResponse(payload: unknown, previous: HealthView = ini
     if (validReading(key, current)) {
       metrics[key] = { current, note: '', history: Array.isArray(history)
         ? history.filter(item => validReading(key, item)) : [] };
-    } else if (last) {
+    } else if (!last.note) {
       metrics[key] = { ...last, note: ' · 이전 조회값' };
     }
   }
@@ -123,27 +151,27 @@ function observationPeriod(key: UsMetricKey, date: string) {
 function UsMetrics({ metrics, additional }: Pick<HealthView, 'metrics' | 'additional'>) {
   const [selected, setSelected] = useState<UsMetricKey | null>(null);
   const active = selected ? usMetricInfo[selected] : null;
-  const history = selected ? metrics[selected]?.history ?? [] : [];
-  const current = selected && (metrics[selected]?.current ?? usMetricInfo[selected]);
+  const history = selected ? metrics[selected].history : [];
+  const current = selected && metrics[selected].current;
   const rows = current ? [current, ...history.filter(point => point.date < current.date).reverse()] : [];
   return <section className={`${panel} scroll-mt-24`} id="system-domestic-sources" tabIndex={-1}>
     <h2 className="font-semibold">미국 내부 시스템 건전성</h2>
     <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-6 lg:grid-cols-5">
       {usKeys.map(key => {
         const info = usMetricInfo[key];
-        const reading = metrics[key]?.current ?? info;
+        const reading = metrics[key].current;
         return <button key={key} id={`system-${key}`} type="button" data-open-from-search aria-haspopup="dialog"
           className="min-w-0 scroll-mt-24 cursor-pointer rounded-lg border border-transparent bg-slate-800/70 p-2.5 text-left hover:border-cyan-400/60 focus-visible:outline-2 focus-visible:outline-cyan-400 max-sm:last:col-span-2 sm:max-lg:col-span-2 sm:max-lg:nth-[n+4]:col-span-3"
           onClick={() => setSelected(key)}>
           <span className="block text-xs text-cyan-300">{info.label}</span>
           <strong className="mt-1 block tabular-nums">{format(scaled(reading.value, info.scale), info.unit, info.digits)}</strong>
-          <span className="mt-1 block text-xs text-slate-400">{observationPeriod(key, reading.date)}{metrics[key]?.note ?? ' · 저장값'}</span>
+          <span className="mt-1 block text-xs text-slate-400">{observationPeriod(key, reading.date)}{metrics[key].note}</span>
         </button>;
       })}
     </div>
     {selected && active && current && <DetailDialog
       source={selected === 'debt' ? '세계은행' : 'FRED'} title={active.label} href={active.url}
-      date={null} dateLabel={observationPeriod(selected, current.date) + (metrics[selected]?.note ?? ' · 저장값')}
+      date={null} dateLabel={observationPeriod(selected, current.date) + (metrics[selected].note)}
       onClose={() => setSelected(null)}>
       <table id="us-metric-detail" className="w-full text-sm tabular-nums sm:text-base" aria-label={active.label + ' 추이'}>
         <thead><tr className="border-b border-slate-700 text-slate-400"><th scope="col" className="pb-2 text-left">관측 시기</th><th scope="col" className="pb-2 text-right">관측값</th></tr></thead>

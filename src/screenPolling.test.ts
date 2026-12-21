@@ -166,7 +166,7 @@ test('public news detail retains summary and sources without disclosing operatio
   } as NewsEvent;
   const markup = renderToStaticMarkup(createElement(EventDetailModal, { event, onClose: () => {} }));
   assert.match(markup, /공개 뉴스 요약/);
-  assert.match(markup, />#Google<\/span>/);
+  assert.doesNotMatch(markup, /#Google|최초 발견|First seen/);
   assert.match(markup, /<h2[^>]*>\s*<a [^>]*href="https:\/\/example\.com\/story"[^>]*>공개 뉴스 제목: Alphabet \/ Google/);
   const card = renderToStaticMarkup(createElement(EventCard, { event, onOpenDetail: () => {} }));
   assert.match(card, />Google<\/p>/);
@@ -307,17 +307,46 @@ test('article detail uses one native dialog and keeps sources without repeated p
   assert.equal(html.match(/A news headline/g)?.length, 1);
   assert.doesNotMatch(html, /출처: Publisher|뉴스 상세|\[TIER3\]/);
   assert.match(html, /<h2[^>]*><a [^>]*href="https:\/\/example.org\/a"[^>]*>A news headline/);
-  assert.match(html, /<details.*https:\/\/example.org\/b[^>]*>Related headline/s);
+  assert.match(html, /<section[^>]*><h3>기사 정보<\/h3>.*https:\/\/example.org\/b[^>]*>Related headline/s);
   assert.doesNotMatch(html, /<footer|원문 보기/);
 });
 
-test('the strategy chart keeps its data series without an idle instruction', async () => {
+test('article rating is visible without a disclosure, hashtags or discovery time', () => {
+  const event = {
+    title: 'Senate passes AI chip export controls amid Nvidia scandal', category: '기타',
+    primarySource: { name: 'Quartz', url: 'https://example.org/story', publishedAt: '2026-12-20T21:32:00Z' },
+    analysisStatus: 'screened', screening: {score: 3}, sourceTier: 'tier3',
+    relatedCompanies: ['NVIDIA'], firstSeenAt: '2026-12-20T22:05:00Z',
+  } as NewsEvent;
+  const html = renderToStaticMarkup(createElement(EventDetailModal, { event, onClose() {} }));
+  assert.match(html, /Quartz.*오전 6:32.*<h3>기사 정보<\/h3><p>기타 · 간단 평가 3★ · Tier 3 일반매체<\/p>/s);
+  assert.doesNotMatch(html, /<details|<summary|#NVIDIA|최초 발견|오전 7:05/);
+});
+
+test('both backtest tables open by default and keep their search targets', async () => {
+  const { BacktestSection } = await import('./components/StrategyMenu');
+  const html = renderToStaticMarkup(createElement(BacktestSection, {
+    variant: 'sample', setVariant() {},
+    bt: {
+      monthly: 1_000_000, dataEnd: '2026-11-06', order: ['qqq'],
+      variants: { sample: { name: '예시', label: 'Sample', period: ['2008-11-20', '2026-11-06'],
+        strategies: { qqq: { label: 'QQQ', note: '', curve: [['2008-11-20', 100, 0]] } } } },
+      startRange: [2008, 2023], fiveRange: [2008, 2021], summary: {},
+      startYears: [{year: 2008, qqq: [12, -23]}], fiveYear: [{year: 2021, qqq: 15}],
+    },
+  }));
+  assert.match(html, /<details open=""[^>]*><summary id="strategy-start-years"[^>]*>매년 1월 시작 결과 .*?12\.00%/s);
+  assert.match(html, /<details open=""[^>]*><summary id="strategy-five-year"[^>]*>5년 보유 구간별 결과 .*?2021~2026.*?15\.00%/s);
+});
+
+test('strategy values overlay the chart without adding a row below it', async () => {
   const { LineChart } = await import('./components/StrategyLineChart');
   const html = renderToStaticMarkup(createElement(LineChart, {
     lines: [{key: 'qqq', label: 'QQQ', color: 'blue', points: [{ t: 1000, y: 1 }, { t: 2000, y: 3 }]}],
     ariaLabel: 'Example chart', yFormat: String,
   }));
   assert.match(html, /QQQ.*<polyline/);
+  assert.match(html, /<div class="relative isolate"><svg.*<\/svg><div aria-live="polite"[^>]*class="pointer-events-none absolute /s);
   assert.doesNotMatch(html, /그래프 위를 누르거나|Tap or hover/);
 });
 

@@ -48,6 +48,17 @@ test('company and programme filters show labeled logos and use a no-wrap scroll 
   }
 });
 
+test('profile strips keep long names on one line and share the same content gap across tabs', () => {
+  const css = readFileSync(new URL('./components/ceo/timeline/timeline.css', import.meta.url), 'utf-8');
+  const news = readFileSync(new URL('./components/NewsFeed.tsx', import.meta.url), 'utf-8');
+  const youtube = readFileSync(new URL('./components/YoutubeMenu.tsx', import.meta.url), 'utf-8');
+  assert.match(css, /\.tl-people>li\{[^}]*width:max-content;min-width:96px/);
+  assert.match(css, /\.tl-person-name\{[^}]*white-space:nowrap/);
+  assert.deepEqual([...css.matchAll(/\.tl-person-picker\.tl-head\{[^}]*margin-bottom:(\d+)px/g)].map(match => match[1]), ['16']);
+  assert.match(news, /className="space-y-4" aria-label=\{t\('뉴스 피드'/);
+  assert.match(youtube, /className="min-w-0 space-y-4 text-slate-200"/);
+});
+
 test('company profiles follow their newest visible story and retain their order on ties', () => {
   const companyIds = ['spacex', 'tsla', 'googl', 'nvda', 'msft'];
   const companies: CompanyProfile[] = companyIds.map(id => ({

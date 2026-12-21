@@ -123,7 +123,7 @@ export function NewsFeed({ events, companies, selection, onSelect, onOpenEvent }
     else onSelect({ kind: 'all' });
   };
 
-  return <section className="space-y-3 sm:space-y-4" aria-label={t('뉴스 피드', 'News feed')}>
+  return <section className="space-y-4" aria-label={t('뉴스 피드', 'News feed')}>
     <ProfileFilters label={t('기업·인물 선택', 'Select company or person')} options={options} selected={filter} onSelect={chooseFilter}/>
     {visibleItems.length ? <ul className="space-y-3 sm:space-y-4">
       {visibleItems.map(item => item.kind === 'event'

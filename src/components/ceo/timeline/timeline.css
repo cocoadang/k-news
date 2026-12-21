@@ -17,23 +17,23 @@
 .profile-filters .tl-person-avatar:has(img:not([hidden]))>span{visibility:hidden}
 
 .tl-head{margin-bottom:20px}
-.tl-person-picker{min-width:0}
+.tl-person-picker.tl-head{min-width:0;margin-bottom:16px}
 .tl-person:disabled{opacity:.4;cursor:default}
 .tl-people{display:flex;gap:4px;list-style:none;overflow-x:auto;margin:0;padding:4px 4px 9px;scroll-snap-type:x proximity;scroll-padding-inline:4px;scrollbar-width:thin;scrollbar-color:#475569 transparent;user-select:none}
 .tl-people.is-dragging{cursor:grabbing;scroll-snap-type:none}
 .tl-people.is-dragging .tl-person{cursor:grabbing}
-.tl-people>li{flex:0 0 96px;scroll-snap-align:start}
+/* Give long names room horizontally so off-screen names cannot increase the row height. */
+.tl-people>li{flex:0 0 auto;width:max-content;min-width:96px;scroll-snap-align:start}
 :is(.ceo-tl,.profile-filters) .tl-person{display:flex;align-items:center;flex-direction:column;gap:6px;width:100%;height:100%;padding:5px 2px;border-radius:10px;color:#cbd5e1;touch-action:manipulation}
 .tl-person-avatar{position:relative;display:grid;place-items:center;width:56px;height:56px;overflow:hidden;border:2px solid var(--tl-line);border-radius:50%;background:#172a40;color:#e2e8f0;font-size:16px;font-weight:650}
 .tl-person-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 :is(.ceo-tl,.profile-filters) .tl-person[aria-pressed=true]{color:#ecfeff}
 .tl-person[aria-pressed=true] .tl-person-avatar{outline:2px solid var(--tl-accent);outline-offset:2px;border-color:var(--tl-card)}
-.tl-person-name{text-wrap:balance;font-size:12px;line-height:1.25;font-weight:600;overflow-wrap:anywhere;word-break:keep-all}
+.tl-person-name{white-space:nowrap;overflow-wrap:normal;word-break:normal;font-size:12px;line-height:1.25;font-weight:600}
 @media(hover:hover){
  .tl-person:not(:disabled):hover{background:#172338}
 }
 @media(max-width:639px){
- .tl-people>li{flex-basis:70px}
  .tl-person-avatar{width:50px;height:50px}
  .tl-person-name{font-size:11px}
 }
@@ -156,9 +156,8 @@
 .tl-outlook-scale span:nth-child(2){text-align:center}
 .tl-outlook-scale span:last-child{text-align:right}
 @media(max-width:639px){
- .tl-person-picker.tl-head{margin-bottom:6px}
  .tl-people{align-items:flex-start;padding-bottom:2px;scrollbar-width:none}
- .tl-people>li{flex-basis:72px}
+ .tl-people>li{min-width:72px}
  :is(.ceo-tl,.profile-filters) .tl-person{height:auto;gap:5px;padding-bottom:2px}
  .tl-people .tl-person-avatar{width:42px;height:42px}
  .ceo-tl .tl-history{padding:10px}

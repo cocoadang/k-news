@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { buildOpsHealth } from './opsHealth.mjs';
 import { reviewedVideoIds } from './wallstreet/reviewedVideoLibrary.mjs';
+import { PROGRAMMES } from './wallstreet/programmes.mjs';
 const now = Date.parse('2026-11-01T00:20:00Z'); // 09:20 KST
 const at = h => new Date(now - h * 3600_000).toISOString();
 const config = { disabledProgrammes: ['crypto'], dailySummaryMicros: 260000, monthlySummaryMicros: 2000000, supadataCycleLimit: 90, supadataDailyLimit: 6, ceoVideo: { monthlyVideos: 15 } };
@@ -143,4 +144,63 @@ test('Kim Dante overdue alert spans retries and clears on publication, including
   assert.deepEqual(health().issues, ['김단테 요약 6시간 이상 미게시 2건']);
   youtube.videos.old.stage = youtube.videos.due.stage = 'sent';
   assert.deepEqual(health().issues, []);
+});
+
+test('the unified queue tracks all programmes for seven days by firstSeen, with the same Kim Dante subset', () => {
+  const H = 3600_000;
+  const row = (programme, id, age) => ({video:{id,publishedAt:now - H}, programmes:[programme],
+    stage:'text_waiting', firstSeen:now-age, hold:'youtube_ui_transcript_pending'});
+  const videos = Object.fromEntries(PROGRAMMES.map(({id},i) => [id, row(id,String(10000000000+i),168*H)]));
+  const kimId = videos.kimdante.video.id;
+  videos.fresh = row('jeoningu','20000000001',6*H);
+  videos.expired = row('kimdante','20000000002',168*H+1);
+  videos.future = row('economyreader','20000000003',-1);
+  videos.reviewed = row('kimdante', reviewedVideoIds[0],15*H);
+  videos.excluded = row('crypto','20000000004',72*H);
+  const cfg = {captionPipeline:true, excludedVideoIds:['20000000004']};
+  const health = () => buildOpsHealth({now, lastPollTime:at(1), youtube:{videos}, config:cfg});
+  const h = health(), p = h.youtube.captionPipeline;
+  assert.equal(p.overdue,12);
+  assert.equal(p.automaticPending,13);
+  assert.equal(h.youtube.counts.done,1);
+  assert.equal(h.youtube.counts.uiTranscriptPending,0);
+  assert.deepEqual(h.youtube.overdueKimDante,[kimId]);
+  assert.deepEqual(p.overdueByProgramme,Object.fromEntries(PROGRAMMES.map(({id}) => [id,1])));
+  assert.equal(h.issues.length,1);
+  assert.match(h.issues[0], /6시간 초과 미게시 12건/);
+  cfg.disabledProgrammes = ['kimdante'];
+  assert.deepEqual(health().youtube.overdueKimDante,[]);
+  assert.equal(health().youtube.captionPipeline.overdue,11);
+});
+
+test('unified diagnostics count attempts, pending jobs and imports without exposing worker payloads', () => {
+  const row = (stage, fields) => ({video:{id:'12345678900',title:'private_title'}, firstSeen:now-1000,
+    programmes:['hsacademy'], stage,...fields});
+  const methods = ['public_script','direct_caption','supadata_native','vidiq','speech'];
+  const youtube = {text:{lastCaptionRetryAt:now-5}, videos:{
+    ...Object.fromEntries(methods.map(method=>[method,row('sent',{source:{method,pipeline:1,sha256:'private_hash'}})])),
+    ui:row('text_summary',{source:{method:'youtube_ui'},capture:{nextAt:now-4}}),
+    a:row('text_waiting',{capture:{jobId:'private_native',nativeCount:2,lastAt:now-10,nextAt:now+45}}),
+    b:row('text_waiting',{capture:{vidiqCount:1,nextAt:now+15},speech:{status:'pending',jobId:'private_speech'}}),
+    c:row('text_review_required',{hold:'private_hold',summaryFailure:'private_reason',captionFailure:'private_token',
+      transcript:[{text:'private_caption'}],summaryCandidate:{qualifyError:'private_key'}}),
+    d:row('text_caption_expired',{capture:{nextAt:now-120}}),
+  }};
+  const before = structuredClone(youtube);
+  const h = buildOpsHealth({now,lastPollTime:at(1),youtube,config:{captionPipeline:true}});
+  const p = h.youtube.captionPipeline;
+  assert.equal(p.automaticPending,2);
+  assert.equal(p.uiImported,1);
+  assert.equal(p.nativePending,1);
+  assert.equal(p.speechPending,1);
+  assert.equal(p.nativeCount,2);
+  assert.equal(p.vidiqCount,1);
+  assert.deepEqual(p.methods,Object.fromEntries(methods.map(method=>[method,1])));
+  assert.equal(p.lastCaptionRetryAt,now-5);
+  assert.equal(p.nextAt,now+15);
+  assert.equal(h.youtube.counts.failed,2);
+  assert.deepEqual(p.failedByProgramme,{hsacademy:2});
+  assert.deepEqual(h.issues,['유튜브 요약 실패/보류 2건 (이효석아카데미 2)']);
+  assert.doesNotMatch(JSON.stringify(h), /private_/);
+  assert.deepEqual(youtube,before);
 });

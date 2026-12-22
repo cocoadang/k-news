@@ -1,0 +1,157 @@
+import {createHash} from 'node:crypto';
+import {matchProgrammes} from './programmes.mjs';
+import {validateTranscript} from './core.mjs';
+import {reserveSupadata,refundSupadata} from './supadata.mjs';
+import {reserveVidiq,refundVidiq} from './vidiqBudget.mjs';
+
+const H=3600000, WINDOW=168*H, SLOT=H/2;
+const delays=[.5,1,3,6,12,24,48,72,96,120,144,168].map(h=>h*H);
+const methods=new Set(['public_script','direct_caption','supadata_native','vidiq','speech']);
+const digest=segments=>createHash('sha256').update(JSON.stringify(segments)).digest('hex');
+
+function isRegular(v,programmes,now,activatedAt=0){
+  return programmes?.length===1 && v?.discoveryMethod==='youtube_uploads_api' &&
+    matchProgrammes(v,{activatedAt,now,maxAgeMs:WINDOW,cryptoEpisodeOnly:true}).includes(programmes[0]);
+}
+
+export function verifiedCaptionSource(r){
+  const p=r.source,v=r.video;
+  return p?.pipeline===1 && methods.has(p.method) && Number.isFinite(p.verifiedAt) &&
+    v?.id===p.videoId && v.channelId===p.channelId && v.durationSeconds===p.durationSeconds &&
+    isRegular(v,r.programmes,p.verifiedAt) && /^[a-f0-9]{64}$/.test(p.sha256||'') &&
+    (!r.transcript || digest(r.transcript)===p.sha256);
+}
+
+export function captionDue(r,now){
+  if(r.stage!=='text_waiting'||r.parts||r.publication||r.transcript||r.source||r.telegramParts||
+    !Number.isFinite(r.firstSeen)||r.firstSeen>now||!Number.isFinite(r.video?.publishedAt)||
+    r.video.publishedAt>now||now-r.video.publishedAt>WINDOW)return false;
+  return !r.capture?.nextAt||now+60000>=r.capture.nextAt;
+}
+
+export function queueOrder(a,b){
+  const rank=r=>r.speech?.status==='pending'||r.capture?.jobId?0:r.stage==='text_summary'?1:2;
+  return rank(a)-rank(b) || (a.capture?.lastAt||0)-(b.capture?.lastAt||0) ||
+    (b.video?.publishedAt||0)-(a.video?.publishedAt||0);
+}
+
+// The slot's actual start time varies by a few seconds. Anchor retries to first detection.
+// A provider can run at most once per video unless non-billing was positively verified.
+export async function collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVideo,publicCaptions,supadata,captions,speech,deadlineAt}){
+  if(!captionDue(r,now)||c.excludedVideoIds?.includes(r.video.id)||
+     r.programmes?.some(id=>c.disabledProgrammes?.includes(id)))return;
+  const a=r.capture??={};
+  const age=now-r.firstSeen+60000;
+  const room=ms=>deadlineAt-clock()>ms;
+  const retry=async(reason,soon=false)=>{
+    a.lastAt=now;
+    const next=delays.find(d=>d>age);
+    a.nextAt=soon?now+SLOT:next?r.firstSeen+next:now+24*H;
+    r.hold=reason;
+    await save();
+  };
+  let v;
+  try { v=await verifyDiscoveredVideo(r.video,now,false,true); } catch { /* no charge */ }
+  if(!isRegular(v,r.programmes,now,c.activatedAt)||v.id!==r.video.id||v.channelId!==r.video.channelId)
+    return retry('metadata_not_verified');
+  r.video=v;
+  const accept=(method,result)=>{
+    if(result?.status!=='ok')return false;
+    const t=result.segments;
+    try{ validateTranscript(t,v); }catch{return false;}
+    if(t.length<20 || t[0].start>90 || t.at(-1).start<v.durationSeconds-90 ||
+       t.some((x,i)=>i>0&&x.start-t[i-1].start>180))return false;
+    r.transcript=t;
+    r.source={method,pipeline:1,verifiedAt:now,videoId:v.id,channelId:v.channelId,
+      durationSeconds:v.durationSeconds,sha256:digest(t)};
+    r.stage='text_summary';a.lastAt=now;
+    delete r.hold;delete a.nextAt;delete a.jobId;delete r.captionFailure;
+    return true;
+  };
+
+  if(a.jobId){
+    let answer;
+    try{answer=await supadata?.poll(a.jobId);}catch{/* No repeat submission. */}
+    if(accept('supadata_native',answer))return save();
+    if((!answer||answer.status==='pending')&&now-a.submittedAt<2*H)return retry('native_job_pending',true);
+    delete a.jobId;
+  }
+  if(r.speech?.status==='pending' && now-r.speech.at>=6*H){
+    r.speech.status='closed';delete r.speech.jobId;
+  }
+  if(r.speech?.status!=='pending'){
+    // Neither source has a per-request credit cost. Keep attempting these even
+    // after a quota failure or ambiguous external request.
+    for(const [method,fn] of [['public_script','script'],['direct_caption','direct']]){
+      let result;
+      try{result=await publicCaptions?.[fn](v);}catch{/* transient free source failure */}
+      if(accept(method,result))return save();
+    }
+    a.freeChecks=(a.freeChecks||0)+1;
+    if(age<H)return retry('free_caption_wait');
+
+    let reason='caption_retry_scheduled';
+    if(!a.nativeClosed && !r.danteClosed && !r.supadataAttempts && c.supadataApproved && supadata){
+      if(!room(40000))return retry('caption_worker_deadline',true);
+      let before,reserved=false;
+      try{
+        before=await supadata.balance();
+        // Keep seven credits for the shared CEO and publisher queue.
+        reserved=before.remaining>7 && reserveSupadata(s,before,now,{...c,supadataCycleLimit:c.supadataCycleLimit-7});
+      }catch{/* unverified account must never consume credits */}
+      if(!reserved)reason='supadata_quota_or_account';
+      else{
+        a.nativeClosed=true;a.nativeCount=(a.nativeCount||0)+1;a.submittedAt=now;
+        r.stage='supadata_inflight';await save();
+        let answer;
+        try{answer=await supadata.get(v.id,{lang:'ko'});}catch{/* keep charge reservation */}
+        if(accept('supadata_native',answer))return save();
+        r.stage='text_waiting';
+        if(answer?.status==='pending'&&answer.jobId){
+          a.jobId=answer.jobId;return retry('native_job_pending',true);
+        }
+        // HTTP 206 and timeouts may be billable. Never infer non-billing from
+        // an unchanged balance alone when the provider accepted the request.
+        if(answer?.status==='unavailable' && (answer.billed===0 || (answer.billed==null&&answer.httpStatus>=500))){
+          refundSupadata(s,now);
+          if(a.nativeCount<3)delete a.nativeClosed;
+        }
+        reason='native_caption_unavailable';
+        await save();
+      }
+    }
+    if(age<3*H)return retry(reason);
+    if(!a.vidiqClosed&&!r.vidiqAttempts&&c.vidiqApproved&&captions){
+      if(!room(55000))return retry('caption_worker_deadline',true);
+      let before,reserved=false;
+      try{
+        before=await captions.balance();
+        reserved=reserveVidiq(s,before,now);
+      }catch{/* keep free recovery available */}
+      if(!reserved)reason='vidiq_quota_or_account';
+      else{
+        a.vidiqClosed=true;a.vidiqCount=(a.vidiqCount||0)+1;
+        r.stage='vidiq_inflight';await save();
+        let answer;
+        try{answer=await captions.get(v.id);}catch{/* retain the full reservation */}
+        if(accept('vidiq',answer))return save();
+        r.stage='text_waiting';
+        if(answer?.status==='processing'&&answer.billed===0){
+          refundVidiq(s,now);
+          if(a.vidiqCount<2)delete a.vidiqClosed;
+        }
+        if(answer?.status==='processing'&&age<6*H)return retry('vidiq_caption_processing');
+        reason='vidiq_caption_unavailable';
+        await save();
+      }
+    }
+    if(age<6*H||!speech||!c.speech?.enabled||r.speech)return retry(reason);
+  }
+  if(!speech || !c.speech?.enabled)return retry('speech_unavailable');
+  // The speech provider persists its own pre-call reservation. Storage errors
+  // must propagate, never continue after losing the Firestore ownership lock.
+  const result=await speech.run({s,r,c,now,save,deadlineAt});
+  if(accept('speech',result))return save();
+  return retry(result.status==='pending'?'speech_job_pending':result.status==='held'?'speech_budget_or_limit':'speech_unavailable',
+    result.status==='pending'||result.reason==='speech_deadline');
+}

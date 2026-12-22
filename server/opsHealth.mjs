@@ -2,6 +2,7 @@
 import { packWallstreetState, STATE_STORAGE_LIMIT } from './wallstreet/firestoreStore.mjs';
 import { ceoScriptQueue } from './wallstreet/ceoVideo.mjs';
 import { reviewedVideoIds } from './wallstreet/reviewedVideoLibrary.mjs';
+import { monitorCaptionQueue } from './statusReport.mjs';
 const H = 3600_000;
 const kstDay = t => new Date(t + 9 * H).toISOString().slice(0, 10);
 const num = v => (Number.isFinite(+v) ? +v : null);
@@ -80,7 +81,9 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
   // 유튜브
   let yt = null;
   if (youtube) {
-    const recent = Object.values(youtube.videos || {})
+    const pipeline = config.captionPipeline === true ? monitorCaptionQueue(youtube, config, now) : null;
+    if (pipeline) issues.push(...pipeline.issues);
+    const recent = pipeline?.recent ?? Object.values(youtube.videos || {})
       .filter(r => (r.firstSeen || 0) >= now - 72 * H && !(r.programmes || []).some(p => (config.disabledProgrammes || []).includes(p)))
       .sort((a, b) => (b.firstSeen || 0) - (a.firstSeen || 0))
       .map(r => {
@@ -99,13 +102,13 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     const uiPending = recent.filter(r => r.stage === 'text_waiting' && r.hold === 'youtube_ui_transcript_pending');
     // Keep unprocessed Kim Dante uploads visible for the whole catch-up window,
     // including records outside the dashboard's general 72-hour activity sample.
-    const overdue = Object.values(youtube.videos || {}).filter(r =>
+    const overdue = pipeline ? [] : Object.values(youtube.videos || {}).filter(r =>
       !config.disabledProgrammes?.includes('kimdante') && r.programmes?.includes('kimdante') &&
       !REVIEWED_IDS.has(r.video?.id) && !DONE.includes(r.stage) &&
       Number.isFinite(r.firstSeen) && now - r.firstSeen >= 6 * H && now - r.firstSeen <= 7 * 24 * H);
     if (overdue.length) issues.push(`김단테 요약 6시간 이상 미게시 ${overdue.length}건`);
     const failed = recent.filter(r => r.stage === 'text_review_required' || /expired|failed/.test(r.stage || ''));
-    if (failed.length) issues.push(`유튜브 요약 실패/보류 ${failed.length}건`);
+    if (!pipeline && failed.length) issues.push(`유튜브 요약 실패/보류 ${failed.length}건`);
     const iso = new Date(now).toISOString();
     const b = youtube.budgets || {};
     const textDay = b['text:' + iso.slice(0, 10)] || 0, textMonth = b['text:' + iso.slice(0, 7)] || 0;
@@ -126,8 +129,9 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
       automaticRetry: {enabled:config.automaticSummaryRetryOnce===true,limit:1,
         recovered:recent.filter(r=>youtube.videos[r.id]?.summaryAutoRetry?.status==='recovered').length,
         reviewRequired:recent.filter(r=>!r.reviewedPublished && ['review_required','inflight'].includes(youtube.videos[r.id]?.summaryAutoRetry?.status)).length},
-      overdueKimDante: overdue.map(r => r.video?.id).filter(id => /^[\w-]{11}$/.test(id || '')),
-      recent, counts: {
+      ...(pipeline ? {captionPipeline: pipeline.captionPipeline} : {}),
+      overdueKimDante: pipeline?.overdueKimDante ?? overdue.map(r => r.video?.id).filter(id => /^[\w-]{11}$/.test(id || '')),
+      recent, counts: pipeline?.counts ?? {
         done: recent.filter(r => DONE.includes(r.stage)).length, active: recent.filter(r => ACTIVE.includes(r.stage)).length, failed: failed.length,
         uiTranscriptPending: uiPending.length,
         uiTranscriptPendingOver6h: uiPending.filter(r => now - r.firstSeen > 6 * H).length,
@@ -156,12 +160,13 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     const windowEnd = config.supadataRollingBudget!==true && Number.isFinite(config.supadataCycleEnd) ? config.supadataCycleEnd : null;
     if (windowEnd !== null) { yt.supadataWindowEnd = windowEnd; if (now >= windowEnd) issues.push(`Supadata 결제 주기 설정 만료(${kstDay(windowEnd)}) — KNEWS_SUPADATA_WINDOW_START/END 갱신 필요`); }
     const supadataHeld = recent.filter(r => r.stage === 'text_waiting' && /^supadata_/.test(r.hold || '') && now - (r.firstSeen || now) >= 6 * H);
-    if (supadataHeld.length) issues.push(`Supadata 자막 대기 6시간 이상 ${supadataHeld.length}건(${supadataHeld[0].hold})`);
+    if (!pipeline && supadataHeld.length) issues.push(`Supadata 자막 대기 6시간 이상 ${supadataHeld.length}건(${supadataHeld[0].hold})`);
     // 상태 문서 용량(압축 후 base64 기준, 한도 24×300000자). 넘으면 저장이 wallstreet_state_capacity로 실패한다.
     try {
       const json = Buffer.from(JSON.stringify(youtube));
       const { storedChars: stored } = packWallstreetState(json);
-      const top = Object.entries(youtube.videos || {}).map(([id, r]) => [id, Buffer.byteLength(JSON.stringify(r))]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      const top = Object.entries(youtube.videos || {}).filter(([id]) => !pipeline || /^[\w-]{11}$/.test(id))
+        .map(([id, r]) => [id, Buffer.byteLength(JSON.stringify(r))]).sort((a, b) => b[1] - a[1]).slice(0, 3);
       yt.state = { jsonBytes: json.length, storedChars: stored, limitChars: STATE_STORAGE_LIMIT, usedPct: pct(stored, STATE_STORAGE_LIMIT), largestVideos: top.map(([id, bytes]) => ({ id, bytes })) };
       if (yt.state.usedPct >= 80) issues.push(`유튜브 상태 저장 용량 ${yt.state.usedPct}%`);
     } catch { /* 진단용 — 실패해도 무시 */ }

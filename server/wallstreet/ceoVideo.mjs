@@ -211,7 +211,7 @@ export async function queueCeoTranscript({s,save,now,c,videoId,text,parse}){
   const segments=parse(raw,r.video);
   if(segments.length<20||segments[0].start>90||segments.at(-1).start<r.video.durationSeconds-90||
     segments.some((x,i)=>i&&x.start-segments[i-1].start>180))throw Error('incomplete_transcript');
-  beginRecovery(r);r.script=segments;r.stage='waiting';
+  beginRecovery(r);delete r.captionJob;delete r.retryAfter;r.script=segments;r.stage='waiting';
   r.source={method:'youtube_ui',importedAt:now,sha256:createHash('sha256').update(raw).digest('hex')};
   await save();
   return {status:'ceo_script_queued',videoId};
@@ -250,20 +250,68 @@ async function refreshCandidates(s,save,now,discovery){
   s.ceoVideoLastDiscovery=now;s.ceoVideoDiscoveryVersion=4;await save();
 }
 
+const validCaptionJob=id=>typeof id==='string'&&/^[\w-]{1,120}$/.test(id);
+const captionJobTtl=7*3600000,captionScriptTtl=3*86400000;
+export function hasPendingCeoCaptionJob(s){
+  return Object.values(s?.ceoVideos||{}).some(r=>r.stage==='waiting'&&!!r.captionJob);
+}
+
+// Called under the store lock, including on retry slots. Checking a job never
+// submits a video, refunds the accepted request or runs an extraction.
+export async function pollCeoCaptionJob({s,save,now,c,supadata}){
+  if(!c.ceoVideo?.enabled)return {status:'ceo_video_disabled'};
+  let pending,changed=false;
+  for(const r of Object.values(s.ceoVideos||{})){
+    if(r.script&&r.source?.method==='supadata'&&(r.stage!=='waiting'||!eligible(r,c)||
+        !Number.isFinite(r.source.fetchedAt)||now-r.source.fetchedAt>=captionScriptTtl)){
+      delete r.script;
+      if(r.stage==='waiting'){delete r.source;r.stage='caption_failed';}
+      changed=true;
+    }
+    const job=r.captionJob;
+    if(!job)continue;
+    if(r.stage!=='waiting'||r.script||!validCaptionJob(job.id)||!eligible(r,c)||archiveGuests.has(r.video.id)||
+        job.videoId!==r.video.id||job.channelId!==r.video.channelId||
+        !Number.isFinite(job.submittedAt)||now-job.submittedAt>=captionJobTtl){
+      delete r.captionJob;
+      if(r.stage==='waiting'&&!r.script)r.stage='caption_failed';
+      changed=true;
+    }else if(!pending||job.submittedAt<pending.captionJob.submittedAt)pending=r;
+  }
+  if(changed)await save();
+  if(!pending)return {status:changed?'ceo_video_caption_failed':'ceo_video_none'};
+  const job=pending.captionJob;
+  if(!supadata?.poll||now-job.submittedAt<60000)return {status:'ceo_video_caption_pending'};
+  let res;
+  try{res=await supadata.poll(job.id,{lang:'en'});}
+  catch{return {status:'ceo_video_caption_pending'};}
+  if(res?.status==='pending')return {status:'ceo_video_caption_pending'};
+  delete pending.captionJob;
+  try{
+    if(res?.status!=='ok')throw Error('caption_unavailable');
+    validateTranscript(res.segments,pending.video);
+    pending.script=res.segments;
+    pending.source={method:'supadata',fetchedAt:now};
+  }catch{pending.stage='caption_failed';}
+  await save();
+  return {status:pending.script?'ceo_video_caption_ready':'ceo_video_caption_failed'};
+}
+
 /** Called under the existing store lock, at most one extraction per run. */
 export async function runCeoVideoStep({s,save,now,c,discovery,supadata,extractor,publisher}){
   const cfg=c.ceoVideo;if(!cfg?.enabled)return {status:'ceo_video_disabled'};
   s.ceoVideos ||= {};s.ceoVideoBudget ||= {days:{},months:{},spend:{}};
   const B=s.ceoVideoBudget,day=kstDay(now),month=day.slice(0,7);
   await refreshCandidates(s,save,now,discovery);
+  const caption=await pollCeoCaptionJob({s,save,now,c,supadata});
   const waiting=Object.values(s.ceoVideos).filter(r=>r.stage==='waiting'&&eligible(r,c))
     .sort((a,b)=>(b.official-a.official)||(b.video.publishedAt-a.video.publishedAt));
   const scriptRecovery=publisher?Object.values(s.ceoVideos).filter(x=>legacyRejected(x)&&eligible(x,c)&&publisher.supports(x.video)):[];
-  if(!waiting.length&&!scriptRecovery.length)return {status:'ceo_video_none'};
+  if(!waiting.length&&!scriptRecovery.length)return caption;
   if(!extractor)return {status:'ceo_video_extractor_unavailable'};
   if((B.spend[day]||0)+cfg.reservationMicros>cfg.dailyMicros||(B.spend[month]||0)+cfg.reservationMicros>cfg.monthlyMicros)return {status:'ceo_video_budget'};
 
-  let r=waiting.find(x=>x.script),segments=r?.script;
+  let r=waiting.find(x=>x.script&&x.source?.method!=='supadata'),segments=r?.script;
   if(!r&&publisher){
     const candidate=[...scriptRecovery,...waiting].filter(x=>publisher.supports(x.video)&&(!x.publisherCheckedAt||now-x.publisherCheckedAt>=24*3600000))
       .sort((a,b)=>(a.publisherCheckedAt||0)-(b.publisherCheckedAt||0))[0];
@@ -288,29 +336,39 @@ export async function runCeoVideoStep({s,save,now,c,discovery,supadata,extractor
     }
   }
   if(!r){
-    r=waiting.find(x=>!archiveGuests.has(x.video.id)&&(!x.retryAfter||x.retryAfter<=now));
+    r=waiting.find(x=>x.script&&x.source?.method==='supadata');segments=r?.script;
+  }
+  if(!r){
+    // Old pending records without a job ID may already have been charged.
+    r=waiting.find(x=>!archiveGuests.has(x.video.id)&&!x.captionJob&&!x.attempts&&!x.retryAfter);
     if(!r)return {status:'ceo_video_caption_pending'};
     if(!supadata)return {status:'ceo_video_script_needed'};
     if((B.days[day]||0)>=cfg.dailyVideos||(B.months[month]||0)>=cfg.monthlyVideos)return {status:'ceo_video_cap'};
     // Leave the last two daily caption credits for programme summaries.
     if((s.supadata?.days?.[day]||0)+1>c.supadataDailyLimit-2)return {status:'ceo_video_supadata_reserved_for_programmes'};
-    let before;try{before=await supadata.balance();if(!reserveSupadata(s,before,now,c))return {status:'ceo_video_supadata_limit'};}catch{return {status:'ceo_video_supadata_unverified'};}
-    B.days[day]=(B.days[day]||0)+1;B.months[month]=(B.months[month]||0)+1;r.stage='caption_inflight';await save();
+    try{if(!reserveSupadata(s,await supadata.balance(),now,c))return {status:'ceo_video_supadata_limit'};}catch{return {status:'ceo_video_supadata_unverified'};}
+    B.days[day]=(B.days[day]||0)+1;B.months[month]=(B.months[month]||0)+1;
+    r.stage='caption_inflight';r.attempts=1;await save();
+    let res;
+    try{res=await supadata.get(r.video.id,{lang:'en'});}catch{/* Keep the reservation on uncertain outcomes. */}
+    if(res?.status==='pending'&&validCaptionJob(res.jobId)){
+      r.captionJob={id:res.jobId,videoId:r.video.id,channelId:r.video.channelId,submittedAt:now};
+      r.stage='waiting';await save();return {status:'ceo_video_caption_pending'};
+    }
     try{
-      const res=await supadata.get(r.video.id,{lang:'en'});
-      if(res.status!=='ok')throw Object.assign(Error('caption_unavailable'),{definite:['pending','unavailable'].includes(res.status),pending:res.status==='pending'});
+      if(res?.status!=='ok')throw Error('caption_unavailable');
       validateTranscript(res.segments,r.video);
       segments=res.segments;r.source={method:'supadata'};
-    }catch(e){
-      let after=null;if(e?.definite){try{after=await supadata.balance();}catch{}}
-      if(after&&after.remaining>=before.remaining){refundSupadata(s,now);B.days[day]--;B.months[month]--;}
-      r.attempts=(r.attempts||0)+1;r.stage=e?.pending&&r.attempts<2?'waiting':'caption_failed';
-      if(r.stage==='waiting')r.retryAfter=now+6*3600000;
-      await save();return {status:'ceo_video_caption_failed'};
+    }catch{
+      // The balance can lag. Only explicit, unbilled rejections release a reservation.
+      if(res?.status==='unavailable'&&res.billed===0&&res.httpStatus!==202&&res.httpStatus!==206){
+        refundSupadata(s,now);B.days[day]--;B.months[month]--;
+      }
+      r.stage='caption_failed';await save();return {status:'ceo_video_caption_failed'};
     }
   }
   B.spend[day]=(B.spend[day]||0)+cfg.reservationMicros;B.spend[month]=(B.spend[month]||0)+cfg.reservationMicros;
-  r.stage='extract_inflight';delete r.script;await save();
+  r.stage='extract_inflight';delete r.captionJob;delete r.script;await save();
   try{
     const {quotes,spentMicros,ceilingMicros}=await extractor.extract({video:r.video,personName:r.personName,segments,maxCostMicros:cfg.reservationMicros});
     // This mixed-company interview is associated only with the Amazon

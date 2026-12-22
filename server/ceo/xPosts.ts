@@ -36,7 +36,7 @@ export interface XState {
   lastRun?: { at: string; status: string; fetched: number; kept: number; usd: number; recentCursorResets?: string[] };
 }
 export const emptyXState = (): XState => ({ version: 1, months: {}, accounts: {}, posts: {} });
-export interface XStore { read(): Promise<XState>; write(s: XState, added: XPost[]): Promise<void> }
+export interface XStore { read(options?: {requireStorage?: boolean}): Promise<XState>; write(s: XState, added: XPost[]): Promise<void> }
 
 const month = (ms: number) => new Date(ms).toISOString().slice(0, 7);
 const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10);
@@ -80,7 +80,8 @@ export async function collectXPosts(o: { token?: string; store: XStore; fetchImp
   if (!o.token) return { status: 'x_not_configured' };
   const f = o.fetchImpl || fetch;
   const cap = o.capUsd ?? X_DEFAULT_CAP_USD;
-  const s = await o.store.read();
+  // A missing ledger must never be treated as zero monthly spend for paid reads.
+  const s = await o.store.read({requireStorage: true});
   let fetched = 0, kept = 0; const notes: string[] = []; const added: XPost[] = []; const recentCursorResets:string[]=[];
   const keep = (a: XAccount, d: any) => {
     const text = String(d?.note_tweet?.text || d?.text || '').trim();
@@ -135,8 +136,12 @@ export function firestoreXStore(getDb: () => any, cacheMs = 600_000): XStore {
   let cache: { at: number; posts: Record<string, XPost> } | null = null;
   const db = () => getDb();
   return {
-    async read() {
-      const d = db(); if (!d) return emptyXState();
+    async read(options) {
+      const d = db();
+      if (!d) {
+        if (options?.requireStorage) throw new Error('firestore_unavailable');
+        return emptyXState();
+      }
       const snap = await d.collection('ceo_x_state').doc('state').get();
       const st = snap.exists && snap.data()?.version === 1 ? snap.data() : {};
       if (!cache || Date.now() - cache.at > cacheMs) {
@@ -148,13 +153,24 @@ export function firestoreXStore(getDb: () => any, cacheMs = 600_000): XStore {
       return { ...emptyXState(), ...st, posts: { ...cache.posts } };
     },
     async write(s, added) {
-      const d = db(); if (!d) return;
+      const d = db(); if (!d) throw new Error('firestore_unavailable');
       const { posts: _p, ...rest } = s;
-      await d.collection('ceo_x_state').doc('state').set(rest);
-      for (let i = 0; i < added.length; i += 400) {
-        const b = d.batch();
-        for (const p of added.slice(i, i + 400)) b.set(d.collection('ceo_x_posts').doc(p.id), p);
-        await b.commit();
+      const state = d.collection('ceo_x_state').doc('state');
+      if (!added.length) return state.set(rest);
+      // Meter the paid reads even if storing a subsequent page fails. Never
+      // advance a cursor before the last page is durable. Replaying a partial
+      // write is idempotent because posts use their original X IDs.
+      await state.set({version: s.version, months: s.months}, {merge: true});
+      try {
+        for (let i = 0; i < added.length; i += 400) {
+          const b = d.batch();
+          for (const p of added.slice(i, i + 400)) b.set(d.collection('ceo_x_posts').doc(p.id), p);
+          if (i + 400 >= added.length) b.set(state, rest);
+          await b.commit();
+        }
+      } catch (error) {
+        cache = null;
+        throw error;
       }
       if (cache) for (const p of added) cache.posts[p.id] = p;
     },

@@ -1,0 +1,205 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createTextRuntime,TEXT_PROJECT} from './textRuntime.mjs';
+import {publicSummaryLibrary} from './library.mjs';
+import {PUBLIC_CHANNEL_ID} from './publicChannel.mjs';
+import {PROGRAMMES,usesYouTubeUiCaptions} from './programmes.mjs';
+
+const HOUR=3600000;
+const START=Date.parse('2026-12-22T09:00:00+09:00');
+const segments=Array.from({length:20},(_,i)=>({start:i*60,text:'조사한 수요가 늘어났다 '+i}));
+const captions={status:'ok',segments};
+const unavailable={status:'unavailable'};
+const result={items:[0,1,2].map(segment=>({
+  text:segments[segment].text,kind:'outlook',speaker:'출연자',segment,quote:segments[segment].text,
+}))};
+function episode(programme='economyreader',index=0) {
+  const title={wallstreet:'월가 뉴스레터',bullbear:'홍장원의 불앤베어',crypto:'크립토 PLUS'}[programme] || '시장 전망';
+  return {id:'flowTest'+String(index).padStart(3,'0'),channelId:PROGRAMMES.find(p=>p.id===programme).channelId,
+    title,description:'',publishedAt:START-300000,durationSeconds:1200,isShort:false,isRebroadcast:false,
+    visibility:'public',status:'completed',discoveryMethod:'youtube_uploads_api'};
+}
+
+// Every run starts a fresh worker from the last durable save. A mutation of an
+// in-memory row is insufficient to pass the restart and deduplication checks.
+function harness(uploads=[episode()]) {
+  let time=START,state={version:1,videos:{},budgets:{}};
+  const calls={discovery:0,reconciliation:0,verify:[],script:[],direct:[],billable:[],summary:[],telegram:0,ceo:0};
+  const saved=[];
+  const paid=name=>async()=>{calls.billable.push(name);throw Error('unexpected_external_request');};
+  const deps={
+    clock:()=>time,
+    config:{enabled:true,projectId:TEXT_PROJECT,paidFallback:false,activatedAt:START-45*24*HOUR,
+      recipient:PUBLIC_CHANNEL_ID,deliveryApproved:true,deliveryMode:'immediate',
+      dailyCheckTimes:['03:00','09:00','15:00','21:00'],summaryApproved:true,combinedTokenCapVerified:true,
+      summaryReservationMicros:100,dailySummaryMicros:2000,monthlySummaryMicros:5000,
+      captionPipeline:true,speech:{enabled:true},vidiqApproved:true,supadataApproved:true,
+      supadataOrganizationId:'org',supadataRollingBudget:true,supadataCycleLimit:90,supadataDailyLimit:6},
+    store:{exclusive:async fn=>{
+      const working=structuredClone(state);
+      return fn(working,async()=>{state=structuredClone(working);saved.push(state);});
+    }},
+    discovery:{list:async channel=>{calls.discovery++;return uploads.filter(v=>v.channelId===channel);}},
+    reconciliationDiscovery:{list:async channel=>{calls.reconciliation++;return uploads.filter(v=>v.channelId===channel);}},
+    verifyDiscoveredVideo:async v=>{calls.verify.push(v.id);return uploads.find(u=>u.id===v.id);},
+    publicCaptions:{
+      script:async v=>{calls.script.push(v.id);return captions;},
+      direct:async v=>{calls.direct.push(v.id);return captions;},
+    },
+    captions:{balance:paid('vidiq.balance'),get:paid('vidiq.get')},
+    supadata:{balance:paid('supadata.balance'),get:paid('supadata.get')},
+    speech:{run:paid('speech')},
+    summarizer:{summarize:async({video})=>{calls.summary.push(video.id);return result;}},
+    telegram:{send:async()=>{calls.telegram++;return {status:'sent',messageId:'1'};}},
+    ceoDiscovery:{list:async()=>{calls.ceo++;return [];}},
+  };
+  return {deps,calls,saved,get state(){return state;},at:hours=>{time=START+hours*HOUR;},
+    regular:()=>createTextRuntime(deps).run(),retry:()=>createTextRuntime(deps).run({retryOnly:true})};
+}
+
+for (const {id} of PROGRAMMES) {
+  test('shared caption flow publishes '+id+' exactly once using a free script',async()=>{
+    const v=episode(id),x=harness([v]);
+    await x.regular();
+    await x.regular();
+    x.at(0.5);await x.retry();
+    x.at(6);await x.regular();
+    assert.deepEqual(x.calls.script,[v.id]);
+    assert.deepEqual(x.calls.direct,[]);
+    assert.deepEqual(x.calls.billable,[]);
+    assert.deepEqual(x.calls.summary,[v.id]);
+    const row=x.state.videos[v.id];
+    assert.deepEqual(row.transcript,segments);
+    assert.equal(row.stage,'sent');
+    assert.equal(x.calls.telegram,usesYouTubeUiCaptions(id)?0:1);
+    if (usesYouTubeUiCaptions(id)) assert.ok(row.parts.every(p=>p.webOnly));
+    const videos=publicSummaryLibrary(x.state).videos;
+    assert.equal(videos.length,1);
+    assert.deepEqual(videos[0].programmes,[id]);
+    assert.equal(videos[0].id,v.id);
+    assert.ok(!('transcript' in videos[0]));
+  });
+}
+
+test('a half-hour retry fetches only due work, stores captions before summarizing and deduplicates the slot',async()=>{
+  const v=episode(), x=harness([v]);
+  const {calls}=x;
+  x.deps.publicCaptions.script=async video=>{calls.script.push(video.id);return unavailable;};
+  x.deps.publicCaptions.direct=async video=>{calls.direct.push(video.id);return calls.direct.length===1?unavailable:captions;};
+  await x.regular();
+  assert.equal(x.state.videos[v.id].stage,'text_waiting');
+  assert.deepEqual(calls.summary,[]);
+  const listCalls=[calls.discovery,calls.reconciliation];
+  x.at(0.5);await x.retry();await x.retry();
+  x.at(1);await x.retry();
+  assert.deepEqual(calls.script,[v.id,v.id]);
+  assert.deepEqual(calls.direct,[v.id,v.id]);
+  assert.deepEqual([calls.discovery,calls.reconciliation],listCalls);
+  assert.equal(calls.ceo,0);
+  assert.deepEqual(calls.billable,[]);
+  assert.equal(calls.telegram,0);
+  assert.deepEqual(calls.summary,[v.id]);
+  assert.ok(x.saved.some(s=>s.videos[v.id]?.transcript && !s.videos[v.id].parts));
+  assert.deepEqual(x.state.videos[v.id].transcript,segments);
+  assert.equal(publicSummaryLibrary(x.state).videos[0].id,v.id);
+});
+
+test('failed identity and regular-video checks never call a transcript, speech, summary or delivery provider',async()=>{
+  const v=episode();
+  for (const metadata of [null,{...v,channelId:'wrong'},{...v,id:'badVideo123'},{...v,isShort:true},
+    {...v,status:'live'},{...v,visibility:'private'}]) {
+    const x=harness([v]);
+    x.deps.verifyDiscoveredVideo=async()=>metadata;
+    await x.regular();
+    x.at(0.5);await x.retry();
+    assert.deepEqual(x.calls.script,[]);
+    assert.deepEqual(x.calls.direct,[]);
+    assert.deepEqual(x.calls.billable,[]);
+    assert.deepEqual(x.calls.summary,[]);
+    assert.equal(x.calls.telegram,0);
+    assert.equal(publicSummaryLibrary(x.state).videos.length,0);
+  }
+});
+
+test('restart with a stored transcript and exhausted summary budget never refetches the captions',async()=>{
+  const v=episode(),x=harness([v]);
+  x.deps.config.dailySummaryMicros=50;
+  await x.regular();
+  assert.deepEqual(x.calls.script,[v.id]);
+  assert.deepEqual(x.state.videos[v.id].transcript,segments);
+  assert.deepEqual(x.calls.summary,[]);
+  x.deps.config.dailySummaryMicros=2000;
+  x.at(6);await x.regular();
+  x.at(12);await x.regular();
+  assert.deepEqual(x.calls.summary,[v.id]);
+  assert.deepEqual(x.calls.script,[v.id]);
+  assert.deepEqual(x.calls.billable,[]);
+  assert.equal(x.calls.telegram,0);
+});
+
+test('retry clock never sends Telegram for the newsletter, even with a queued digest ready',async()=>{
+  const v=episode('wallstreet'),x=harness([v]);
+  x.deps.publicCaptions.script=async video=>{x.calls.script.push(video.id);return x.calls.script.length===1?unavailable:captions;};
+  x.deps.publicCaptions.direct=async()=>unavailable;
+  await x.regular();
+  x.at(0.5);await x.retry();await x.retry();
+  x.at(1);await x.retry();
+  assert.equal(x.calls.telegram,0);
+  assert.deepEqual(x.calls.summary,[v.id]);
+  x.at(6);await x.regular();
+  x.at(12);await x.regular();
+  assert.equal(x.calls.telegram,1);
+  assert.deepEqual(x.calls.summary,[v.id]);
+});
+
+test('uncertain Supadata and vidIQ calls are never replayed after restart; free recovery remains eligible',async()=>{
+  const v=episode(),x=harness([v]);
+  const {calls}=x;
+  x.deps.publicCaptions.script=async()=>unavailable;
+  x.deps.publicCaptions.direct=async()=>unavailable;
+  x.deps.supadata.balance=async()=>({organizationId:'org',maximum:100,remaining:85});
+  x.deps.captions.balance=async()=>({type:'limited',maxRenewableCredits:150,renewableCredits:110,
+    renewableResetsAt:new Date(START+7*24*HOUR).toISOString()});
+  x.deps.speech.run=async({r,save})=>{
+    calls.billable.push('speech');
+    r.speech={status:'closed'};await save();return unavailable;
+  };
+  await x.regular();
+  x.at(0.5);await x.retry();
+  assert.deepEqual(calls.billable,[]);
+  x.at(1);await x.retry();await x.retry();
+  assert.deepEqual(calls.billable,['supadata.get']);
+  x.at(3);await x.retry();
+  assert.deepEqual(calls.billable,['supadata.get','vidiq.get']);
+  x.at(6);await x.regular();await x.regular();
+  assert.deepEqual(calls.billable,['supadata.get','vidiq.get','speech']);
+  x.deps.publicCaptions.script=async()=>captions;
+  x.at(12);await x.regular();
+  x.at(24);await x.regular();
+  assert.deepEqual(calls.billable,['supadata.get','vidiq.get','speech']);
+  assert.deepEqual(calls.summary,[v.id]);
+  assert.equal(calls.telegram,0);
+  assert.equal(x.state.supadata.used,1);
+  assert.equal(x.state.vidiq.used,5);
+  assert.equal(publicSummaryLibrary(x.state).videos[0].id,v.id);
+});
+
+test('one retry slot caps due caption work at four and generation at one, even after restart',async()=>{
+  const videos=Array.from({length:6},(_,i)=>episode('economyreader',i));
+  const x=harness(videos);
+  for (const v of videos) x.state.videos[v.id]={video:v,programmes:['economyreader'],stage:'text_waiting',
+    firstSeen:START,recipient:PUBLIC_CHANNEL_ID,hold:'free_caption_wait'};
+  x.at(0.5);await x.retry();await x.retry();
+  assert.equal(x.calls.discovery,0);
+  assert.equal(x.calls.reconciliation,0);
+  assert.equal(x.calls.ceo,0);
+  assert.equal(x.calls.telegram,0);
+  assert.equal(x.calls.script.length,4);
+  assert.equal(x.calls.summary.length,1);
+  assert.equal(Object.values(x.state.videos).filter(r=>r.transcript).length,4);
+  for(let k=2;k<=7;k++){x.at(k/2);await x.retry();}
+  assert.equal(x.calls.script.length,6);
+  assert.equal(x.calls.summary.length,6);
+  assert.equal(new Set(x.calls.summary).size,6);
+  assert.equal(publicSummaryLibrary(x.state).videos.length,6);
+});

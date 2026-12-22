@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collectXPosts, emptyXState, xPostStatements, X_ACCOUNTS, XState, XPost, recentSinceId } from './xPosts';
+import { collectXPosts, emptyXState, firestoreXStore, xPostStatements, X_ACCOUNTS, XState, XPost, recentSinceId } from './xPosts';
 import { headlineContents, parseHeadlineOutput } from './koHeadlines';
 
 function memStore() {
@@ -9,6 +9,64 @@ function memStore() {
 }
 const NOW = Date.parse('2026-11-07T00:00:00Z');
 const snowflake=(time:number)=>(BigInt(time-1288834974657)<<22n).toString();
+
+test('X collection avoids paid calls while the cost ledger is offline', async () => {
+  const store = firestoreXStore(() => null);
+  assert.deepEqual(await store.read(), emptyXState());
+  let calls = 0;
+  await assert.rejects(collectXPosts({
+    token: 't', store, now: () => NOW, deadline: NOW + 60_000,
+    fetchImpl: async () => { calls++; throw Error('unexpected_network'); },
+  }), /firestore_unavailable/);
+  assert.equal(calls, 0);
+});
+
+test('X cursor commits with final post page, partial writes keep cost and recover by ID', async () => {
+  const docs = new Map<string, any>();
+  let batches = 0;
+  const db = {
+    collection: (name: string) => ({
+      doc: (id: string) => ({
+        id,
+        get: async () => ({exists: docs.has(id), data: () => structuredClone(docs.get(id))}),
+        set: async (value: any, options?: {merge: boolean}) =>
+          docs.set(id, options?.merge ? {...docs.get(id), ...structuredClone(value)} : structuredClone(value)),
+      }),
+      get: async () => {
+        assert.equal(name, 'ceo_x_posts');
+        return [...docs.keys()].filter(id => id !== 'state').map(id => ({data: () => docs.get(id)}));
+      },
+    }),
+    batch: () => {
+      const staged = new Map<string, any>();
+      return {
+        set: (ref: {id:string}, value: any) => staged.set(ref.id, structuredClone(value)),
+        commit: async () => {
+          if (++batches === 2) throw Error('interrupted final page');
+          for (const [id,value] of staged) docs.set(id, value);
+        },
+      };
+    },
+  };
+  const store = firestoreXStore(() => db);
+  const state = await store.read();
+  state.accounts.test = {newestId: '0'};
+  await store.write(state, []);
+  state.accounts.test.newestId = '401';
+  state.months['2026-11'] = {usd: 2.005};
+  const posts = Array.from({length: 401}, (_,i) => ({id: String(i+1), username: 'test', personId: 'test',
+    companyId: 'example', text: 'example', createdAt: new Date(NOW).toISOString()}));
+  await assert.rejects(store.write(state,posts),/interrupted final page/);
+  const partial = await store.read();
+  assert.equal(partial.accounts.test.newestId,'0');
+  assert.equal(partial.months['2026-11'].usd,2.005);
+  assert.equal(Object.keys(partial.posts).length,400);
+  await store.write(state,posts);
+  const completed = await store.read();
+  assert.equal(completed.accounts.test.newestId,'401');
+  assert.equal(Object.keys(completed.posts).length,401);
+  await assert.rejects(firestoreXStore(() => null).write(state,[]),/firestore_unavailable/);
+});
 
 test('recent search omits expired, near-boundary, malformed and future cursors',()=>{
  assert.equal(recentSinceId(snowflake(NOW-86400000),NOW),snowflake(NOW-86400000));

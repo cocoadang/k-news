@@ -1,4 +1,6 @@
 import test, {type TestContext} from 'node:test';
+import Parser from 'rss-parser';
+import { collectNewArticles } from './collector';
 import { getCollectionSlot } from './collectionSchedule';
 import assert from 'node:assert';
 import crypto from 'node:crypto';
@@ -2573,3 +2575,41 @@ async function runMonitoringAndDedupTests(t: TestContext) {
 }
 
 test('Monitoring and deduplication policies', runMonitoringAndDedupTests);
+
+test('RSS isolates bad dates and failed feeds, and only reserves a title when accepted', async t => {
+  const title = 'Tesla reports quarterly earnings and revenue';
+  const date = '2026-12-22T00:00:00.000Z';
+  const valid = {title, link:'https://example.org/news/valid', isoDate:date};
+  let calls = 0;
+  t.mock.method(Parser.prototype, 'parseURL', async () => {
+    const n = ++calls;
+    if (n === 1) return {items: [
+      {title:'Tesla releases quarterly outlook', link:'https://example.org/news/bad-date', pubDate:'not a date'},
+      {...valid, link:'https://example.org/news/already-processed'},
+      {...valid, pubDate:'invalid', isoDate:date},
+    ]};
+    if (n === 2) throw Error('unreachable');
+    return {items: [valid]};
+  });
+  t.mock.method(db, 'getCompanies', () => [{...INITIAL_COMPANIES.find(c => c.id === 'tsla')!, enabled:true}]);
+  t.mock.method(db, 'isArticleProcessed', (link:string) => link.endsWith('already-processed'));
+  const writes = t.mock.method(db, 'addRawArticles', async () => {});
+  const warnings: Record<string,unknown>[] = [];
+  t.mock.method(db, 'addLog', (_module:string, level:string, _message:string, details?:Record<string,unknown>) => {
+    if (level === 'warn' && details) warnings.push(details);
+  });
+  const cloud = t.mock.method(firestoreRepo, 'isArticleProcessed', async () => false);
+  _setIsFirestoreAvailableForTesting(true, {});
+  try {
+    const result = await collectNewArticles();
+    assert.ok(calls >= 3);
+    assert.equal(result.newRelevantArticles.length, 1);
+    assert.equal(result.newRelevantArticles[0].link,valid.link);
+    assert.equal(result.newRelevantArticles[0].publishedAt,date);
+    assert.equal(cloud.mock.callCount(),1);
+    assert.equal(writes.mock.callCount(),1);
+    const details = warnings[0];
+    assert.equal(details?.malformed,1);
+    assert.ok(Array.isArray(details?.failedFeeds) && details.failedFeeds.length === 1);
+  } finally { _setIsFirestoreAvailableForTesting(false); }
+});

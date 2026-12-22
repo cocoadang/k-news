@@ -1,7 +1,7 @@
 import Parser from 'rss-parser';
 import { RawArticle, CompanyProfile } from './types';
 import { db } from './db';
-import { firestoreRepo, getIsFirestoreAvailable, computeUrlHash, computeNormalizedTitle } from './firestore';
+import { firestoreRepo, getIsFirestoreAvailable, computeNormalizedTitle } from './firestore';
 import { OFFICIAL_AND_REGULATORY_FEEDS, getCompanyOfficialQueries, evaluateSourceTier } from './sources';
 import { isNoiseNewsArticle, classifyNoiseBySource } from './newsNoiseFilter';
 import { newsCompanyMatchesText, US_MARKET_CAP_SNAPSHOT } from '../shared/marketCapCompanies';
@@ -30,6 +30,7 @@ export function getCredibilityScore(sourceName: string, url: string = ''): numbe
 
 // Clean HTML tags and formatting
 function cleanHtmlText(text: string = ''): string {
+  if (typeof text !== 'string') return '';
   return text
     .replace(/<[^>]*>?/gm, ' ')
     .replace(/&nbsp;/g, ' ')
@@ -460,6 +461,9 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
   const feeds = buildDynamicFeedList(enabledCompanies);
   const newRelevantArticles: RawArticle[] = [];
   const seenThisCycle = new Set<string>();
+  const processedByLink = new Map<string, Promise<boolean>>();
+  const failedFeeds: string[] = [];
+  let malformed = 0;
   let totalFetched = 0;
 
   db.addLog(
@@ -475,24 +479,29 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
       totalFetched += items.length;
 
       for (const item of items) {
-        const rawTitle = item.title || '';
-        const link = item.link || item.guid || '';
-        if (!rawTitle || !link) continue;
+        const rawTitle = item?.title;
+        const link = item?.link || item?.guid;
+        if (typeof rawTitle !== 'string' || !rawTitle.trim() || typeof link !== 'string' || !link.trim()) {
+          malformed++;
+          continue;
+        }
 
         const { cleanTitle, sourceName } = extractSourceFromTitle(rawTitle, feed.name);
         const snippet = cleanHtmlText(item.contentSnippet || item.content || item.summary || '');
-        const pubDate = item.pubDate || item.isoDate || new Date().toISOString();
+        // A malformed timestamp must neither hide later articles in the feed
+        // nor turn an explicitly dated old article into a fresh one.
+        const dates = [item.pubDate, item.isoDate].filter(Boolean);
+        const published = dates.length
+          ? dates.map(d => typeof d === 'string' ? Date.parse(d) : NaN).find(Number.isFinite)
+          : Date.now();
+        if (published === undefined) { malformed++; continue; }
 
         // 1. In-cycle deduplication (prevent duplicate entries across parallel feeds in the same run)
         const normalizedLink = link.split('?')[0].trim().toLowerCase().replace(/\/+$/, '');
         const normalizedTitle = computeNormalizedTitle(cleanTitle);
-        if (seenThisCycle.has(normalizedLink) || (normalizedTitle.length > 5 && seenThisCycle.has(normalizedTitle))) {
-          continue;
-        }
-        seenThisCycle.add(normalizedLink);
-        if (normalizedTitle.length > 5) {
-          seenThisCycle.add(normalizedTitle);
-        }
+        const seen = () => seenThisCycle.has(normalizedLink) ||
+          (normalizedTitle.length > 5 && seenThisCycle.has(normalizedTitle));
+        if (seen()) continue;
 
         // 2. Check Local DB Cache
         if (db.isArticleProcessed(link, cleanTitle)) {
@@ -502,7 +511,11 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
         // 3. Check Cloud Firestore Permanent Duplicate Index
         if (getIsFirestoreAvailable()) {
           try {
-            const isProcessedInCloud = await firestoreRepo.isArticleProcessed(link, cleanTitle);
+            // The permanent index is keyed only by URL. Share concurrent reads
+            // without blocking a second, usable copy if this one is rejected.
+            const check = processedByLink.get(normalizedLink) ?? firestoreRepo.isArticleProcessed(link, cleanTitle);
+            processedByLink.set(normalizedLink, check);
+            const isProcessedInCloud = await check;
             if (isProcessedInCloud) {
               continue;
             }
@@ -569,7 +582,7 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
           title: cleanTitle,
           link,
           source: sourceName,
-          publishedAt: new Date(pubDate).toISOString(),
+          publishedAt: new Date(published).toISOString(),
           snippet: snippet.slice(0, 700),
           content: cleanHtmlText(item.content || snippet),
           firstSeenAt: new Date().toISOString(),
@@ -581,14 +594,23 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
           detectedOriginalSource: evaluation.detectedOriginalSource,
         };
 
+        // Claim only accepted articles, after all async reads and filters.
+        if (seen()) continue;
+        seenThisCycle.add(normalizedLink);
+        if (normalizedTitle.length > 5) seenThisCycle.add(normalizedTitle);
         newRelevantArticles.push(rawArticle);
       }
     } catch (err: unknown) {
-      // Gracefully handle RSS timeout/offline
+      failedFeeds.push(feed.name);
     }
   });
 
   await Promise.allSettled(feedPromises);
+  if (failedFeeds.length || malformed) {
+    db.addLog('Collector', failedFeeds.length === feeds.length ? 'error' : 'warn',
+      `[RSS] 피드 실패 ${failedFeeds.length}/${feeds.length}곳 · 잘못된 기사 형식 ${malformed}건`,
+      {failedFeeds: failedFeeds.sort().slice(0, 10), malformed});
+  }
 
   // Store new raw articles in DB & Firestore
   if (newRelevantArticles.length > 0) {

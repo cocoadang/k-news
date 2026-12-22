@@ -20,8 +20,8 @@ export const wallstreetConfig=Object.freeze({enabled,intervalMs:null,activatedAt
     // failure may correct at the next schedule, inside the original video/day/month caps.
   automaticSummaryRetries:false,
   automaticSummaryRetryOnce:true,
-  // One verified regular upload per scheduled run, sharing the free native-caption budget.
-  kimDanteNativeCaptions:enabled,
+  captionPipeline:enabled,
+  speech:Object.freeze({enabled,rollingCredits:40,dailyJobs:1}),
   fastLaneEnabled:process.env.KNEWS_YOUTUBE_FAST_LANE_ENABLED==='true',
   fastPilotEndsAt:parseFastPilotDeadline(process.env.KNEWS_YOUTUBE_FAST_PILOT_ENDS_AT_MS),
   dailyCheckTimes:Object.freeze(['03:00','09:00','15:00','21:00']),scheduleTimeZone:'Asia/Seoul',

@@ -1,0 +1,188 @@
+import {decodeEntities} from '../ceo/htmlText.ts';
+import {validateTranscript} from './core.mjs';
+
+const ORIGIN = 'https://www.youtube.com';
+const PANEL = 'engagement-panel-searchable-transcript';
+const SCRIPT_PATH = '/youtubei/v1/get_transcript';
+const MIB = 1024 * 1024;
+const unavailable = reason => ({status:'unavailable',reason});
+
+// Public, anonymous requests only. Limit both the advertised and decoded size,
+// including when the server compresses the response. Never persist page data.
+async function read(fetcher,url,signal,types,limit,body) {
+  const response = await fetcher(url, {
+    credentials:'omit', redirect:'error', signal,
+    headers:{'Accept-Language':'ko-KR,ko;q=0.9', ...(body ? {'Content-Type':'application/json'} : {})},
+    ...(body ? {method:'POST',body:JSON.stringify(body)} : {}),
+  });
+  if (response.status !== 200 || response.redirected || (response.url && response.url !== url) ||
+      !types.test(response.headers.get('content-type') || '') ||
+      Number(response.headers.get('content-length')) > limit) {
+    await response.body?.cancel();
+    return null;
+  }
+  let size = 0;
+  const pieces = [];
+  for await (const bytes of response.body) {
+    size += bytes.byteLength;
+    if (size > limit) return null;
+    pieces.push(bytes);
+  }
+  return Buffer.concat(pieces).toString('utf8');
+}
+
+// Parse a literal assignment only. Never evaluate JavaScript from a watch page.
+function initial(page,name) {
+  const hit = new RegExp('\\bvar\\s+' + name + '\\s*=\\s*(?=\\{)').exec(page);
+  if (!hit) return null;
+  const start = hit.index + hit[0].length;
+  let depth = 0, quoted = false;
+  for (let i=start;i<page.length;i++) {
+    const c = page[i];
+    if (quoted && c === '\\') { i++; continue; }
+    if (c === '"') quoted = !quoted;
+    if (quoted) continue;
+    if (c === '{') depth++;
+    if (c === '}' && --depth === 0) return JSON.parse(page.slice(start,i+1));
+  }
+  return null;
+}
+
+function panelFrom(content) {
+  const panels = content?.engagementPanels;
+  if (!Array.isArray(panels)) return null;
+  return panels.find(p=>p?.engagementPanelSectionListRenderer?.targetId===PANEL)
+    ?.engagementPanelSectionListRenderer?.content;
+}
+
+function transcriptRows(content) {
+  const list = content?.transcriptRenderer?.content?.transcriptSearchPanelRenderer?.body
+    ?.transcriptSegmentListRenderer?.initialSegments;
+  if (!Array.isArray(list)) return [];
+  const segments = [];
+  for (const row of list) {
+    if (row?.transcriptSectionHeaderRenderer) continue;
+    const item = row?.transcriptSegmentRenderer ?? row?.transcriptSegmentViewModel;
+    if (!item || !/^\d{1,9}$/.test(String(item.startMs))) return [];
+    const snippet = item.snippet ?? item.text;
+    const text = snippet?.runs?.map(r=>r.text).join('') ?? snippet?.simpleText ?? snippet?.content;
+    if (typeof text !== 'string' || !text.trim()) return [];
+    segments.push({start:Number(item.startMs)/1000,text:text.trim()});
+  }
+  return segments;
+}
+
+function nativeTrack(tracks,videoId) {
+  if (!Array.isArray(tracks)) return null;
+  const valid = tracks.filter(t=>/^ko(?:-KR)?$/i.test(t?.languageCode) &&
+    typeof t.baseUrl==='string' && t.baseUrl.length <= 8192);
+  for (const t of valid.sort((a,b)=>Number(a.kind==='asr')-Number(b.kind==='asr'))) {
+    let u;
+    try { u = new URL(t.baseUrl); } catch { continue; }
+    if (u.origin !== ORIGIN || u.pathname !== '/api/timedtext' || u.username || u.password || u.hash ||
+        u.searchParams.getAll('v').length !== 1 || u.searchParams.get('v') !== videoId ||
+        u.searchParams.getAll('lang').length !== 1 || u.searchParams.get('lang') !== t.languageCode ||
+        u.searchParams.has('tlang')) continue;
+    return u.href;
+  }
+  return null;
+}
+
+async function watch(fetcher,v,signal) {
+  const html = await read(fetcher,ORIGIN+'/watch?v='+v.id+'&hl=ko',signal,/^text\/html\b/i,4*MIB);
+  if (!html) return null;
+  const player = initial(html,'ytInitialPlayerResponse');
+  const d = player?.videoDetails;
+  if (player?.playabilityStatus?.status !== 'OK' || d?.videoId !== v.id || d.channelId !== v.channelId ||
+      d.isLive || d.isLiveContent || d.isPrivate || d.isUpcoming ||
+      !Number.isFinite(Number(d.lengthSeconds)) || Math.abs(Number(d.lengthSeconds)-v.durationSeconds)>2) return null;
+  const track = nativeTrack(player.captions?.playerCaptionsTracklistRenderer?.captionTracks,v.id);
+  const version = /"INNERTUBE_CLIENT_VERSION"\s*:\s*"([0-9.]{3,40})"/.exec(html)?.[1];
+  let content;
+  try {
+    const data = initial(html,'ytInitialData');
+    const id = data?.currentVideoEndpoint?.watchEndpoint?.videoId;
+    if (!id || id === v.id) content = panelFrom(data);
+  } catch { /* A malformed script panel need not block the verified direct track. */ }
+  return {track,version,content};
+}
+
+async function scriptRows(fetcher,page,signal,videoId) {
+  const embedded = transcriptRows(page.content);
+  if (embedded.length) return embedded;
+  // Follow the exact public "Show transcript" continuation exposed by this
+  // page. No account, API key, cookies, or alternate player client.
+  const ep = page.content?.continuationItemRenderer?.continuationEndpoint;
+  const cmd = ep?.commandMetadata?.webCommandMetadata;
+  const params = ep?.getTranscriptEndpoint?.params;
+  if (cmd?.apiUrl !== SCRIPT_PATH || cmd.sendPost !== true || !page.version ||
+      typeof params !== 'string' || !params.length || params.length > 8192 ||
+      (ep.getTranscriptEndpoint.videoId && ep.getTranscriptEndpoint.videoId !== videoId)) return [];
+  const raw = await read(fetcher,ORIGIN+SCRIPT_PATH,signal,/^application\/json\b/i,3*MIB,{
+    context:{client:{clientName:'WEB',clientVersion:page.version,hl:'ko'}}, params,
+  });
+  if (!raw) return [];
+  const payload = JSON.parse(raw);
+  if (payload.videoId && payload.videoId !== videoId) return [];
+  for (const a of payload.actions ?? []) {
+    const update = a?.updateEngagementPanelAction;
+    if (!update || (update.targetId && update.targetId !== PANEL)) continue;
+    const rows = transcriptRows(update.content);
+    if (rows.length) return rows;
+  }
+  return [];
+}
+
+function directRows(raw) {
+  if (!raw) return [];
+  if (raw.trimStart().startsWith('{')) {
+    const events = JSON.parse(raw).events;
+    if (!Array.isArray(events)) return [];
+    return events.filter(e=>e?.segs).map(e=>{
+      if (!Number.isFinite(e.tStartMs)) throw Error('caption_time');
+      const text = e.segs.map(s=>s.utf8).join('').trim();
+      return {start:e.tStartMs/1000,text};
+    }).filter(s=>s.text);
+  }
+  // Standard timed-text XML contains plain, entity-escaped text. Refuse
+  // alternate markup and malformed rows instead of publishing partial text.
+  if (!/<transcript(?:\s[^>]*)?>/.test(raw) || !/<\/transcript>\s*$/.test(raw) || /<!DOCTYPE/i.test(raw)) return [];
+  const rows = [];
+  for (const row of raw.matchAll(/<text\b([^>]*)>([^<]*)<\/text>/g)) {
+    const time = /\bstart="(\d+(?:\.\d+)?)"/.exec(row[1])?.[1];
+    if (!time) return [];
+    rows.push({start:Number(time),text:decodeEntities(row[2]).trim()});
+  }
+  return rows.length===(raw.match(/<text\b/g)||[]).length ? rows : [];
+}
+
+export function createPublicCaptions({fetcher=fetch}={}) {
+  // Reuse just the immediately preceding lookup for the second free stage.
+  // The cache holds no account state and is never persisted to Firestore.
+  let previous;
+  async function acquire(video,method) {
+    if (!/^[\w-]{11}$/.test(video?.id||'') || !/^UC[\w-]{22}$/.test(video?.channelId||'') ||
+        !Number.isFinite(video?.durationSeconds) || video.durationSeconds<=180 ||
+        video.isShort || video.isRebroadcast || (video.visibility && video.visibility!=='public') ||
+        (video.status && video.status!=='completed')) return unavailable('invalid_video');
+    const signal = AbortSignal.timeout(6000);
+    const key = video.channelId+':'+video.id+':'+video.durationSeconds;
+    try {
+      const cached = method==='direct' && previous?.key===key && Date.now()-previous.at<30000;
+      const page = cached ? previous.page : await watch(fetcher,video,signal);
+      previous = method==='script' ? {key,page,at:Date.now()} : null;
+      if (!page) return unavailable('watch_unverified');
+      if (method==='direct' && !page.track) return unavailable('track_unavailable');
+      const segments = method==='script' ? await scriptRows(fetcher,page,signal,video.id)
+        : directRows(await read(fetcher,page.track,signal,/^(?:text\/(?:xml|plain)|application\/(?:xml|json))\b/i,3*MIB));
+      if (!segments.length) return unavailable(method==='script'?'script_unavailable':'track_unavailable');
+      validateTranscript(segments,video);
+      if (segments.length<20 || segments[0].start>90 || segments.at(-1).start<video.durationSeconds-90 ||
+          !segments.some(s=>/[가-힣]/.test(s.text))) return unavailable('incomplete_korean_captions');
+      return {status:'ok',segments};
+    } catch {
+      return unavailable(signal.aborted?'public_timeout':'public_unavailable');
+    }
+  }
+  return {script:video=>acquire(video,'script'),direct:video=>acquire(video,'direct')};
+}

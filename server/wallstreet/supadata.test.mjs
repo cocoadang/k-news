@@ -55,3 +55,75 @@ test('rolling Supadata budget keeps legacy reservations and accepts renewed cred
  assert.equal(s.supadata.used,2);
  assert.throws(()=>reserveSupadata(s,{...balance,organizationId:'wrong'},start+31*day,c));
 });
+
+const billedResponse=(data,status,header)=>({...response(data,status),headers:{get:name=>name==='x-billable-requests'?header:null}});
+const testProvider=(fetcher,extra={})=>createSupadataProvider({apiKey:'test',organizationId:'expected',approved:true,fetcher,...extra});
+const transcript={lang:'ko-KR',content:[{offset:1250,duration:1000,text:'자막'}]};
+
+test('native 202 persists a safe job identity and subsequent status GETs never resubmit a video',async()=>{
+  const calls=[];
+  const replies=[billedResponse({jobId:'job-123'},202,'1'),billedResponse({status:'queued'},200,'0'),
+    billedResponse({status:'active'},200,'0'),billedResponse({status:'completed',...transcript},200,'0')];
+  const p=testProvider(async(url,options)=>{calls.push([url,options]);return replies.shift();});
+  const receipt=await p.get('IggP39LRnT8');
+  assert.deepEqual(receipt,{status:'pending',jobId:'job-123',billed:1});
+  for(let i=0;i<2;i++)assert.deepEqual(await p.poll(receipt.jobId),{status:'pending',jobId:'job-123',billed:0});
+  assert.deepEqual(await p.poll(receipt.jobId),{status:'ok',segments:[{start:1.25,text:'자막'}],billed:0});
+  assert.equal(calls.length,4);
+  for (const [url,options] of calls.slice(1)){
+    assert.equal(url,'https://api.supadata.ai/v1/transcript/job-123');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.method,'GET');
+  }
+});
+
+test('transient poll failures stay pending, terminal and malformed jobs do not become captions',async()=>{
+  const replies=[new Error('offline'),response({},429),response({},503),response({status:'failed'},200),
+    response({},404),response({status:'completed',...transcript,lang:'en'},200),
+    response({status:'completed',...transcript,jobId:'wrong'},200),
+    response({status:'completed',...transcript,content:[{offset:-1,text:'x',duration:1}]},200)];
+  const p=testProvider(async()=>{const r=replies.shift();if(r instanceof Error)throw r;return r;});
+  for(let i=0;i<3;i++)assert.equal((await p.poll('job_abc')).status,'pending');
+  for(let i=0;i<5;i++)assert.equal((await p.poll('job_abc')).status,'unavailable');
+  assert.equal(replies.length,0);
+});
+
+test('no path injection or unsafe job ID reuse, same transcript language checks for native and job',async()=>{
+  let calls=0;
+  const p=testProvider(async()=>{calls++;return response({jobId:'../me'},202);});
+  for(const id of ['../me','x?key=1','q#extra','a'.repeat(121),false,''])await assert.rejects(p.poll(id),/supadata_job_id/);
+  assert.equal(calls,0);
+  assert.equal((await p.get('IggP39LRnT8')).status,'unavailable');
+  const english=testProvider(async()=>response({status:'completed',...transcript,lang:'en-US'}));
+  assert.equal((await english.poll('job',{lang:'en'})).status,'ok');
+  assert.equal((await english.poll('job',{lang:'ko'})).status,'unavailable');
+});
+
+test('unknown billing is distinct from zero and an unavailable YouTube transcript still reserves one',async()=>{
+  for(const [status,header,expected] of [[206,null,1],[206,'0',1],[206,'1',1],[429,'0',0],[500,'1',1],
+    [500,null,undefined],[429,'',undefined],[429,' 0',undefined],[500,'0,1',undefined],[500,'1.5',undefined],
+    [500,'+0',undefined],[500,'000',undefined],[500,'999999999999999999',undefined]]){
+    const p=testProvider(async()=>billedResponse({},status,header));
+    const r=await p.get('IggP39LRnT8');
+    assert.equal(r.status,'unavailable');
+    assert.equal(r.billed,expected);
+  }
+  const broken=testProvider(async()=>billedResponse({},200,'1'));
+  await assert.rejects(broken.get('IggP39LRnT8'),e=>e.billed===1);
+  const ok=testProvider(async()=>billedResponse(transcript,200,'1'));
+  assert.equal((await ok.get('IggP39LRnT8')).billed,1);
+});
+
+test('one provider spaces concurrent balance, native and poll calls across a failed request',async()=>{
+  const started=[];
+  const p=testProvider(async url=>{
+    started.push(Date.now());
+    if(url.endsWith('/me'))return response({organizationId:'expected',plan:'free',maxCredits:100,usedCredits:10});
+    if(url.endsWith('/job'))return response({status:'completed',...transcript});
+    throw Error('timeout');
+  },{minSpacingMs:30});
+  const results=await Promise.allSettled([p.balance(),p.get('IggP39LRnT8'),p.poll('job')]);
+  assert.deepEqual(results.map(r=>r.status),['fulfilled','rejected','fulfilled']);
+  assert.equal(started.length,3);
+  assert.ok(started[1]-started[0]>=25 && started[2]-started[1]>=25);
+});

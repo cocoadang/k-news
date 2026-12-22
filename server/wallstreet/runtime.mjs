@@ -1,3 +1,5 @@
+import { youtubeScheduleMode } from './schedule.mjs';
+import { wallstreetConfig } from './config.mjs';
 import { tick } from './core.mjs';
 import { FirestoreWallstreetStore } from './firestoreStore.mjs';
 
@@ -38,9 +40,20 @@ export function registerWallstreetRoutes(app,{runtime,verifyAdmin,verifyJob,publ
     try{res.json(await runtime.library());}catch{res.status(503).json({status:'unavailable'});}
   });
   // Dedicated authenticated job, independent of existing news polling and admin endpoints.
-  if(verifyJob)app.post('/api/jobs/youtube-summaries',verifyJob,async(_req,res)=>{
+  if(verifyJob)app.post('/api/jobs/youtube-summaries',verifyJob,async(req,res)=>{
     res.setHeader('Cache-Control','no-store');
-    try{res.json(await runtime.run());}catch{res.status(503).json({status:'unavailable',message:'Review durable state before retry.'});}finally{onRunFinished?.();}
+    const mode=youtubeScheduleMode(req.get?.('X-CloudScheduler-ScheduleTime'),wallstreetConfig.dailyCheckTimes);
+    if(mode==='skip')return res.json({status:'ignored_schedule_time'});
+    let invalidate=mode==='regular';
+    try{
+      const result=mode==='retry' ? await runtime.run({retryOnly:true}) : await runtime.run();
+      if(result?.published>0)invalidate=true;
+      res.json(result);
+    }catch{
+      res.status(503).json({status:'unavailable',message:'Review durable state before retry.'});
+    }finally{
+      if(invalidate)onRunFinished?.();
+    }
   });
   if(verifyJob)app.post('/api/jobs/youtube-fast',verifyJob,async(req,res)=>{
     res.setHeader('Cache-Control','no-store');

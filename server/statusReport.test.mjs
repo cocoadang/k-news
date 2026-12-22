@@ -47,3 +47,29 @@ test('unpublished UI captions are visible without triggering an automatic failur
   assert.match(text, /요약 완료 0 · 대기 2 · 실패\/보류 0 · 수동 자막 보류 1/);
   assert.equal(statusHasIssue(text), false);
 });
+
+test('seven-day morning report flags formerly manual channels and delayed automatic collection', () => {
+  const H = 3600_000;
+  const row = (id, age, stage) => ({video:{id,title:'private_title'},programmes:['crypto'],firstSeen:now-age*H,
+    stage,summaryFailure:'private_failure',hold:'private_hold',capture:{jobId:'private_native',nextAt:now+30*60000}});
+  const youtube = {videos:{
+    expired:row('12345678900',100,'text_caption_expired'),
+    pending:row('12345678901',168,'text_waiting'),
+    manual:{...row('12345678902',1,'text_review_required'),source:{method:'youtube_ui'}},
+    checked:row('3yGgf4cMaJM',120,'text_waiting'),
+    old:row('12345678903',169,'text_waiting'),
+    disabled:{...row('12345678904',10,'text_review_required'),programmes:['wsaj']},
+  }};
+  const report = () => buildStatusReport({date:'11/01',now,youtube,config:{captionPipeline:true,disabledProgrammes:['wsaj']}});
+  const text = report();
+  assert.equal(statusHasIssue(text),true);
+  assert.match(text,/요약 완료 1 · 대기 1 · 실패\/보류 2/);
+  assert.match(text,/자동 자막 대기 1 · 수동 자막 등록 1 · 재시도 예정 11-01 07:35 KST/);
+  assert.match(text,/⚠️ 유튜브 요약 실패\/보류 2건/);
+  assert.match(text,/6시간 초과 미게시 2건 \(크립토 PLUS 2\)/);
+  assert.doesNotMatch(text,/private_|수동 자막 보류/);
+  youtube.videos.expired.stage = 'historical_complete';
+  youtube.videos.manual.stage = 'sent';
+  youtube.videos.pending.firstSeen = now - 6*H;
+  assert.equal(statusHasIssue(report()),false);
+});

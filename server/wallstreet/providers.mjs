@@ -17,7 +17,9 @@ import {createFreeRuntime} from './freeRuntime.mjs';
 import {FirestoreWallstreetStore} from './firestoreStore.mjs';
 import {PROGRAMMES,usesYouTubeUiCaptions} from './programmes.mjs';
 import {createTextRuntime,TEXT_PROJECT} from './textRuntime.mjs';
-import {createSupadataProvider} from './supadata.mjs';
+import {createPublicCaptions} from './publicCaptions.mjs';
+import {createSpeechFallback} from './speechFallback.mjs';
+import {createSupadataProvider,createSupadataFetch} from './supadata.mjs';
 import {isPublisherVideo,publisherTranscript} from './publisherTranscript.mjs';
 import {ceoScriptQueue,ceoVideoDiscovery,createCeoQuoteExtractor} from './ceoVideo.mjs';
 
@@ -57,7 +59,7 @@ export function classifyVidiqCaptionError(result) {
   // arbitrary errors, quota errors, private videos or success transcript text.
   if(result.isError===true && /(?:retry|try again)/i.test(text) &&
     /(?:still generating captions|captions (?:are )?(?:still )?processing)/i.test(text) &&
-    !/(?:private|unavailable|no captions|quota|credit|authentication)/i.test(text)) return {status:'processing'};
+    !/(?:private|unavailable|no captions|quota|credit|authentication)/i.test(text)) return {status:'processing',...(result.structuredContent?._credits?.used===0?{billed:0}:{})};
   return {status:'unavailable'};
 }
 export async function createProviders({config,env,fetcher=fetch,loadGemini=()=>import('@google/genai')}) {
@@ -87,12 +89,19 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
     if(config.mode!=='caption_text'||config.projectId!==TEXT_PROJECT||config.paidFallback!==false)throw Error('text_configuration');
     const db=getFirestore();if(!db)throw Error('wallstreet_firestore_unavailable');
     const dependencies={...textDependencies};
-    if(!dependencies.supadata&&config.supadataApproved===true&&env.SUPADATA_API_KEY){
-      dependencies.supadata=createSupadataProvider({apiKey:env.SUPADATA_API_KEY,organizationId:config.supadataOrganizationId,approved:true,fetcher});
+    const paced=config.captionPipeline?createSupadataFetch(fetcher,1050):fetcher;
+    if(config.captionPipeline){
+      dependencies.publicCaptions??=createPublicCaptions({fetcher});
+      if(config.speech?.enabled&&config.supadataApproved===true&&env.SUPADATA_API_KEY){
+        dependencies.speech??=createSpeechFallback({apiKey:env.SUPADATA_API_KEY,organizationId:config.supadataOrganizationId,approved:true,fetcher:paced});
+      }
     }
-    if(!dependencies.captions&&config.vidiqApproved===true){
+    if(!dependencies.supadata&&config.supadataApproved===true&&env.SUPADATA_API_KEY){
+      dependencies.supadata=createSupadataProvider({apiKey:env.SUPADATA_API_KEY,organizationId:config.supadataOrganizationId,approved:true,fetcher:paced});
+    }
+    if(!dependencies.captions&&config.vidiqApproved===true&&(!config.captionPipeline||env.VIDIQ_API_KEY)){
       if(!env.VIDIQ_API_KEY)throw Error('vidiq_server_credential_required');
-      const mcp=createVidiqMcpClient({apiKey:env.VIDIQ_API_KEY,approved:true,fetcher});
+      const mcp=createVidiqMcpClient({apiKey:env.VIDIQ_API_KEY,approved:true,fetcher,...(config.captionPipeline?{timeoutMs:8000}:{})});
       dependencies.captions={...vidiqCaptions({callTool:(name,args)=>mcp.callTool(name,args),approved:true,typedError:classifyVidiqCaptionError}),balance:()=>mcp.balance()};
     }
     if(!dependencies.discovery&&config.discoveryApproved===true){
@@ -136,12 +145,13 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
     fastLaneReady,
     fastLaneClockMatches:value=>typeof value==='string'&&Number.isSafeInteger(config.fastPilotEndsAt)&&value===String(config.fastPilotEndsAt),
     status:()=>({status:config.enabled===true?'configured_pending_first_run':'disabled',intervalMs:config.dailyCheckTimes?null:600000,dailyCheckTimes:config.dailyCheckTimes||null,timeZone:config.scheduleTimeZone||'Asia/Seoul',mode:config.mode,
-      acquisition:config.mode==='caption_text'?'routed_native_captions_and_ui_import':config.mode,
+      acquisition:config.captionPipeline?'sequential_captions':config.mode==='caption_text'?'routed_native_captions_and_ui_import':config.mode,
       summaryModel:config.model,summaryCredentialReady:config.model==='gpt-6-luna'?Boolean(env.OPENAI_API_KEY?.trim()):Boolean(env.GEMINI_API_KEY?.trim()),
-      captionProviders:{wallstreet:config.vidiqApproved===true?'vidiq':'disabled',bullbear:config.supadataApproved===true?'supadata_native':'disabled',
+      captionProviders:config.captionPipeline?Object.fromEntries(PROGRAMMES.map(p=>[p.id,'public_script,direct_caption,supadata_native,vidiq,speech'])):{wallstreet:config.vidiqApproved===true?'vidiq':'disabled',bullbear:config.supadataApproved===true?'supadata_native':'disabled',
         ...Object.fromEntries(PROGRAMMES.filter(p=>usesYouTubeUiCaptions(p.id)).map(p=>[p.id,
           p.id==='kimdante'&&config.kimDanteNativeCaptions===true&&config.supadataApproved===true&&env.SUPADATA_API_KEY&&env.YOUTUBE_API_KEY
-            ?'supadata_native_or_youtube_ui_import':'youtube_ui_import']))},automaticCaptionsReady:false}),
+            ?'supadata_native_or_youtube_ui_import':'youtube_ui_import']))},automaticCaptionsReady:Boolean(config.captionPipeline&&env.YOUTUBE_API_KEY?.trim()),
+      ...(config.captionPipeline?{captionRetryMinutes:30,supadataReady:Boolean(config.supadataApproved&&env.SUPADATA_API_KEY?.trim()),vidiqReady:Boolean(config.vidiqApproved&&env.VIDIQ_API_KEY?.trim())}:{})}),
     async library(){const db=getFirestore();if(!db)throw Error("store_unavailable");const state=await new FirestoreWallstreetStore(db).read();return {...summaryLibrary(state),ceoScriptQueue:ceoScriptQueue(state,config),...(state.text?.reconciliation?{reconciliation:state.text.reconciliation}:{})};},
     async publicLibrary(){const db=getFirestore();if(!db)throw Error('store_unavailable');return publicSummaryLibrary(await new FirestoreWallstreetStore(db).read(),reviewedVideoSummaries());},
     async sendChannelTest(videoId){
@@ -152,6 +162,7 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
     async importTranscript(input){if(!config.enabled)return {status:'disabled'};runtime ||= textRuntime();return (await runtime).importTranscript(input);},
     async run(options={}) {
       if(config.enabled!==true) return {status:'disabled'};
+      if(options.retryOnly&&(config.mode!=='caption_text'||!config.captionPipeline||options.fastLane||options.manualRunId))return {status:'caption_retry_disabled'};
       if(options.fastLane&&!fastConfigured())return {status:'fast_lane_disabled'};
       if(options.fastLane&&!canStartFastPilot(config.fastPilotEndsAt,Date.now()))return {status:'fast_pilot_window_closed'};
       if(options.fastLane&&!fastLaneReady())return {status:'fast_lane_credentials_unavailable'};

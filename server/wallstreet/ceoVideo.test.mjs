@@ -1,7 +1,7 @@
 import '../ceo/interviewTurns.test.mjs';
 import test from 'node:test';
 import {createTextRuntime,TEXT_PROJECT} from './textRuntime.mjs';
-import {ceoScriptQueue} from './ceoVideo.mjs';
+import {ceoScriptQueue,pollCeoCaptionJob,hasPendingCeoCaptionJob} from './ceoVideo.mjs';
 import assert from 'node:assert/strict';
 import {matchCeoVideo,verifyQuotes,transcriptBlocks,runCeoVideoStep,ceoVideoStatements,createCeoQuoteExtractor,CEO_PEOPLE,ceoVideoDiscovery} from './ceoVideo.mjs';
 
@@ -50,7 +50,7 @@ test('one video per day, shares Supadata counters, stores only verified quotes',
 test('definite no-caption with no charge is refunded and held for an independent transcript',async()=>{
   const s=memoryState();
   const discovery={list:async ch=>ch==='UCrp_UI8XtuYfpiqluWLD7Lw'?[v('aaaaaaaaaaa','Jensen Huang interview')]:[]};
-  const supadata={balance:async()=>({organizationId:'org',maximum:100,remaining:90}),get:async()=>({status:'unavailable'})};
+  const supadata={balance:async()=>({organizationId:'org',maximum:100,remaining:90}),get:async()=>({status:'unavailable',httpStatus:404,billed:0})};
   await runCeoVideoStep({s,save:async()=>{},now,c:cfg,discovery,supadata,extractor:{extract:async()=>{throw Error('no')}}});
   assert.equal(s.supadata.used,0);assert.equal(s.ceoVideos.aaaaaaaaaaa.stage,'caption_failed');
 });
@@ -188,11 +188,81 @@ test('speaker check rejects a host, ungrounded identities, mismatched blocks and
   assert.equal(verifyQuotes({items:[x]},transcriptBlocks(segments),speaker).length,0);
 });
 
-test('only a confirmed pending caption may be retried once, after the next interval',async()=>{
-  const {s,r,opts}=atLimit();s.ceoVideoBudget={days:{},months:{},spend:{}};let calls=0;
-  const run=time=>runCeoVideoStep({...opts,now:time,supadata:{balance:async()=>({organizationId:'org',maximum:100,remaining:90}),get:async()=>{calls++;return {status:'pending'};}},extractor:{}});
-  await run(now);assert.equal(r.stage,'waiting');await run(now+1000);assert.equal(calls,1);
-  await run(now+6*3600000);assert.equal(calls,2);assert.equal(r.stage,'caption_failed');
+function captionFixture(submission={status:'pending',jobId:'private_job-12',billed:0}){
+  const ctx=atLimit(),{s,opts}=ctx,calls=[];
+  s.ceoVideoBudget={days:{},months:{},spend:{}};
+  opts.supadata={
+    balance:async()=>{calls.push('balance');return {organizationId:'org',maximum:100,remaining:90};},
+    get:async(id,{lang})=>{calls.push(['get',id,lang]);return submission;},
+    poll:async(id,{lang})=>{calls.push(['poll',id,lang]);return {status:'pending',jobId:id,billed:0};}
+  };
+  opts.extractor={extract:async({segments})=>{calls.push(['extract',segments]);return {quotes:[]};}};
+  return {...ctx,calls};
+}
+
+test('CEO retry slots only poll existing jobs in English and keep the original reservation',async()=>{
+  const {s,r,opts,calls}=captionFixture();
+  assert.deepEqual(await runCeoVideoStep(opts),{status:'ceo_video_caption_pending'});
+  assert.ok(hasPendingCeoCaptionJob(s));
+  assert.equal(JSON.stringify(ceoScriptQueue(s,cfg)).includes('private_job'),false);
+  await runCeoVideoStep({...opts,now:now+1000});
+  assert.deepEqual(calls,['balance',['get',r.video.id,'en']]);
+  assert.deepEqual(await runCeoVideoStep({...opts,now:now+1800000}),{status:'ceo_video_caption_pending'});
+  assert.deepEqual(calls.at(-1),['poll','private_job-12','en']);
+  opts.supadata.poll=async(id,{lang})=>{calls.push(['poll',id,lang]);return {status:'ok',segments,billed:0};};
+  assert.deepEqual(await pollCeoCaptionJob({...opts,now:now+3600000}),{status:'ceo_video_caption_ready'});
+  assert.equal(hasPendingCeoCaptionJob(s),false);assert.equal(r.captionJob,undefined);
+  assert.equal(r.script,segments);assert.deepEqual(s.ceoVideoBudget.spend,{});
+  assert.equal((await runCeoVideoStep({...opts,now:now+6*3600000})).status,'ceo_video_no_quotes');
+  assert.equal(r.script,undefined);assert.equal(r.source.method,'supadata');
+  assert.deepEqual(calls,['balance',['get',r.video.id,'en'],['poll','private_job-12','en'],['poll','private_job-12','en'],['extract',segments]]);
+  assert.equal(s.supadata.used,1);assert.equal(s.ceoVideoBudget.days['2026-10-30'],1);assert.equal(s.ceoVideoBudget.months['2026-10'],1);
+});
+
+test('unknown billing, partial responses and invalid accepted jobs are never refunded or resubmitted',async()=>{
+  for(const submission of [{status:'unavailable'}, {status:'unavailable',httpStatus:206,billed:0},
+    {status:'unavailable',httpStatus:202,billed:0},{status:'pending',billed:0},{status:'pending',jobId:'../',billed:0}]){
+    const {s,r,opts,calls}=captionFixture(submission);
+    await runCeoVideoStep(opts);await runCeoVideoStep({...opts,now:now+86400000});
+    assert.equal(r.stage,'caption_failed');assert.equal(s.supadata.used,1);
+    assert.equal(s.ceoVideoBudget.months['2026-10'],1);
+    assert.deepEqual(calls,['balance',['get',r.video.id,'en']]);
+  }
+  const {r,opts,calls}=captionFixture();
+  r.attempts=1;r.retryAfter=now-1;
+  await runCeoVideoStep(opts);assert.deepEqual(calls,[]);
+});
+
+test('polls tolerate transient failure, close on invalid or expired results, and never credit a free poll',async()=>{
+  for(const result of ['expire','mismatch',{status:'unavailable',httpStatus:404,billed:0},{status:'ok',segments:[]}]){
+    const {s,r,opts,calls}=captionFixture();
+    await runCeoVideoStep(opts);
+    opts.supadata.poll=async()=>{throw Error('temporary');};
+    await pollCeoCaptionJob({...opts,now:now+1800000});assert.ok(hasPendingCeoCaptionJob(s));
+    if(result==='mismatch')r.captionJob.videoId='unrelated';
+    let polls=0;opts.supadata.poll=async()=>{polls++;return result;};
+    const time=now+(result==='expire'?8:1)*3600000;
+    assert.deepEqual(await runCeoVideoStep({...opts,now:time}),{status:'ceo_video_caption_failed'});
+    assert.equal(polls,typeof result==='string'?0:1);assert.equal(r.captionJob,undefined);assert.equal(r.stage,'caption_failed');
+    assert.equal(s.supadata.used,1);assert.deepEqual(calls,['balance',['get',r.video.id,'en']]);
+  }
+});
+
+test('independent transcripts supersede pending jobs, and unused provider scripts are pruned even at AI cap',async()=>{
+  const {s,r,opts,runtime,input}=captionFixture();
+  await runCeoVideoStep(opts);
+  assert.equal((await runtime.importTranscript(input)).status,'ceo_script_queued');
+  assert.equal(r.captionJob,undefined);assert.equal(s.supadata.used,1);
+  assert.equal((await runCeoVideoStep({...opts,now:now+86400000})).status,'ceo_video_no_quotes');
+  assert.equal(r.source.method,'youtube_ui');
+
+  const other=captionFixture();await runCeoVideoStep(other.opts);
+  other.opts.supadata.poll=async()=>({status:'ok',segments});
+  other.s.ceoVideoBudget.spend['2026-10']=400000;
+  assert.equal((await runCeoVideoStep({...other.opts,now:now+1800000})).status,'ceo_video_budget');
+  assert.equal(other.r.script,segments);
+  await runCeoVideoStep({...other.opts,now:now+4*86400000});
+  assert.equal(other.r.script,undefined);assert.equal(other.r.stage,'caption_failed');
 });
 
 test('legacy HTTP failures require new evidence, preserve spend and are never retried via the caption provider',async()=>{

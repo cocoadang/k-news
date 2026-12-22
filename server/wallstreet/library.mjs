@@ -1,3 +1,4 @@
+import {verifiedCaptionSource} from './captionPipeline.mjs';
 import {verifiedDanteSource} from './kimDanteCaptions.mjs';
 import {CRYPTO_PLUS_FROM,PROGRAMMES,usesYouTubeUiCaptions} from './programmes.mjs';
 // Public publication is independent of worker state, receipts and cost accounting.
@@ -8,8 +9,9 @@ export function publicSummaryLibrary(state,reviewed=[]){
     const manual=p?.reviewStatus==='approved' && ['transcript_review','supervised_trial'].includes(p.source) && typeof p.summary==='string' && p.summary.trim();
     const automatic=['sent','text_delivery'].includes(r.stage) && Array.isArray(r.parts) && r.parts.length>0 && r.parts.every(x=>typeof x.text==='string' && x.text.trim());
     if(!manual&&!automatic)return [];
+    if(r.source?.pipeline&&!verifiedCaptionSource(r))return [];
     const programmes=(r.programmes||[]).filter(x=>PROGRAMMES.some(p=>p.id===x)&&
-      (!usesYouTubeUiCaptions(x)||r.source?.method==='youtube_ui'||(x==='kimdante'&&verifiedDanteSource(r)))&&
+      (!usesYouTubeUiCaptions(x)||r.source?.method==='youtube_ui'||verifiedCaptionSource(r)||(x==='kimdante'&&verifiedDanteSource(r)))&&
       (x!=='crypto'||r.video.publishedAt>=CRYPTO_PLUS_FROM));
     if((r.programmes||[]).some(usesYouTubeUiCaptions)&&!programmes.length)return [];
     return [{id,title:typeof r.video.title==='string'?r.video.title:'영상 제목 미확인',publishedAt:Number.isFinite(r.video.publishedAt)?r.video.publishedAt:null,

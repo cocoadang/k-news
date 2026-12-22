@@ -677,6 +677,7 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
     const token = process.env.TELEGRAM_BOT_TOKEN, chatId = process.env.TELEGRAM_CHAT_ID;
     if (!token || !chatId) return;
     const { buildStatusReport, statusHasIssue } = await import('./server/statusReport.mjs');
+    const { wallstreetConfig } = await import('./server/wallstreet/config.mjs');
     let youtube: any = null;
     try {
       const fs = getIsFirestoreAvailable() ? initFirestore() : null;
@@ -686,7 +687,7 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
     try { ko = (await (getSchedulerCeoRuntime() || ceoRuntime).snapshot() as any).koSummary || null; } catch { ko = null; }
     const date = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: '2-digit', day: '2-digit' }).format(new Date());
     const text = buildStatusReport({ date, poll: { error: result.error, articles: result.newArticlesCount, events: result.newEventsCreated?.length ?? 0, elapsed: result.elapsedSeconds, telegram: result.telegramAlertsSentCount },
-      analysis: result.analysisSummary, ceoStatus: result.ceoStatus, headline, ko, youtube });
+      analysis: result.analysisSummary, ceoStatus: result.ceoStatus, headline, ko, youtube, config:wallstreetConfig });
     db.addLog('Scheduler', statusHasIssue(text) ? 'warn' : 'info', `[StatusReport] ${text.replace(/<[^>]+>/g, '').replace(/\n+/g, ' | ').slice(0, 600)}`);
     if (!statusHasIssue(text)) return; // 이상 없을 때는 텔레그램을 보내지 않음(로그에만 남김)
     const { sendTelegramMessage } = await import('./server/telegram');

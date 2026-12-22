@@ -1,31 +1,94 @@
+import {setTimeout as delay} from 'node:timers/promises';
 const ORIGIN='https://api.supadata.ai/v1/';
-export function createSupadataProvider({apiKey,organizationId,approved=false,fetcher=fetch}){
-  async function get(path,query){
+const validJob=id=>typeof id==='string' && /^[\w-]{1,120}$/.test(id);
+
+// Share one instance across balance, native and STT calls for the same free account.
+export function createSupadataFetch(fetcher=fetch,minSpacingMs=0){
+  if(!Number.isSafeInteger(minSpacingMs)||minSpacingMs<0)throw Error('supadata_invalid_spacing');
+  if(!minSpacingMs)return fetcher;
+  let queue=Promise.resolve(),next=0;
+  return (url,options)=>{
+    const request=queue.then(async()=>{
+      const wait=next-Date.now();
+      if(wait>0)await delay(wait,undefined,{signal:options?.signal});
+      options?.signal?.throwIfAborted();
+      next=Date.now()+minSpacingMs;
+      return fetcher(url,options);
+    });
+    queue=request.then(()=>{},()=>{});
+    return request;
+  };
+}
+
+function billable(response){
+  const header=response.headers?.get?.('x-billable-requests');
+  // Never coerce null, '', duplicated or fractional headers to a zero charge.
+  // The 202 value is a precharge estimate. A poll's zero is for that GET only.
+  const count=typeof header==='string' && /^(0|[1-9]\d*)$/.test(header) ? Number(header) : undefined;
+  const billed=Number.isSafeInteger(count)?count:undefined;
+  // YouTube native lookup is billable even when it returns Transcript Unavailable.
+  return response.status===206 ? Math.max(1,billed??1) : billed;
+}
+
+function decode(b,lang){
+  const language=value=>typeof value==='string' && value.toLowerCase().split(/[-_]/)[0]===lang;
+  if(!language(b?.lang)||!Array.isArray(b.content)||!b.content.length||b.content.length>20000)throw Error('supadata_korean_required');
+  let last=-1;
+  return b.content.map(s=>{
+    if(!Number.isFinite(s?.offset)||s.offset<last||s.offset<0||!Number.isFinite(s.duration)||s.duration<0||
+       (s.lang!==undefined&&!language(s.lang))||typeof s.text!=='string'||!s.text.trim())throw Error('supadata_segment_invalid');
+    last=s.offset;return {start:s.offset/1000,text:s.text};
+  });
+}
+
+export function createSupadataProvider({apiKey,organizationId,approved=false,fetcher=fetch,minSpacingMs=0}){
+  const send=createSupadataFetch(fetcher,minSpacingMs);
+  async function request(path,query,timeoutMs){
     if(!approved||!apiKey||!organizationId)throw Error('supadata_not_configured');
     const url=new URL(path,ORIGIN);if(query)url.search=new URLSearchParams(query);
-    let r;try{r=await fetcher(url.toString(),{method:'GET',redirect:'error',headers:{'x-api-key':apiKey},signal:AbortSignal.timeout(60000)});}catch{throw Error('supadata_transport_uncertain');}
-    if(r.status!==200)return {status:r.status};
-    const text=await r.text();if(text.length>2000000)throw Error('supadata_response_too_large');
-    return {status:200,data:JSON.parse(text)};
+    let res;
+    try{res=await send(url.toString(),{method:'GET',redirect:'error',headers:{'x-api-key':apiKey},signal:AbortSignal.timeout(timeoutMs)});}
+    catch{throw Error('supadata_transport_uncertain');}
+    const status=res.status,billed=billable(res);
+    if(status!==200&&status!==202)return {status,billed};
+    try{
+      const text=await res.text();
+      if(text.length>2_000_000)throw Error('supadata_response_too_large');
+      return {status,billed,data:JSON.parse(text)};
+    }catch{throw Object.assign(Error('supadata_response_invalid'),{billed});}
   }
   return {
     async balance(){
-      const r=await get('me'),b=r.data;
+      const r=await request('me',null,5000),b=r.data;
       if(r.status!==200||b?.organizationId!==organizationId||!['free','free (100/mo)'].includes(b.plan?.trim().toLowerCase())||
          b.maxCredits!==100||!Number.isSafeInteger(b.usedCredits)||b.usedCredits<0||b.usedCredits>100)throw Error('supadata_free_balance_unverified');
       return {organizationId,maximum:100,remaining:100-b.usedCredits,used:b.usedCredits};
     },
     async get(videoId,{lang='ko'}={}){
-      if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))throw Error('supadata_video_id');
+      if(typeof videoId!=='string'||!/^[A-Za-z0-9_-]{11}$/.test(videoId))throw Error('supadata_video_id');
       if(!['ko','en'].includes(lang))throw Error('supadata_lang');
-      const r=await get('transcript',{url:`https://www.youtube.com/watch?v=${videoId}`,mode:'native',lang,text:'false'});
-      if(r.status!==200)return {status:r.status===202?'pending':'unavailable',httpStatus:r.status};
-      const b=r.data;if(!String(b?.lang||'').toLowerCase().startsWith(lang)||!Array.isArray(b.content)||!b.content.length||b.content.length>20000)throw Error('supadata_korean_required');
-      let last=-1;const segments=b.content.map(s=>{
-        if(!Number.isFinite(s.offset)||s.offset<last||s.offset<0||!Number.isFinite(s.duration)||s.duration<0||
-          (s.lang!==undefined&&!String(s.lang).toLowerCase().startsWith(lang))||typeof s.text!=='string'||!s.text.trim())throw Error('supadata_segment_invalid');
-        last=s.offset;return {start:s.offset/1000,text:s.text};
-      });return {status:'ok',segments};
+      const {status,data,billed}=await request('transcript',{url:'https://www.youtube.com/watch?v='+videoId,mode:'native',lang,text:'false'},25000);
+      if(status===202&&validJob(data?.jobId))return {status:'pending',jobId:data.jobId,billed};
+      if(status!==200)return {status:'unavailable',reason:status===202?'supadata_job_invalid':'supadata_http_'+status,httpStatus:status,billed};
+      try{return {status:'ok',segments:decode(data,lang),billed};}
+      catch(error){throw Object.assign(error,{billed});}
+    },
+    async poll(jobId,{lang='ko'}={}){
+      if(!validJob(jobId))throw Error('supadata_job_id');
+      if(!['ko','en'].includes(lang))throw Error('supadata_lang');
+      let result;
+      try{result=await request('transcript/'+jobId,null,8000);}
+      catch(error){
+        if(error.message==='supadata_transport_uncertain')return {status:'pending',jobId,billed:undefined};
+        return {status:'unavailable',reason:error.message,billed:error.billed};
+      }
+      const {status,data,billed}=result;
+      if(status===202||status===429||status>=500||(status===200&&['queued','active'].includes(data?.status)))
+        return {status:'pending',jobId,billed};
+      if(status!==200||data?.status!=='completed'||(data.jobId!==undefined&&data.jobId!==jobId))
+        return {status:'unavailable',reason:status===200?'supadata_job_failed':'supadata_http_'+status,httpStatus:status,billed};
+      try{return {status:'ok',segments:decode(data,lang),billed};}
+      catch(error){return {status:'unavailable',reason:error.message,billed};}
     }
   };
 }

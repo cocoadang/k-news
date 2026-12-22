@@ -31,6 +31,9 @@ function harness() {
     if (fail) throw new Error('interrupted');
     return { accountedTokens: tokens, actualTokens: tokens, estimatedCalls: 0, screened: 0, reused: 0,
       detailed: 0, failed: 0, unassessed: 0, awaitingDetail: 0, storageFailures: 0,
+      eligible: 17, excluded: 2, screeningCalls: 1, detailedCalls: 0,
+      screeningOnly: slot.kind === 'extra', isRateLimited: false, timeBudgetExceeded: false,
+      apiErrors: 0, invalidResponses: 0,
       screeningStopReason: 'completed', detailStopReason: 'no_pending', completedEventIds: ['sensitive'] };
   }, info => reports.push(info), () => now);
   return { run, docs, grants, reports, advance: (ms: number) => { now += ms; } };
@@ -45,6 +48,12 @@ test('three same-window polls use the actual shared remainder and keep room for 
   assert.equal(reports.at(-1).remaining, 0);
   assert.equal(reports.at(-1).used, 120_000);
   assert.doesNotMatch(JSON.stringify(docs.get(windowKey)), /sensitive/);
+  const receipt = docs.get(windowKey).runs.extra.usage;
+  assert.equal(receipt.screeningOnly, true);
+  assert.equal(receipt.screeningCalls, 1);
+  assert.equal(receipt.eligible, 17);
+  assert.equal(receipt.isRateLimited, false);
+  assert.equal(receipt.invalidResponses, 0);
   await run({ ...news, windowKey: '2026-12-22-19' }, 0);
   assert.equal(grants.at(-1), 60_000);
   assert.equal(reports.at(-1).remaining, 120_000);

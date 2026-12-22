@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Type } from '@google/genai';
-import type { InvestmentImpact, NewsEvent } from './types';
+import type { ArticleSource, InvestmentImpact, NewsEvent } from './types';
 import { screeningCompanies } from './screeningCompanies';
 import { checkArticleAnalysisEligibility, getEffectiveEventTime, projectEventAnalysisStatus } from './newsNoiseFilter';
 import reviewArchive from './reviewedNews20261221.json';
@@ -24,6 +24,35 @@ export function screeningEvidenceKey(event: NewsEvent): string {
 
 export function currentScreen(e: NewsEvent): boolean {
   return Boolean(e.screening?.companyImpacts && e.screening.evidenceKey === screeningEvidenceKey(e));
+}
+
+// A public read must never expose a superseded verdict as a finished screen.
+// Keep the original row intact for optimistic updates and preserve retry guards.
+function invalidatedScreenPatch(event: NewsEvent): Partial<NewsEvent> {
+  if (event.analysisStatus !== 'screened' || event.isSentToTelegram ||
+      event.telegramDispatchStatus === 'sent' || event.telegramDispatchStatus === 'sending' ||
+      !mayResumeAnalysis(event) || (event.analysisRetryCount || 0) >= 3 || currentScreen(event)) return {};
+  return { analysisStatus: 'pending', analysisDeferredReason: '기사 근거 변경 또는 평가 누락으로 재평가 대기' };
+}
+
+// Recompute the evidence key after changing sources or tier. A third corroborating
+// source, for instance, does not invalidate a verdict if its input stays identical.
+export function sourceMergePatch(event: NewsEvent, source: ArticleSource, domain?: string): Partial<NewsEvent> {
+  const previous = event.relatedSources || [];
+  const known = source.url === event.primarySource.url ||
+    previous.some(item => item.name === source.name || item.url === source.url);
+  const relatedSources = known ? previous : [...previous, source];
+  const articleCount = 1 + relatedSources.length;
+  const fields: Partial<NewsEvent> = { relatedSources, articleCount, corroboratedSourceCount: articleCount };
+  if (source.sourceTier === 'tier1' || event.sourceTier === 'tier1') {
+    fields.sourceTier = 'tier1';
+    fields.hasTrustedSource = true;
+  } else if (source.sourceTier === 'tier2' || event.sourceTier === 'tier2') {
+    fields.sourceTier = 'tier2';
+    fields.hasTrustedSource = true;
+  }
+  if (domain) fields.sourceDomains = Array.from(new Set([...(event.sourceDomains || []), domain]));
+  return { ...fields, ...invalidatedScreenPatch({ ...event, ...fields }) };
 }
 
 type Screen = NonNullable<NewsEvent['screening']>;
@@ -88,7 +117,7 @@ export function publicNewsEvent(raw: NewsEvent): NewsEvent {
   const targets = screeningCompanies(event);
   const names = targets.map(c => c.companyName);
   return {
-    ...event, relatedCompanies: names, relatedBusinesses: names, rawKeywordsMatched: names,
+    ...event, ...invalidatedScreenPatch(event), relatedCompanies: names, relatedBusinesses: names, rawKeywordsMatched: names,
     companyImpacts: targets.map(c => ({ ...c, impact:'neutral', rationale:'분석 대기' })),
     // A changed source or set of companies invalidates the previous verdict.
     screening: event.screening?.companyImpacts ? undefined : event.screening,

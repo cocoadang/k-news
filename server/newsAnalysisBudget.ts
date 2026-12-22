@@ -10,6 +10,9 @@ type Usage = {
   screened: number; reused: number; detailed: number; failed: number;
   unassessed: number; awaitingDetail: number; storageFailures: number;
   screeningStopReason: string; detailStopReason: string;
+  eligible: number; excluded: number; screeningCalls: number; detailedCalls: number;
+  screeningOnly: boolean; isRateLimited: boolean; timeBudgetExceeded: boolean;
+  apiErrors: number; invalidResponses: number;
 };
 type Run = {
   status: 'running' | 'completed' | 'failed';
@@ -91,8 +94,12 @@ export async function withNewsBudget<T extends Usage>(
   }
   // Keep aggregate counts only. Never store article text, IDs or API errors here.
   const { accountedTokens, actualTokens, estimatedCalls, screened, reused, detailed,
-    failed, unassessed, awaitingDetail, storageFailures, screeningStopReason, detailStopReason } = result;
+    failed, unassessed, awaitingDetail, storageFailures, screeningStopReason, detailStopReason,
+    eligible, excluded, screeningCalls, detailedCalls, screeningOnly, isRateLimited,
+    timeBudgetExceeded, apiErrors, invalidResponses } = result;
   await finish({ accountedTokens, actualTokens, estimatedCalls, screened, reused, detailed,
-    failed, unassessed, awaitingDetail, storageFailures, screeningStopReason, detailStopReason });
+    failed, unassessed, awaitingDetail, storageFailures, screeningStopReason, detailStopReason,
+    eligible, excluded, screeningCalls, detailedCalls, screeningOnly, isRateLimited,
+    timeBudgetExceeded, apiErrors, invalidResponses });
   return result;
 }

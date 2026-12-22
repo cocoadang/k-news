@@ -16,37 +16,116 @@ const STOP_REASONS = new Set(['no_pending', 'completed', 'disabled', 'time_limit
   'call_limit', 'api_rate_limit', 'api_error', 'storage_error', 'invalid_response']);
 const BUDGET_STATUSES = new Set(['completed', 'duplicate', 'budget_exhausted', 'busy', 'failed']);
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+const PHASES = ['news', 'extra', 'analysis'];
+const validWindow = key => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}-(01|07|13|19)$/.test(key);
+const flag = value => typeof value === 'boolean' ? value : null;
+const desc = (a, b) => Date.parse(b.at) - Date.parse(a.at);
+const iso = ms => new Date(ms).toISOString();
+
+function publicStage(s, budget) {
+  return {
+    ...(validWindow(s.windowKey) && PHASES.includes(s.slot) ? { windowKey: s.windowKey, slot: s.slot } : {}),
+    ...(count(s.eligible) !== null ? { eligible: s.eligible } : {}),
+    ...(count(s.excluded) !== null ? { excluded: s.excluded } : {}),
+    screened: count(s.screened), detailed: count(s.detailed), failed: count(s.failed), unassessed: count(s.unassessed),
+    awaitingDetail: count(s.awaitingDetail), isRateLimited: flag(s.isRateLimited),
+    estimatedTokenBudget: count(budget), actualTokens: count(s.actualTokens),
+    accountedTokens: count(s.accountedTokens), estimatedCalls: count(s.estimatedCalls),
+    screeningCalls: count(s.screeningCalls), detailedCalls: count(s.detailedCalls), reused: count(s.reused),
+    storageFailures: count(s.storageFailures), apiErrors: count(s.apiErrors), invalidResponses: count(s.invalidResponses),
+    screeningOnly: flag(s.screeningOnly), timeBudgetExceeded: flag(s.timeBudgetExceeded),
+    screeningStopReason: STOP_REASONS.has(s.screeningStopReason) ? s.screeningStopReason : null,
+    detailStopReason: STOP_REASONS.has(s.detailStopReason) ? s.detailStopReason : null,
+  };
+}
 function parseTwoStage(msg) {
   const m = /^\[TwoStage\] (\{.*\}); estimatedTokenBudget=(\d+)\b/.exec(msg);
   if (!m) return null;
-  try {
-    const s = JSON.parse(m[1]);
-    return {
-      screened: num(s.screened), detailed: num(s.detailed), failed: num(s.failed), unassessed: num(s.unassessed),
-      awaitingDetail: num(s.awaitingDetail), isRateLimited: Boolean(s.isRateLimited),
-      estimatedTokenBudget: count(Number(m[2])), actualTokens: count(s.actualTokens),
-      accountedTokens: count(s.accountedTokens), estimatedCalls: count(s.estimatedCalls),
-      screeningCalls: count(s.screeningCalls), detailedCalls: count(s.detailedCalls), reused: count(s.reused),
-      storageFailures: count(s.storageFailures), apiErrors: count(s.apiErrors), invalidResponses: count(s.invalidResponses),
-      screeningOnly: s.screeningOnly === true, timeBudgetExceeded: typeof s.timeBudgetExceeded === 'boolean' ? s.timeBudgetExceeded : null,
-      screeningStopReason: STOP_REASONS.has(s.screeningStopReason) ? s.screeningStopReason : null,
-      detailStopReason: STOP_REASONS.has(s.detailStopReason) ? s.detailStopReason : null,
-    };
-  } catch { return null; }
+  try { return publicStage(JSON.parse(m[1]), Number(m[2])); }
+  catch { return null; }
 }
 function parseNewsBudget(msg) {
   const prefix = '[NewsBudget] ';
   if (!msg.startsWith(prefix)) return null;
   try {
     const s = JSON.parse(msg.slice(prefix.length));
-    if (typeof s?.windowKey !== 'string' || !/^\d{4}-\d{2}-\d{2}-(01|07|13|19)$/.test(s.windowKey) ||
-        !['news', 'extra', 'analysis'].includes(s.slot) || !BUDGET_STATUSES.has(s.status)) return null;
+    if (!validWindow(s?.windowKey) || !PHASES.includes(s.slot) || !BUDGET_STATUSES.has(s.status)) return null;
     return {
       windowKey: s.windowKey, slot: s.slot, status: s.status, used: count(s.used),
       remaining: count(s.remaining), limit: count(s.limit), reserved: count(s.reserved),
     };
   } catch { return null; }
 }
+// Twelve 6-hour windows plus the two edges of a rolling 72-hour interval.
+// One bounded query per cache refresh. A failed read never means zero usage.
+export async function readAnalysisWindows(fs) {
+  if (!fs) return { state: 'unavailable', windows: [] };
+  try {
+    const snap = await fs.collection('newsAnalysisWindows').orderBy('windowKey', 'desc').limit(14).get();
+    const windows = snap.docs.map(doc => doc.data());
+    return { state: 'available', windows };
+  } catch {
+    return { state: 'failed', windows: [] };
+  }
+}
+
+function mergeHistory(now, logs, history, runs, budgetRuns) {
+  const cutoff = now - 72 * H;
+  let receipts = 0, invalid = 0;
+  const kept = new Set();
+  for (const doc of history?.windows || []) {
+    const key = doc?.windowKey, limit = count(doc?.limit);
+    if (!validWindow(key) || !doc?.runs || !limit || kept.has(key)) { invalid++; continue; }
+    kept.add(key);
+    const phases = PHASES.filter(slot => doc.runs[slot]).map(slot => {
+      const r = doc.runs[slot];
+      const ms = count(r.status === 'running' ? r.startedAt : r.finishedAt);
+      const debit = count(r.status === 'completed' ? r.usage?.accountedTokens : r.reserved);
+      return { slot, r, ms, debit };
+    }).sort((a,b) => a.ms - b.ms);
+    let used = 0;
+    for (const { slot, r, ms, debit } of phases) {
+      const valid = ['running', 'completed', 'failed'].includes(r.status) && ms && ms <= now && debit !== null;
+      if (!valid) { invalid++; used = null; continue; }
+      // Earlier phases can be outside the time filter but still contribute to this window.
+      if (used !== null) used += debit;
+      if (ms < cutoff) continue;
+      receipts++;
+      const sameSlot = x => x.windowKey === key && x.slot === slot;
+      const at = iso(ms);
+      if (!budgetRuns.some(b => sameSlot(b) && b.status === r.status)) {
+        budgetRuns.push({ at, windowKey: key, slot, status: r.status, limit, reserved: count(r.reserved),
+          used, remaining: used === null ? null : Math.max(0, limit - used) });
+      }
+      if (r.status !== 'completed') continue;
+      // Pre-upgrade logs lack slot metadata. Require both time and counters to
+      // match, and consume at most one unkeyed log per historical receipt.
+      let logged = runs.find(x => x.kind === 'two_stage' && sameSlot(x));
+      if (!logged) logged = runs.find(x => x.kind === 'two_stage' && !x.windowKey &&
+        Math.abs(ms - Date.parse(x.at)) <= 30_000 && x.accountedTokens === debit &&
+        x.screened === r.usage.screened && x.detailed === r.usage.detailed);
+      const stage = publicStage({ ...logged, ...r.usage, windowKey: key, slot,
+        screeningOnly: slot === 'extra' }, r.reserved);
+      if (logged) Object.assign(logged, stage);
+      else runs.push({ at, kind: 'two_stage', ...stage });
+    }
+  }
+  runs.sort(desc);
+  budgetRuns.sort(desc);
+  const stages = runs.filter(r => r.kind === 'two_stage');
+  // A budget entry is cumulative, so only its latest snapshot counts per window.
+  const budgetWindows = [...new Map([...budgetRuns].reverse().map(b => [b.windowKey, b])).values()].sort(desc);
+  const historyCoverage = {
+    from: iso(cutoff), to: iso(now), logCount: logs.length, logLimitReached: logs.length >= 200,
+    oldestLogAt: logs.length ? iso(Date.parse(logs.at(-1).timestamp)) : null,
+    receiptRead: history?.state === 'available' ? 'available' : history?.state === 'failed' ? 'failed' : 'unavailable',
+    receipts, invalidReceipts: invalid, windowCount: budgetWindows.length,
+    observedTwoStage: stages.length, oldestTwoStageAt: stages.at(-1)?.at ?? null,
+    newestTwoStageAt: stages[0]?.at ?? null,
+  };
+  return { historyCoverage, budgetWindows };
+}
+
 function parseAnalysisOnly(msg) {
   const m = /^\[AnalysisOnly\] finished in ([\d.]+)s\. screened=(\d+), detailed=(\d+), failed=(\d+), telegram=(\d+)/.exec(msg);
   return m ? { seconds: +m[1], screened: +m[2], detailed: +m[3], failed: +m[4], telegram: +m[5] } : null;
@@ -74,11 +153,11 @@ function summaryDiag(r) {
     retried: !!r.summaryRetried, laterRunRetried: !!r.summaryLaterRunRetried };
 }
 
-export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [], youtube = null, ko = null, config = {}, analysisRecovery = null } = {}) {
+export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [], youtube = null, ko = null, config = {}, analysisRecovery = null, analysisHistory = null } = {}) {
   const issues = [];
   if(analysisRecovery?.pending)issues.push(`뉴스 분석 자동 재처리 대기 ${analysisRecovery.pending}건`);
   if(analysisRecovery?.reviewRequired)issues.push(`뉴스 분석 확인 필요 ${analysisRecovery.reviewRequired}건`);
-  const sorted = [...logs].filter(l => l && l.timestamp && typeof l.message === 'string').sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  const sorted = [...logs].filter(l => l && Number.isFinite(Date.parse(l.timestamp)) && typeof l.message === 'string').sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
   const since = t => sorted.filter(l => Date.parse(l.timestamp) >= now - t);
 
   // 뉴스 수집
@@ -100,11 +179,18 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
       continue;
     }
     const t = parseTwoStage(l.message), a = !t && parseAnalysisOnly(l.message);
-    if (t) runs.push({ at: l.timestamp, kind: 'two_stage', ...t });
+    if (t) {
+      if (!t.windowKey || !runs.some(r => r.windowKey === t.windowKey && r.slot === t.slot))
+        runs.push({ at: iso(Date.parse(l.timestamp)), kind: 'two_stage', ...t });
+    }
     else if (a) runs.push({ at: l.timestamp, kind: 'analysis_only', ...a });
   }
+  const { historyCoverage, budgetWindows } = mergeHistory(now, sorted, analysisHistory, runs, budgetRuns);
   const detailedByDay = {};
-  for (const r of runs.filter(r => r.kind === 'two_stage')) { const d = kstDay(Date.parse(r.at)); detailedByDay[d] = (detailedByDay[d] || 0) + (r.detailed || 0); }
+  for (const r of runs.filter(r => r.kind === 'two_stage' && r.detailed !== null)) {
+    const d = kstDay(Date.parse(r.at));
+    detailedByDay[d] = (detailedByDay[d] || 0) + r.detailed;
+  }
   const today = kstDay(now), yesterday = kstDay(now - 24 * H);
   if (detailedByDay[today] === 0 && detailedByDay[yesterday] === 0) issues.push('상세 분석 0건이 이틀 연속');
   if (runs.some(r => r.isRateLimited && now - Date.parse(r.at) < 24 * H)) issues.push('Gemini 할당량 초과(최근 24시간)');
@@ -219,8 +305,10 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
       lastPollTime, pollAgeHours: pollAgeH == null ? null : Math.round(pollAgeH * 10) / 10,
       lastCycle: cycleLog ? { at: cycleLog.timestamp, ...parseCycle(cycleLog.message) } : null,
       lastStatusReport: reportLog ? { at: reportLog.timestamp, level: reportLog.level, warning: reportWarn, text: reportText.slice(0, 600) } : null,
-      // Up to 12 scheduled runs per day plus analysis-only summaries in the 72h sample.
-      analysisRuns: runs.slice(0, 48), budgetRuns: budgetRuns.slice(0, 36), detailedByDay, errors24h,
+      // Both data sources are bounded. Preserve older scheduled receipts even with many newer log entries.
+      analysisRuns: historyCoverage.receipts ? runs : runs.slice(0, 48),
+      budgetRuns: historyCoverage.receipts ? budgetRuns : budgetRuns.slice(0, 36),
+      budgetWindows, historyCoverage, detailedByDay, errors24h,
     },
     youtube: yt, ceo,
   };

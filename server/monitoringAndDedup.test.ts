@@ -18,6 +18,7 @@ import { createServerApp } from '../server';
 import http from 'node:http';
 import { isNoiseNewsArticle, checkArticleAnalysisEligibility, projectEventAnalysisStatus } from './newsNoiseFilter';
 import { getEventBadgeInfo } from '../src/components/EventCard';
+import { currentScreen, publicNewsEvent, screeningEvidenceKey, sourceMergePatch } from './screeningAnalysis';
 
 async function runMonitoringAndDedupTests(t: TestContext) {
   console.log('====================================================');
@@ -2620,4 +2621,109 @@ test('RSS isolates bad dates and failed feeds, and only reserves a title when ac
     assert.equal(details?.malformed,1);
     assert.ok(Array.isArray(details?.failedFeeds) && details.failedFeeds.length === 1);
   } finally { _setIsFirestoreAvailableForTesting(false); }
+});
+
+function screenedSourceFixture() {
+  const now = new Date().toISOString();
+  const article: RawArticle = {
+    id: 'source-review-1', title: 'Anthropic launches enterprise subscription plans',
+    snippet: 'Anthropic updated enterprise pricing.', source: 'Wire One',
+    link: 'https://example.org/news/one', publishedAt: now, firstSeenAt: now, matchedCompanyIds: ['ant'],
+  };
+  const event = createUnanalyzedEvent(article);
+  event.analysisStatus = 'screened';
+  event.analysisDeferredReason = '';
+  event.screening = {
+    score: 2, reason: '요금 변경의 규모가 불명확합니다.', uncertain: true, evaluatedAt: now,
+    evidenceKey: screeningEvidenceKey(event),
+    companyImpacts: [{ companyId: 'ant', companyName: 'Anthropic', impact: 'neutral', rationale: '매출 영향은 미정입니다.' }],
+  };
+  const source = { ...event.primarySource, url: 'https://example.org/news/two', name: 'Wire Two',
+    snippet: 'Another report confirms new enterprise rates.' };
+  return { event, source, article };
+}
+
+test('source merge queues an outdated screen without exposing the previous verdict', async () => {
+  const {event, source, article} = screenedSourceFixture();
+  const original = db.getEvents();
+  try {
+    _setIsFirestoreAvailableForTesting(false);
+    db._setEventsForTesting([event]);
+    assert.equal(currentScreen(event), true);
+    const added = await clusterAndProcessArticles([{ ...article, id: 'source-review-2',
+      link: source.url, source: source.name, snippet: source.snippet || '' }], false);
+    assert.equal(added.length, 0);
+    const merged = db.getEventById(event.id)!;
+    assert.equal(merged.analysisStatus, 'pending');
+    assert.equal(merged.articleCount, 2);
+    assert.equal(merged.primarySource.url, article.link);
+    assert.equal(currentScreen(merged), false);
+    assert.equal(publicNewsEvent(merged).screening, undefined);
+    assert.equal(event.analysisStatus, 'screened');
+    assert.equal(event.relatedSources.length, 0);
+
+    // Rows merged by earlier revisions are projected as pending even before
+    // the next worker persists the new verdict. Reads never mutate the row.
+    const legacy: NewsEvent = { ...merged, analysisStatus: 'screened' };
+    const view = publicNewsEvent(legacy);
+    assert.equal(view.analysisStatus, 'pending');
+    assert.match(view.analysisDeferredReason || '', /재평가/);
+    assert.equal(view.screening, undefined);
+    assert.equal(legacy.analysisStatus, 'screened');
+    assert.ok(legacy.screening);
+    assert.equal(publicNewsEvent({ ...legacy, screening: undefined }).analysisStatus, 'pending');
+  } finally {
+    db._setEventsForTesting(original);
+  }
+});
+
+test('unmodified evidence keeps a screen; protected records never reenter the queue', () => {
+  const { event, source } = screenedSourceFixture();
+  assert.equal(sourceMergePatch(event, event.primarySource).articleCount, 1);
+  event.relatedSources = [source, { ...source, name: 'Third', url: 'https://example.org/3' }];
+  event.screening!.evidenceKey = screeningEvidenceKey(event);
+  const fourth = { ...source, name: 'Fourth', url: 'https://example.org/4' };
+  const merged = { ...event, ...sourceMergePatch(event, fourth) };
+  assert.equal(merged.articleCount, 4);
+  assert.equal(currentScreen(merged), true);
+  assert.equal(publicNewsEvent(merged).analysisStatus, 'screened');
+  const changed = { ...event, relatedSources: [] };
+  assert.equal(publicNewsEvent({ ...changed, isSentToTelegram: true }).analysisStatus, 'screened');
+  assert.equal(publicNewsEvent({ ...changed, analysisStatus: 'completed' }).analysisStatus, 'completed');
+  assert.equal(publicNewsEvent({ ...changed, analysisStatus: 'skipped' }).analysisStatus, 'skipped');
+});
+
+test('source transaction uses fresh evidence and does not overwrite concurrent completion or dispatch', async () => {
+  const {event, source} = screenedSourceFixture();
+  let stored: NewsEvent = structuredClone(event);
+  let writes = 0;
+  _setIsFirestoreAvailableForTesting(true, {
+    collection: () => ({ doc: (id: string) => id }),
+    runTransaction: (fn: (tx: any) => Promise<unknown>) => fn({
+      get: async () => ({ exists: true, data: () => structuredClone(stored) }),
+      set: (id: string, patch: Partial<NewsEvent>, options: {merge: boolean}) => {
+        assert.equal(id, event.id);
+        assert.ok(options.merge);
+        for (const key of ['screening', 'companyImpacts', 'analysisAutoRetry', 'isSentToTelegram', 'telegramDispatchStatus'])
+          assert.ok(!Object.hasOwn(patch, key));
+        stored = { ...stored, ...patch };
+        writes++;
+      },
+    }),
+  });
+  try {
+    const queued = await firestoreRepo.mergeScreenedSource(event.id, source);
+    assert.equal(queued?.analysisStatus, 'pending');
+    assert.equal(stored.analysisStatus, 'pending');
+    assert.equal(queued?.updatedAt, stored.updatedAt);
+    stored = { ...stored, analysisStatus: 'completed', importance: 5, isSentToTelegram: true, telegramDispatchStatus: 'sent' };
+    const winner = await firestoreRepo.mergeScreenedSource(event.id, { ...source, name: 'New', url: 'https://example.org/new' });
+    assert.equal(winner?.relatedSources.length, 2);
+    assert.equal(stored.analysisStatus, 'completed');
+    assert.equal(stored.importance, 5);
+    assert.equal(stored.telegramDispatchStatus, 'sent');
+    assert.equal(writes, 2);
+  } finally {
+    _setIsFirestoreAvailableForTesting(false);
+  }
 });

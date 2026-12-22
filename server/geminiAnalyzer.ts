@@ -18,6 +18,7 @@ import { checkArticleAnalysisEligibility, getEffectiveEventTime } from './newsNo
 
 import { analyzeArticleWithGemini, createUnanalyzedEvent } from './articleAnalysis';
 import { getGeminiClient } from './newsAnalysisClient';
+import { sourceMergePatch } from './screeningAnalysis';
 
 export { analyzeArticleWithGemini, createUnanalyzedEvent, fallbackAnalyzeArticle } from './articleAnalysis';
 export { suggestCompanyKeywords, type CompanyKeywordSuggestions } from './keywordSuggestions';
@@ -585,6 +586,24 @@ export async function clusterAndProcessArticles(
         sourceType: article.sourceType,
       };
 
+      // Keep the primary article stable once screened. Persist the source and
+      // any return to the pending queue in one transaction, then use its version
+      // for subsequent merges. Do not write stale analysis fields on conflict.
+      if (matchedEvent.screening || matchedEvent.analysisStatus === 'screened') {
+        const cloud = getIsFirestoreAvailable();
+        const merged = cloud
+          ? await firestoreRepo.mergeScreenedSource(matchedEvent.id, newSource, newEval.domain)
+          : { ...matchedEvent, ...sourceMergePatch(matchedEvent, newSource, newEval.domain), updatedAt: new Date().toISOString() };
+        if (!merged) {
+          db.addLog('Dedup', 'warn', '[Dedup] 평가 기사 출처 병합을 저장하지 못했습니다.');
+          continue;
+        }
+        if (cloud) db.syncEventFromCloud(merged);
+        else await db.saveEvent(merged);
+        existingEvents[existingEvents.indexOf(matchedEvent)] = merged;
+        continue;
+      }
+
       // Calculate score for primary source selection
       const getSourceScore = (tier?: SourceTier, isOff?: boolean, relScore?: number) => {
         const tierBase = tier === 'tier1' ? 30 : tier === 'tier2' ? 20 : 10;
@@ -617,27 +636,8 @@ export async function clusterAndProcessArticles(
           'info',
           `[SourceFilter] 대표 출처 승격: "${matchedEvent.title.slice(0, 30)}..." → ${article.source} [${newEval.tier.toUpperCase()}]`
         );
-      } else {
-        const alreadyHasSource = matchedEvent.relatedSources.some(s => s.name === article.source || s.url === article.link);
-        if (!alreadyHasSource) {
-          matchedEvent.relatedSources.push(newSource);
-        }
       }
-
-      // Update cluster source stats
-      matchedEvent.articleCount = 1 + matchedEvent.relatedSources.length;
-      matchedEvent.corroboratedSourceCount = matchedEvent.articleCount;
-      if (newEval.tier === 'tier1' || matchedEvent.sourceTier === 'tier1') {
-        matchedEvent.sourceTier = 'tier1';
-        matchedEvent.hasTrustedSource = true;
-      } else if (newEval.tier === 'tier2' || matchedEvent.sourceTier === 'tier2') {
-        matchedEvent.sourceTier = 'tier2';
-        matchedEvent.hasTrustedSource = true;
-      }
-
-      if (newEval.domain) {
-        matchedEvent.sourceDomains = Array.from(new Set([...(matchedEvent.sourceDomains || []), newEval.domain]));
-      }
+      Object.assign(matchedEvent, sourceMergePatch(matchedEvent, newSource, newEval.domain));
 
       // If previously unanalyzed / pending, attempt Gemini analysis now with the upgraded source information
       // Defense against redundant analysis: only attempt once per event in this cycle

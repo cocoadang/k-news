@@ -1,5 +1,5 @@
 import { analysisFailureCode, mayResumeAnalysis, claimAnalysisRetry, retryResult } from './analysisAutoRetry';
-import { analyzeArticleWithGemini } from './articleAnalysis';
+import { analyzeArticleWithGemini, estimateDetailReservation } from './articleAnalysis';
 import { db } from './db';
 import { firestoreRepo, getIsFirestoreAvailable } from './firestore';
 import { getGeminiClient, getGeminiModel } from './newsAnalysisClient';
@@ -9,6 +9,7 @@ import {
   priorityAnalysisOrder, parseScreeningBatch, screeningResponseSchema, reviewedScreen, screenPatch, matchesReviewTarget,
 } from './screeningAnalysis';
 import type { RawArticle, NewsEvent } from './types';
+import type { ScheduledEvaluation } from './collectionSchedule';
 
 type ScreeningResponse = { text?: string; usageMetadata?: { totalTokenCount?: number } };
 type StageReason = 'no_pending' | 'completed' | 'disabled' | 'time_limit' | 'token_limit' | 'call_limit' |
@@ -23,14 +24,17 @@ const deferredBy: Record<StageReason, string> = {
 // position in every four to the oldest remaining request. Do this after
 // cache hits and duplicates have been removed, so those positions are real.
 function mixWaitingAges(newest: NewsEvent[]): NewsEvent[] {
-  const oldest = fairAnalysisOrder(newest, 'oldest');
+  // A second company round-robin here can postpone an entire publisher
+  // or company for several cycles. Only the fresh share rotates by company.
+  const oldest = [...newest].sort((a,b) =>
+    (Date.parse(a.firstSeenAt) || 0) - (Date.parse(b.firstSeenAt) || 0) || a.id.localeCompare(b.id));
   const used = new Set<string>();
   let fresh = 0, old = 0;
   const mixed: NewsEvent[] = [];
   while (mixed.length < newest.length) {
     while (fresh < newest.length && used.has(newest[fresh].id)) fresh++;
     while (old < oldest.length && used.has(oldest[old].id)) old++;
-    const next = mixed.length % 4 === 3 ? oldest[old++] : newest[fresh++];
+    const next = mixed.length % 4 === 0 ? oldest[old++] : newest[fresh++];
     if (!next) break;
     used.add(next.id);
     mixed.push(next);
@@ -38,7 +42,15 @@ function mixWaitingAges(newest: NewsEvent[]): NewsEvent[] {
   return mixed;
 }
 
+function detailArticle(event: NewsEvent): RawArticle {
+  return { id: `screen-${event.id}`, title: event.originalTitle || event.title,
+    link: event.primarySource.url, source: event.primarySource.name, publishedAt: event.primarySource.publishedAt,
+    snippet: event.primarySource.snippet || (event.factualPoints || []).join(' '),
+    firstSeenAt: event.firstSeenAt, sourceType: event.primarySource.sourceType };
+}
+
 export interface TwoStageOptions {
+  scheduled?: ScheduledEvaluation;
   eventIds?: string[];
   estimatedTokenBudget?: number;
   maxScreeningCalls?: number;
@@ -59,7 +71,9 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
   const now = options.now || new Date();
   const screeningOnly = Boolean(options.screeningOnly);
   const deadlineAt = Math.min(options.deadlineAt ?? Infinity, screeningOnly ? Date.now() + 90_000 : Infinity);
-  const summary = { eligible: 0, screened: 0, reused: 0, detailed: 0, failed: 0, excluded: 0,
+  const summary = {
+    ...(options.scheduled ? { slot: options.scheduled.kind, windowKey: options.scheduled.windowKey } : {}),
+    eligible: 0, screened: 0, reused: 0, detailed: 0, failed: 0, excluded: 0,
     unassessed: 0, awaitingDetail: 0, screeningCalls: 0, detailedCalls: 0,
     screeningOnly, apiErrors: 0, invalidResponses: 0, screeningStopReason: 'no_pending' as StageReason,
     detailStopReason: (screeningOnly ? 'disabled' : 'no_pending') as StageReason,
@@ -89,11 +103,17 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
       responseMimeType: 'application/json', maxOutputTokens: 4096,
       responseSchema: screeningResponseSchema(batch),
     } }) : null);
+  // Firestore still validates every event individually. Flush committed
+  // results to the local snapshot together instead of serializing the
+  // entire feed after every individual transaction.
+  let cloudBatch: NewsEvent[] | undefined;
   const write = options.commit || (async (expected: NewsEvent, patch: Partial<NewsEvent>) => {
     if (getIsFirestoreAvailable()) {
       const saved = await firestoreRepo.commitScreeningAnalysis(expected, patch);
-      if (saved) db.syncEventFromCloud(saved);
-      else db.addLog('Gemini','warn','[TwoStage] 조건부 저장 실패. 무조건 덮어쓰기 없이 다음 실행에서 재확인합니다.');
+      if (saved) {
+        if (cloudBatch) cloudBatch.push(saved);
+        else db.syncEventFromCloud(saved);
+      } else db.addLog('Gemini','warn','[TwoStage] 조건부 저장 실패. 무조건 덮어쓰기 없이 다음 실행에서 재확인합니다.');
       return saved;
     }
     const current = db.getEventById(expected.id);
@@ -113,7 +133,8 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
     return null;
   };
   const analyze = options.analyze || analyzeArticleWithGemini;
-  const resolved = (e: NewsEvent) => e.analysisStatus === 'completed' || (!e.analysisStatus && e.importance > 0) || e.isSentToTelegram;
+  const resolved = (e: NewsEvent) => e.analysisStatus === 'completed' || (!e.analysisStatus && e.importance > 0) ||
+    e.isSentToTelegram || e.telegramDispatchStatus === 'sent' || e.telegramDispatchStatus === 'sending';
   const failureReason = (error: unknown, code: string): StageReason => {
     if (/429|quota|RESOURCE_EXHAUSTED|rate.?limit/i.test(String(error)) || code === 'AI_HTTP_429') {
       summary.isRateLimited = true;
@@ -136,10 +157,8 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
   const durableReview = getIsFirestoreAvailable() && !options.commit && options.includeBacklog && !options.eventIds;
   if (getIsFirestoreAvailable() && !options.commit) {
     const outstanding = await firestoreRepo.getOutstandingAnalysisEvents();
-    for (const event of outstanding) {
-      if (durableReview && !db.getEventById(event.id) && matchesReviewTarget(event)) continue;
-      db.syncEventFromCloud(event);
-    }
+    db.syncAnalysisBatchFromCloud(outstanding.filter(event =>
+      !(durableReview && !db.getEventById(event.id) && matchesReviewTarget(event))));
   }
   if (durableReview && screeningOnly) summary.reviewPendingPersistence = null;
   if (durableReview && !screeningOnly) {
@@ -208,7 +227,7 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
     ...fairAnalysisOrder(waiting.filter(e => isRecent(e) && e.screening), 'newest'),
     ...(options.includeBacklog ? fairAnalysisOrder(waiting.filter(e => !isRecent(e)), 'newest') : []),
   ];
-  const detailReservation = (event: NewsEvent) => 16000 + Buffer.byteLength(event.primarySource.snippet || '', 'utf8');
+  const detailReservation = (event: NewsEvent) => estimateDetailReservation(detailArticle(event));
   let reserveForDetail = 0;
   if (maxDetailCalls && (ai || options.analyze)) {
     for (const event of eligible) if (readyForDetail(event)) {
@@ -259,14 +278,22 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
   };
   const requests = mixWaitingAges(unique);
   if (requests.length || summary.screened) summary.screeningStopReason = 'completed';
-  for (let offset = 0; offset < requests.length; offset += SCREEN_BATCH) {
-    let batch = requests.slice(offset, offset + SCREEN_BATCH);
-    let prompt = screeningPrompt(batch);
-    const reservation = Buffer.byteLength(prompt, 'utf8') + 4096;
+  for (let offset = 0; offset < requests.length;) {
     if (!generate) { summary.screeningStopReason = 'disabled'; break; }
     if (summary.isRateLimited) { summary.screeningStopReason = 'api_rate_limit'; break; }
     if (summary.screeningCalls >= maxScreenCalls) { summary.screeningStopReason = 'call_limit'; break; }
+    // Use the largest prefix that fits, before claiming any one-shot retries.
+    // Advancing by the chosen count keeps the tail eligible for the next call.
+    let batch = requests.slice(offset, offset + SCREEN_BATCH);
+    let prompt = screeningPrompt(batch);
+    let reservation = Buffer.byteLength(prompt, 'utf8') + 4096;
+    while (batch.length > 1 && !reserve(reservation + reserveForDetail)) {
+      batch.pop();
+      prompt = screeningPrompt(batch);
+      reservation = Buffer.byteLength(prompt, 'utf8') + 4096;
+    }
     if (!reserve(reservation + reserveForDetail)) { summary.screeningStopReason = 'token_limit'; break; }
+    offset += batch.length;
     // Avoid starting a paid catch-up call with almost no time for a response.
     if (pastScreeningDeadline() || (screeningOnly && deadlineAt - Date.now() < 5_000)) {
       summary.timeBudgetExceeded = true;
@@ -296,21 +323,30 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
     try {
       const response = await generate(prompt, batch);
       settle(reservation,response.usageMetadata?.totalTokenCount); settled = true;
-      const results = parseScreeningBatch(response.text || '', batch, now, true);
+      const results = parseScreeningBatch(response.text || '', batch, options.now ?? new Date(), true);
       if (results.size < batch.length) {
         summary.invalidResponses++;
         summary.screeningStopReason = 'invalid_response';
         db.addLog('Gemini','warn',`[TwoStage] screening_invalid_results: ${batch.length-results.size}/${batch.length}`);
       }
-      for (const event of batch) {
+      const saveOne = async (event: NewsEvent) => {
         const screening = results.get(event.id);
-        if (!screening) { await failScreen(event,'screening_invalid_results'); continue; }
+        if (!screening) return failScreen(event, 'screening_invalid_results');
         await saveScreen(event, screening);
         if (event.analysisStatus !== 'failed') {
           for (const duplicate of grouped.get(screening.evidenceKey)?.slice(1) ?? []) {
             await saveScreen(duplicate, screening, true);
           }
         }
+      };
+      cloudBatch = [];
+      try {
+        for (let i = 0; i < batch.length; i += 4) {
+          await Promise.all(batch.slice(i, i + 4).map(saveOne));
+        }
+      } finally {
+        db.syncAnalysisBatchFromCloud(cloudBatch);
+        cloudBatch = undefined;
       }
     } catch (error) {
       if (!settled) settle(reservation);
@@ -345,7 +381,8 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
     if (screeningOnly || (!ai && !options.analyze)) { summary.detailStopReason = 'disabled'; break; }
     if (summary.isRateLimited) { summary.detailStopReason = 'api_rate_limit'; break; }
     if (summary.detailedCalls >= maxDetailCalls) { summary.detailStopReason = 'call_limit'; break; }
-    if (!reserve(reservation)) { summary.detailStopReason = 'token_limit'; break; }
+    // A long article must not block a smaller one that still fits.
+    if (!reserve(reservation)) { summary.detailStopReason = 'token_limit'; continue; }
     if (pastDeadline()) { summary.detailStopReason = 'time_limit'; break; }
     if(event.analysisStatus==='failed'||event.analysisAutoRetry?.status==='ready'){
       const claimed=await claimAnalysisRetry(event,'detail',commit,now.toISOString());
@@ -355,10 +392,7 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
     let usage: number | undefined;
     let detailSettled = false;
     try {
-      const analyzed = await analyze({ id:`screen-${event.id}`, title:event.originalTitle || event.title,
-        link:event.primarySource.url, source:event.primarySource.name, publishedAt:event.primarySource.publishedAt,
-        snippet:event.primarySource.snippet || (event.factualPoints || []).join(' '), firstSeenAt:event.firstSeenAt,
-        sourceType:event.primarySource.sourceType }, tokens => { usage = tokens; });
+      const analyzed = await analyze(detailArticle(event), tokens => { usage = tokens; });
       settle(reservation,usage); detailSettled = true;
       if (analyzed.analysisStatus !== 'completed') throw Object.assign(new Error('analysis_failed'),{failureCode:analyzed.analysisFailureCode});
       const { id, primarySource, relatedSources, firstSeenAt, eventFingerprint, isSentToTelegram,
@@ -405,7 +439,13 @@ export async function runTwoStageAnalysis(options: TwoStageOptions = {}) {
         continue;
       }
       summary.unassessed++;
-      // Keep an existing score until its upgrade succeeds. No mass backlog writes.
+      // Older merged articles can be stored as screened even though
+      // their evidence has changed. Persist pending so the outstanding
+      // query retains them even if the visible feed rolls over.
+      if (event.analysisStatus === 'screened') {
+        await commit(event, { analysisStatus: 'pending', analysisDeferredReason: '근거 변경 또는 개별 판정 누락으로 재평가 대기' });
+        continue;
+      }
       if (event.screening || screeningOnly) continue;
       const reason = !generate ? 'API 키 미설정: 미평가' : '간단 평가 이월 · ' + deferredBy[summary.screeningStopReason];
       if (event.analysisStatus !== 'failed' && !event.analysisDeferredReason) await commit(event, { analysisDeferredReason: reason });

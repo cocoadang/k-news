@@ -662,6 +662,15 @@ class Database {
     this.saveLocalData();
   }
 
+  // Reconcile one authoritative batch, including pending articles outside
+  // the current feed. Only the last returned row per document can win.
+  public syncAnalysisBatchFromCloud(events: NewsEvent[]): void {
+    if (!events.length) return;
+    const rows = new Map(events.map(e => [e.id, e]));
+    this.mergeEvents([...rows.values()]);
+    this.saveLocalData();
+  }
+
   // A historical maintenance pass must not append old stories to the feed.
   public syncExistingEventsFromCloud(events: NewsEvent[]): void {
     const existing = new Set(this.data.events.map(event => event.id));

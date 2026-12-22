@@ -70,7 +70,7 @@ async function evaluateNews(deadlineAt: number, slot?: ScheduledEvaluation) {
   const store = getIsFirestoreAvailable() ? initFirestore() : null;
   if (!store) throw new Error('Scheduled news evaluation requires persistent budget storage');
   return withNewsBudget(store, slot, estimatedTokenBudget => runTwoStageAnalysis({
-    deadlineAt, includeBacklog: true, estimatedTokenBudget, screeningOnly: slot.kind === 'extra',
+    deadlineAt, includeBacklog: true, estimatedTokenBudget, screeningOnly: slot.kind === 'extra', scheduled: slot,
   }), info => db.addLog('Scheduler', info.status === 'failed' ? 'error' : 'info',
     `[NewsBudget] ${JSON.stringify(info)}`));
 }

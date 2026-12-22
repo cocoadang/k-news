@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import { getIsFirestoreAvailable, handleFirestoreError, initFirestore } from './firestoreConnection';
 import { computeUrlHash, computeNormalizedTitle, sanitizeForFirestore, stripTelegramLifecycleFields } from './firestoreValues';
-import { TELEGRAM_LIFECYCLE_KEYS, type NewsEvent, type RawArticle } from './types';
-import { currentScreen, hasLegacyScore, matchesReviewTarget, reviewedScreen, screenPatch } from './screeningAnalysis';
+import { TELEGRAM_LIFECYCLE_KEYS, type NewsEvent, type RawArticle, type ArticleSource } from './types';
+import { currentScreen, hasLegacyScore, matchesReviewTarget, reviewedScreen, screenPatch, sourceMergePatch } from './screeningAnalysis';
 import { retryResult } from './analysisAutoRetry';
 import targets from './reviewedNewsTargets20261221.json';
 
@@ -198,6 +198,28 @@ export const firestoreNewsRepo = {
       return snap.data() as NewsEvent;
     } catch (e: any) {
       handleFirestoreError(`getEvent (${eventId})`, e);
+      return null;
+    }
+  },
+
+  // Compute the narrow merge against the latest document on every transaction
+  // attempt. A concurrent completed assessment or dispatch must never be reset
+  // by an older in-memory copy, even when the evidence changed.
+  async mergeScreenedSource(id: string, source: ArticleSource, domain?: string): Promise<NewsEvent | null> {
+    const fs = getIsFirestoreAvailable() && initFirestore();
+    if (!fs) return null;
+    try {
+      return await fs.runTransaction(async tx => {
+        const ref = fs.collection('events').doc(id);
+        const snap = await tx.get(ref);
+        if (!snap.exists) return null;
+        const current = { ...snap.data(), id } as NewsEvent;
+        const patch = { ...sourceMergePatch(current, source, domain), updatedAt: new Date().toISOString() };
+        tx.set(ref, sanitizeForFirestore(patch), { merge: true });
+        return { ...current, ...patch };
+      });
+    } catch (error) {
+      handleFirestoreError('mergeScreenedSource', error);
       return null;
     }
   },

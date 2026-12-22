@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { buildOpsHealth } from './opsHealth.mjs';
+import { buildOpsHealth, readAnalysisWindows } from './opsHealth.mjs';
 import { reviewedVideoIds } from './wallstreet/reviewedVideoLibrary.mjs';
 import { PROGRAMMES } from './wallstreet/programmes.mjs';
 const now = Date.parse('2026-11-01T00:20:00Z'); // 09:20 KST
@@ -253,4 +253,68 @@ test('unified diagnostics count attempts, pending jobs and imports without expos
   assert.deepEqual(h.issues,['유튜브 요약 실패/보류 2건 (이효석아카데미 2)']);
   assert.doesNotMatch(JSON.stringify(h), /private_/);
   assert.deepEqual(youtube,before);
+});
+
+test('72h receipts survive 200 newer logs, merge older unkeyed records and expose one budget per window', async () => {
+  const windowKey = '2026-11-01-07', limit = 120000;
+  const finished = (hours, tokens) => ({
+    status: 'completed', startedAt: Date.parse(at(hours)) - 10_000, finishedAt: Date.parse(at(hours)), reserved: 60000,
+    usage: { screened: 16, detailed: 0, actualTokens: tokens, accountedTokens: tokens, estimatedCalls: 0,
+      eligible: 18, excluded: 0, screeningStopReason: 'private_raw', completedEventIds: ['private_id'] },
+  });
+  const windows = [
+    { windowKey, limit, runs: { news: finished(2, 40000), extra: finished(1.7, 10000) } },
+    { windowKey: '2026-10-29-07', limit, runs: { news: finished(73, 12000), analysis: finished(71, 13000) } },
+  ];
+  const db = {
+    collection(name) { assert.equal(name, 'newsAnalysisWindows'); return this; },
+    orderBy(field, direction) { assert.equal(field, 'windowKey'); assert.equal(direction, 'desc'); return this; },
+    limit(n) { assert.equal(n, 14); return this; },
+    async get() { return { docs: windows.map(row => ({ data: () => row })) }; },
+  };
+  const analysisHistory = await readAnalysisWindows(db);
+  assert.equal(analysisHistory.state, 'available');
+  const stage = (hours, summary) => ({ timestamp: at(hours), message: '[TwoStage] ' + JSON.stringify(summary) + '; estimatedTokenBudget=60000.' });
+  const logs = [
+    stage(2.001, { ...windows[0].runs.news.usage, screeningCalls: 1 }),
+    stage(1.7, { ...windows[0].runs.extra.usage, windowKey, slot: 'extra' }),
+    { timestamp: at(2), message: '[NewsBudget] ' + JSON.stringify({ windowKey, slot: 'news', status:'completed', limit, used:40000, remaining:80000, reserved:60000 }) },
+    ...Array.from({ length: 197 }, () => ({ timestamp: at(1), message: 'private_noise' })),
+  ];
+  const { news } = buildOpsHealth({ now, logs, analysisHistory });
+  assert.equal(news.analysisRuns.length, 3);
+  assert.equal(news.analysisRuns[0].screeningOnly, true);
+  assert.equal(news.analysisRuns[1].screeningCalls, 1);
+  assert.equal(news.analysisRuns[2].screeningCalls, null);
+  assert.equal(news.analysisRuns[2].actualTokens, 13000);
+  assert.equal(news.analysisRuns[2].isRateLimited, null);
+  assert.deepEqual(news.budgetRuns.map(b => b.used), [50000, 40000, 25000]);
+  assert.deepEqual(news.budgetWindows.map(b => b.used), [50000, 25000]);
+  assert.equal(news.historyCoverage.receipts, 3);
+  assert.equal(news.historyCoverage.logLimitReached, true);
+  assert.equal(news.historyCoverage.oldestTwoStageAt, at(71));
+  assert.doesNotMatch(JSON.stringify(news), /private_|completedEventIds/);
+});
+
+test('unavailable history, invalid records and interrupted work do not become zero-usage evaluations', async () => {
+  const failed = await readAnalysisWindows({ collection() { throw new Error('private_outage'); } });
+  const logs = [{ timestamp: at(2), message: '[TwoStage] {"screened":10}; estimatedTokenBudget=60000.' }];
+  const { news } = buildOpsHealth({ now, logs, analysisHistory: failed });
+  assert.equal(news.historyCoverage.receiptRead, 'failed');
+  assert.equal(news.analysisRuns.length, 1);
+  assert.equal(news.analysisRuns[0].actualTokens, null);
+  assert.equal((await readAnalysisWindows(null)).state, 'unavailable');
+  const analysisHistory = { state: 'available', windows: [
+    { windowKey: 'private_key', runs: {} },
+    { windowKey: '2026-11-01-07', limit: 120000, runs: {
+      news: { status: 'failed', finishedAt: now-100000, reserved: 60000, error: 'private_error' },
+      extra: { status: 'running', startedAt: now-10000, reserved: 40000 },
+    } },
+  ] };
+  const info = buildOpsHealth({ now, analysisHistory }).news;
+  assert.equal(info.historyCoverage.invalidReceipts, 1);
+  assert.equal(info.analysisRuns.length, 0);
+  assert.equal(info.budgetWindows[0].used, 100000);
+  assert.equal(info.budgetWindows[0].remaining, 20000);
+  assert.doesNotMatch(JSON.stringify([news,info]), /private_/);
 });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { publicNewsEvent } from './screeningAnalysis';
+import { publicNewsEvent, screeningPrompt } from './screeningAnalysis';
+import { estimateDetailReservation } from './articleAnalysis';
 import archive from './reviewedNews20261221.json';
 import targets from './reviewedNewsTargets20261221.json';
 import assert from 'node:assert';
@@ -143,6 +144,57 @@ async function runTwoStageRegressionTests() {
     assert.equal(db.getEventById('old-wait')?.analysisStatus,'screened');
     assert.equal(db.getEventById('fresh-0')?.analysisStatus,'screened');
 
+    // Same-company backlog must keep four places per full request, even
+    // with enough newly active companies to fill the entire first call.
+    const delayed = Array.from({length:7}, (_,i) => ({
+      ...event('delayed-'+i), firstSeenAt: new Date(now.getTime()-15*3600_000+i).toISOString(),
+      companyImpacts: [], relatedCompanies: ['Anthropic'],
+    }));
+    const recent = Array.from({length:40}, (_,i)=>({
+      ...event('arrival-'+i), companyImpacts: [], relatedCompanies: ['Other-'+i],
+    }));
+    db._setEventsForTesting([...recent,...delayed]);
+    const firstPage:string[][]=[];
+    const catchup = await runTwoStageAnalysis({now,commit,screeningOnly:true,maxScreeningCalls:2,
+      scheduled: { kind:'extra', windowKey:'2026-12-22-13' },
+      generate:async prompt=>{
+        firstPage.push(JSON.parse(prompt.slice(prompt.lastIndexOf('\n')+1)).map((row:any)=>row.id));
+        return generate(prompt);
+      }});
+    assert.equal(catchup.screened,32);
+    assert.equal(catchup.slot,'extra');
+    assert.equal(catchup.windowKey,'2026-12-22-13');
+    assert.deepEqual(firstPage[0].filter(id=>id.startsWith('delayed-')), delayed.slice(0,4).map(e=>e.id));
+    assert.ok(delayed.every(e=>db.getEventById(e.id)?.screening?.companyImpacts));
+
+    // A full 16-item request exceeds the remaining budget. The first
+    // three still fit and the next request must resume at the unused tail.
+    const partialRows=Array.from({length:7},(_,i)=>event('fit-'+i));
+    db._setEventsForTesting(partialRows);
+    const fitBudget=Buffer.byteLength(screeningPrompt(partialRows.slice(0,3)), 'utf8') + 4096;
+    const fitIds: string[] = [];
+    const fit = await runTwoStageAnalysis({now,commit,estimatedTokenBudget:fitBudget,screeningOnly:true,
+      generate:async prompt=>{
+        fitIds.push(...JSON.parse(prompt.slice(prompt.lastIndexOf('\n')+1)).map((row:any)=>row.id));
+        return generate(prompt);
+      }});
+    assert.ok(fit.screeningCalls>=3);
+    assert.equal(fit.screened,partialRows.length);
+    assert.equal(new Set(fitIds).size,partialRows.length);
+    assert.ok(fit.accountedTokens<=fitBudget);
+
+    const longBody = {...event('high')};
+    longBody.primarySource.snippet = 'x'.repeat(50000);
+    db._setEventsForTesting([longBody]);
+    await runTwoStageAnalysis({now,generate,commit,screeningOnly:true});
+    const detailFit=await runTwoStageAnalysis({now,generate,commit,estimatedTokenBudget:15659,analyze:async (raw,usage)=>{
+      assert.equal(estimateDetailReservation(raw),estimateDetailReservation({...raw,snippet:'x'.repeat(500)}));
+      return analyze(raw,usage);
+    }});
+    assert.equal(detailFit.detailed,1);
+    assert.equal(detailFit.screeningCalls,0);
+    assert.equal(detailFit.accountedTokens,200);
+
     db._setEventsForTesting(Array.from({length:12},(_,i)=>event(`quota-${i}`)));
     const quota = await runTwoStageAnalysis({now,generate:async()=>{throw new Error('AI_HTTP_429');},analyze,commit});
     assert.equal(quota.screeningCalls,1); assert.equal(quota.detailedCalls,0); assert.equal(quota.unassessed,12); assert(quota.isRateLimited);
@@ -151,8 +203,16 @@ async function runTwoStageRegressionTests() {
     assert.equal(quota.apiErrors,1);
 
     db._setEventsForTesting([event('high')]);
-    const badDetail = await runTwoStageAnalysis({now,generate,analyze:async()=>{throw new Error('AI_HTTP_429');},commit});
-    assert.equal(badDetail.detailedCalls,1); assert(badDetail.accountedTokens>=16000); assert(badDetail.isRateLimited);
+    let expectedDetail = 0;
+    const badDetail = await runTwoStageAnalysis({now,generate,analyze:async raw=>{
+      expectedDetail = estimateDetailReservation(raw);
+      throw new Error('AI_HTTP_429');
+    },commit});
+    assert.equal(badDetail.detailedCalls,1);
+    assert.ok(expectedDetail > 2048 && expectedDetail < 15659);
+    assert.equal(badDetail.accountedTokens,100 + expectedDetail);
+    assert.equal(badDetail.estimatedCalls,1);
+    assert(badDetail.isRateLimited);
     assert.equal(db.getEventById('high')!.analysisStatus,'failed');
     assert.equal(badDetail.detailStopReason,'api_rate_limit');
     const a1=event('a1'),a2=event('a2'),b1=event('b1');
@@ -250,7 +310,12 @@ async function runTwoStageRegressionTests() {
     assert.equal(reuse.reused,1);
     const changed = {...upgraded,primarySource:{...base.primarySource,snippet:'A material change'}};
     db._setEventsForTesting([changed]);
+    const waitingAgain=await runTwoStageAnalysis({now,generate,analyze,commit,screeningOnly:true,estimatedTokenBudget:0});
+    assert.equal(waitingAgain.unassessed,1);
+    assert.equal(db.getEventById(changed.id)?.analysisStatus,'pending');
+    assert.equal(publicNewsEvent(db.getEventById(changed.id)!).screening,undefined);
     assert.equal((await runTwoStageAnalysis({now,generate,analyze,commit})).screeningCalls,1);
+    assert.equal(db.getEventById(changed.id)?.analysisStatus,'screened');
     const oldHigh = {...expired, id:'high'};
     db._setEventsForTesting([oldHigh]);
     const historical = await runTwoStageAnalysis({now,generate,analyze,commit,includeBacklog:true});

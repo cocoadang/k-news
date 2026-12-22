@@ -46,7 +46,8 @@ export async function collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVide
   const retry=async(reason,soon=false)=>{
     a.lastAt=now;
     const next=delays.find(d=>d>age);
-    a.nextAt=soon?now+SLOT:next?r.firstSeen+next:now+24*H;
+    // Poll accepted jobs in the following slot even if the previous clock arrived late.
+    a.nextAt=soon?(Math.floor(now/SLOT)+1)*SLOT:next?r.firstSeen+next:now+24*H;
     r.hold=reason;
     await save();
   };

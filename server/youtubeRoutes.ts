@@ -4,6 +4,7 @@ import { packJson, packedCache, publicCdnHeader, sendPacked } from './httpDelive
 import { verifyCronAuth } from './security';
 import { createConfiguredWallstreetRuntime } from './wallstreet/providers.mjs';
 import { registerWallstreetRoutes } from './wallstreet/runtime.mjs';
+import { captionRetryJob } from './wallstreet/captionRetryJob.mjs';
 import { videoOutlooks } from './wallstreet/videoOutlooks.mjs';
 import { createMigwajangChannelPortrait } from './wallstreet/channelPortrait.mjs';
 
@@ -35,6 +36,7 @@ export function registerYoutubeRoutes(app: express.Express, verifyAdmin: express
       res.status(503).json({ status: 'unavailable' });
     }
   });
+  app.post('/api/jobs/caption-retry',captionRetryJob(wallstreetRuntime,()=>youtubeCache.invalidate()));
   registerWallstreetRoutes(app, { verifyAdmin,
     verifyJob: (req: express.Request, res: express.Response, next: express.NextFunction) => {
       if (!process.env.CRON_SECRET?.trim()) return res.status(503).json({status:'job_auth_unconfigured'});

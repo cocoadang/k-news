@@ -55,6 +55,56 @@ test('automatic analysis retry reports aggregate waiting and review states witho
  assert.ok(r.issues.some(x=>x.includes('재처리 대기 2건')));assert.ok(r.issues.some(x=>x.includes('확인 필요 1건')));
 });
 
+test('news analysis reports per-stage limits, measured usage and estimate fallbacks without exposing log details', () => {
+  const counts = { screened: 48, detailed: 0, failed: 1, unassessed: 97, awaitingDetail: 1,
+    isRateLimited: false, screeningOnly: true, timeBudgetExceeded: true,
+    actualTokens: 7900, accountedTokens: 9400, estimatedCalls: 1, screeningCalls: 3, detailedCalls: 0,
+    reused: 2, storageFailures: 1, apiErrors: 0, invalidResponses: 1,
+    screeningStopReason: 'time_limit', detailStopReason: 'disabled' };
+  const run = (h, summary) => ({ timestamp: at(h), message: '[TwoStage] ' + JSON.stringify(summary) + '; estimatedTokenBudget=60000. private_suffix' });
+  const logs = [
+    run(25, { screened: 10, detailed: 2 }),
+    run(1, { ...counts, completedEventIds: ['private_id'], prompt: 'private_text' }),
+    run(2, { ...counts, screeningStopReason: 'token_limit', detailStopReason: 'api_rate_limit' }),
+    run(3, { ...counts, screeningStopReason: 'private_error', detailStopReason: ['private_detail'], actualTokens: -1 }),
+    { timestamp: at(0), message: '[TwoStage] {broken}; estimatedTokenBudget=1.' },
+    run(73, counts),
+  ];
+  const h = buildOpsHealth({ now, lastPollTime: at(1), logs });
+  const runs = h.news.analysisRuns;
+  assert.equal(runs.length, 4);
+  assert.deepEqual(runs[0], { at: at(1), kind: 'two_stage', ...counts, estimatedTokenBudget: 60000 });
+  assert.equal(runs[1].screeningStopReason, 'token_limit');
+  assert.equal(runs[1].detailStopReason, 'api_rate_limit');
+  assert.equal(runs[2].screeningStopReason, null);
+  assert.equal(runs[2].detailStopReason, null);
+  assert.equal(runs[2].actualTokens, null);
+  assert.equal(runs[3].actualTokens, null);
+  assert.equal(runs[3].timeBudgetExceeded, null);
+  assert.equal(runs[3].screened, 10);
+  assert.doesNotMatch(JSON.stringify(h), /private_|completedEventIds/);
+});
+
+test('news budget history exposes only bounded counters and scheduler codes in chronological snapshots, newest first', () => {
+  const base = { windowKey: '2026-11-01-07', slot: 'news', used: 20000, remaining: 100000,
+    reserved: 0, limit: 120000, status: 'completed' };
+  const budget = (h, fields = {}) => ({ timestamp: at(h), message: '[NewsBudget] ' + JSON.stringify({ ...base, ...fields }) });
+  const extra = { ...base, slot: 'extra', used: 38000, remaining: 82000 };
+  const logs = [budget(2), budget(1.7, { ...extra, lease: 'private_token' }),
+    budget(1.5, { slot: 'analysis', status: 'busy', reserved: 60000, used: ['private_secret'] }),
+    budget(0, { status: 'private_status' }), budget(0, { slot: 'private_slot' }),
+    budget(0, { windowKey: ['2026-11-01-07'] }), budget(0, { windowKey: 'private_date' }),
+    budget(80), { timestamp: at(0), message: '[NewsBudget] {broken}' }];
+  const h = buildOpsHealth({ now, lastPollTime: at(1), logs });
+  assert.deepEqual(h.news.budgetRuns, [
+    { at: at(1.5), ...base, slot: 'analysis', status: 'busy', reserved: 60000, used: null },
+    { at: at(1.7), ...extra }, { at: at(2), ...base },
+  ]);
+  assert.equal(h.news.analysisRuns.length, 0);
+  assert.equal(buildOpsHealth({ now, logs: Array.from({ length: 50 }, (_, i) => budget(i)) }).news.budgetRuns.length, 36);
+  assert.doesNotMatch(JSON.stringify(h), /private_/);
+});
+
 test('healthy morning: no issues, counts parsed, no raw messages leaked', () => {
   const logs = [
     { timestamp: at(2.3), level: 'info', module: 'Scheduler', message: '[StatusReport] 📊 아침 점검 | 뉴스 새 기사 160 | ✅ 이상 없음' },

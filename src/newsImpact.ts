@@ -11,6 +11,15 @@ const directions = {
 export const hasDetailedAnalysis = (event: NewsEvent) =>
   event.importance > 0 && (!event.analysisStatus || event.analysisStatus === 'completed');
 
+// Call only when there is no usable impact. A valid first pass stays visible
+// even if the more detailed analysis is still running or has failed.
+export function newsEvaluationStatus(event: NewsEvent, lang: Lang) {
+  if (event.isSentToTelegram || event.analysisStatus === 'completed' || event.analysisStatus === 'skipped' ||
+      hasDetailedAnalysis(event) || event.analysisAutoRetry?.status === 'review_required' ||
+      (event.analysisStatus === 'failed' && event.analysisAutoRetry?.status !== 'inflight')) return;
+  return lang === 'ko' ? '평가 중' : 'Assessment pending';
+}
+
 export const hasNewsCompanies = (event: NewsEvent) =>
   Boolean(event.primaryCompanyId || event.matchedCompanyIds?.length || event.companyImpacts?.length ||
     event.relatedCompanies?.length || event.screening?.companyImpacts?.length);

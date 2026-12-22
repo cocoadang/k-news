@@ -522,7 +522,15 @@ async function runMonitoringAndDedupTests(t: TestContext) {
       assert.deepStrictEqual([4, 10, 16, 22].map(hour => planned(hour, 5).kind), ['analysis', 'analysis', 'analysis', 'analysis']);
       assert.deepStrictEqual([4, 10, 16, 22].map(hour => planned(hour, 25).kind), ['ceo', 'ceo', 'ceo', 'ceo']);
       assert.equal(planned(7, 0).kind, 'legacy');
-      assert.equal(planned(7, 25).kind, 'skip');
+      for (const h of [1, 7, 13, 19]) {
+        const news = planned(h,5), extra = planned(h,25), later = planned(h+3,5);
+        assert.ok(news.kind === 'news' && extra.kind === 'extra' && later.kind === 'analysis');
+        assert.equal(news.windowKey, '2026-10-05-' + String(h).padStart(2,'0'));
+        assert.equal(extra.windowKey, news.windowKey);
+        assert.equal(later.windowKey, news.windowKey);
+      }
+      assert.equal(getCollectionSlot(at(1, 25).toISOString(), at(4, 5).getTime()).kind, 'skip');
+      assert.equal(planned(7, 26).kind, 'skip');
       assert.equal(getCollectionSlot(at(1, 5).toISOString(), at(4, 5).getTime()).kind, 'skip');
       for (const slot of [planned(1, 5), planned(7, 5), planned(4, 25)]) {
         assert.ok(slot.kind === 'news' || slot.kind === 'ceo');

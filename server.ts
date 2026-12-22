@@ -371,16 +371,17 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
         }
       }
 
-      const result = slot.kind === 'analysis' ? null : await runMonitoringCycle(false, slot.kind === 'news' ? slot.key : undefined);
+      const followUp = slot.kind === 'analysis' || slot.kind === 'extra' ? slot : undefined;
+      const result = followUp ? null : await runMonitoringCycle(false, slot.kind === 'news' ? slot : undefined);
 
       if (!result || (slot.kind === 'legacy' && result.skipped && result.skipReason === 'already_completed')) {
         if (slot.kind === 'legacy' && xPostsHook) {
           try { const xr = await xPostsHook(Date.now() + 45_000); console.log(`[POLL] x_posts: ${JSON.stringify(xr)}`); }
           catch (error) { console.warn('[POLL] x_posts_failed', error); }
         }
-        const analysis = await runAnalysisOnlyCycle(120_000);
+        const analysis = await runAnalysisOnlyCycle(slot.kind === 'extra' ? 90_000 : 120_000, followUp);
         console.log(`[POLL] analysis_only: ${JSON.stringify({ skipped: analysis.skipped, screened: analysis.summary?.screened, detailed: analysis.summary?.detailed, telegram: analysis.telegramAlertsSentCount })}`);
-        return res.json({ success: true, status: 'analysis_only', date: result?.seoulDate, triggeredBy: 'Cloud Scheduler /api/jobs/poll', timestamp: new Date().toISOString(),
+        return res.json({ success: true, status: analysis.skipped ? 'skipped' : slot.kind === 'extra' ? 'screening_only' : 'analysis_only', date: result?.seoulDate, triggeredBy: 'Cloud Scheduler /api/jobs/poll', timestamp: new Date().toISOString(),
           screened: analysis.summary?.screened ?? 0, detailed: analysis.summary?.detailed ?? 0, telegramAlertsSentCount: analysis.telegramAlertsSentCount });
       }
       if (result.skipped) {

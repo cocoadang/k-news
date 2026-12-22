@@ -9,6 +9,8 @@ import { CeoRuntime } from './ceo/runtime';
 import { createCeoRuntime } from './ceo/routes';
 import { OpenAITextClient as GoogleGenAI, resolveOpenAIModel } from './openaiClient';
 import { firestoreRepo } from './firestore';
+import type { ScheduledEvaluation } from './collectionSchedule';
+import { withNewsBudget } from './newsAnalysisBudget';
 
 /** 뉴스 제목 한국어 번역(표시 전용, 월 USD 1 상한). */
 export async function runNewsTitleTranslation(deadline: number) {
@@ -61,21 +63,37 @@ export function _setCollectArticlesForTesting(fn: (() => Promise<{ totalFetched:
 let pollTimer: NodeJS.Timeout | null = null;
 let isPollingInProgress = false;
 
+async function evaluateNews(deadlineAt: number, slot?: ScheduledEvaluation) {
+  // Explicit manual analysis keeps its own existing limits. Scheduled phases
+  // must share durable accounting across instances, including after restarts.
+  if (!slot) return runTwoStageAnalysis({ deadlineAt, includeBacklog: true });
+  const store = getIsFirestoreAvailable() ? initFirestore() : null;
+  if (!store) throw new Error('Scheduled news evaluation requires persistent budget storage');
+  return withNewsBudget(store, slot, estimatedTokenBudget => runTwoStageAnalysis({
+    deadlineAt, includeBacklog: true, estimatedTokenBudget, screeningOnly: slot.kind === 'extra',
+  }), info => db.addLog('Scheduler', info.status === 'failed' ? 'error' : 'info',
+    `[NewsBudget] ${JSON.stringify(info)}`));
+}
+
 /**
  * 분석 전용 사이클: 수집 없이 밀린 간단 평가·상세 분석만 진행(하루 1회 수집 뒤 남은 시간대에 Cloud Scheduler가 호출).
  * 72시간 이내 뉴스가 먼저, 그다음 과거 미평가분. 텔레그램은 72시간 이내 + 기존 발송 조건(5★)을 만족할 때만.
  */
-export async function runAnalysisOnlyCycle(deadlineMs = 150_000): Promise<{ skipped?: boolean; summary?: any; telegramAlertsSentCount: number }> {
+export async function runAnalysisOnlyCycle(deadlineMs = 150_000, slot?: ScheduledEvaluation): Promise<{ skipped?: boolean; summary?: any; telegramAlertsSentCount: number }> {
   if (isPollingInProgress) return { skipped: true, telegramAlertsSentCount: 0 };
   isPollingInProgress = true;
   const startTime = Date.now();
   let telegramAlertsSentCount = 0;
   try {
     const settings = db.getSettings();
-    await maintainCompanyKeywords({settings});
+    const extra = slot?.kind === 'extra';
+    if (!extra) await maintainCompanyKeywords({settings});
     if (settings.autoAnalyzeWithGemini === false) return { skipped: true, telegramAlertsSentCount: 0 };
     const analysisDeadline = startTime + deadlineMs;
-    const summary = await runTwoStageAnalysis({ deadlineAt: analysisDeadline, includeBacklog: true });
+    const summary = await evaluateNews(analysisDeadline, slot);
+    if (!summary) return { skipped: true, telegramAlertsSentCount: 0 };
+    // No title translation, renewal or alerts in the lightweight catch-up.
+    if (extra) return { summary, telegramAlertsSentCount: 0 };
     const completedIds = new Set(summary?.completedEventIds || []);
     if (settings.autoSendTelegram) {
       for (const event of db.getEvents().filter(e => completedIds.has(e.id))) {
@@ -95,7 +113,7 @@ export async function runAnalysisOnlyCycle(deadlineMs = 150_000): Promise<{ skip
   }
 }
 
-export async function runMonitoringCycle(isManual = false, scheduledNewsSlot?: string): Promise<{
+export async function runMonitoringCycle(isManual = false, scheduledNewsSlot?: Extract<ScheduledEvaluation, {kind: 'news'}>): Promise<{
   newArticlesCount: number;
   newEventsCreated: NewsEvent[];
   telegramAlertsSentCount: number;
@@ -115,7 +133,7 @@ export async function runMonitoringCycle(isManual = false, scheduledNewsSlot?: s
 
   // Scheduled runs share the Firestore guard. Legacy jobs use the date, and
   // the six-hour schedule uses one durable key per scheduled slot.
-  const pollKey = scheduledNewsSlot ?? seoulDate;
+  const pollKey = scheduledNewsSlot?.key ?? seoulDate;
   if (!isManual) {
     const claim = await db.claimDailyPollRun(pollKey, 'Cloud Scheduler /api/jobs/poll');
     if (!claim.canRun) {
@@ -174,7 +192,7 @@ export async function runMonitoringCycle(isManual = false, scheduledNewsSlot?: s
     // 시한을 넘긴 기사는 다음 사이클로 이월되며, 사이클 종료 기록(lastPollTime)은 항상 남습니다.
     const CYCLE_ANALYSIS_DEADLINE_MS = 140 * 1000;
     const analysisSummary = settings.autoAnalyzeWithGemini !== false
-      ? await runTwoStageAnalysis({ deadlineAt: startTime + CYCLE_ANALYSIS_DEADLINE_MS, includeBacklog: true })
+      ? await evaluateNews(startTime + CYCLE_ANALYSIS_DEADLINE_MS, scheduledNewsSlot)
       : null;
     analysisSummaryOut = analysisSummary;
     if (analysisSummary?.timeBudgetExceeded) {

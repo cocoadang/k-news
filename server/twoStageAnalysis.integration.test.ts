@@ -46,6 +46,8 @@ async function runTwoStageRegressionTests() {
     assert.equal(result.unassessed,0);
     assert.equal(result.awaitingDetail,0);
     assert.equal(result.actualTokens,400);
+    assert.equal(result.screeningStopReason,'completed');
+    assert.equal(result.detailStopReason,'completed');
     assert.equal(db.getEventById('low-0')!.analysisStatus,'screened');
     assert.equal(db.getEventById('low-0')!.importance,0,'preliminary score never presented as final');
     assert.equal(db.getEventById('high')!.analysisStatus,'completed');
@@ -80,16 +82,79 @@ async function runTwoStageRegressionTests() {
     assert.equal(noBudget.screeningCalls,0); assert.equal(noBudget.unassessed,1);
     assert.equal(db.getEventById('budget')!.importance,0);
     assert.equal(db.getEventById('budget')!.analysisStatus,'pending');
+    assert.equal(noBudget.screeningStopReason,'token_limit');
+    assert.match(db.getEventById('budget')!.analysisDeferredReason!,/토큰/);
+    const unchanged = await runTwoStageAnalysis({now,generate,analyze,deadlineAt:Date.now()-1,commit:async()=>null});
+    assert.equal(unchanged.screeningStopReason,'time_limit');
+    assert.equal(unchanged.storageFailures,0,'a new stop reason must not rewrite a deferred row');
+
+    // The :25 slot may use the final minute for screening, but must never
+    // take over notifications or detail calls, even with a high score.
+    db._setEventsForTesting([event('high')]);
+    const shortWindow = {now,generate,analyze,commit,deadlineAt:Date.now()+45_000};
+    const timed = await runTwoStageAnalysis(shortWindow);
+    assert.equal(timed.screeningStopReason,'time_limit');
+    assert.equal(timed.screeningCalls,0);
+    const extra = await runTwoStageAnalysis({...shortWindow,screeningOnly:true});
+    assert.equal(extra.screeningOnly,true);
+    assert.equal(extra.screened,1);
+    assert.equal(extra.detailedCalls,0);
+    assert.equal(extra.detailStopReason,'disabled');
+    assert.equal(extra.awaitingDetail,1);
+    assert.equal(db.getEventById('high')?.analysisStatus,'pending');
+    const idle = await runTwoStageAnalysis({...shortWindow,screeningOnly:true});
+    assert.equal(idle.screeningStopReason,'no_pending');
+    assert.equal(idle.screeningCalls+idle.detailedCalls,0);
+    assert.equal(idle.accountedTokens,0);
+    const next = await runTwoStageAnalysis({now,generate,analyze,commit});
+    assert.equal(next.screeningCalls,0);
+    assert.equal(next.detailed,1);
+
+    const failedHigh = {...event('high'),analysisStatus:'failed' as const,analysisFailureCode:'AI_HTTP_429'};
+    db._setEventsForTesting([failedHigh,event('new')]);
+    const clipped = await runTwoStageAnalysis({now,commit,screeningOnly:true,deadlineAt:Date.now()+30_000,
+      generate:async()=>{throw Error('AI_TIMEOUT');}});
+    assert.equal(clipped.screeningStopReason,'time_limit');
+    assert.ok(clipped.accountedTokens>0);
+    assert.equal(db.getEventById('new')!.analysisStatus,'pending');
+    assert.equal(db.getEventById('high')!.analysisAutoRetry,undefined);
+    const recovery = await runTwoStageAnalysis({now,generate,analyze,commit,screeningOnly:true});
+    assert.equal(recovery.screened,2);
+    assert.equal(db.getEventById('high')!.analysisAutoRetry?.status,'ready');
+    const continued = await runTwoStageAnalysis({now,generate,analyze,commit});
+    assert.equal(continued.screeningCalls,0);
+    assert.equal(continued.detailed,1);
+    assert.equal(db.getEventById('high')!.analysisAutoRetry?.status,'recovered');
+
+    // One of the first sixteen unique inputs must be from the oldest end
+    // of the queue. Cache hits do not take a paid slot.
+    const oldWait = {...event('old-wait'),firstSeenAt:new Date(now.getTime()-4*86400000).toISOString()};
+    const previous = {...event('cached'),analysisStatus:'completed' as const};
+    previous.screening = parseScreeningBatch((await generate(JSON.stringify([{id:'cached'}]))).text,[previous],now).get('cached');
+    const copy = {...event('cached'),id:'cached-copy'};
+    const fresh = Array.from({length:40},(_,i)=>event('fresh-'+i));
+    db._setEventsForTesting([previous,copy,oldWait,...fresh]);
+    const mixed = await runTwoStageAnalysis({now,generate,analyze,commit,screeningOnly:true,maxScreeningCalls:1,includeBacklog:true});
+    assert.equal(mixed.screeningStopReason,'call_limit');
+    assert.equal(mixed.reused,1);
+    assert.equal(mixed.screened,17);
+    assert.equal(mixed.unassessed,25);
+    assert.equal(db.getEventById('cached-copy')?.analysisStatus,'screened');
+    assert.equal(db.getEventById('old-wait')?.analysisStatus,'screened');
+    assert.equal(db.getEventById('fresh-0')?.analysisStatus,'screened');
 
     db._setEventsForTesting(Array.from({length:12},(_,i)=>event(`quota-${i}`)));
     const quota = await runTwoStageAnalysis({now,generate:async()=>{throw new Error('AI_HTTP_429');},analyze,commit});
     assert.equal(quota.screeningCalls,1); assert.equal(quota.detailedCalls,0); assert.equal(quota.unassessed,12); assert(quota.isRateLimited);
     assert.equal(db.getEventById('quota-0')!.analysisStatus,'failed');
+    assert.equal(quota.screeningStopReason,'api_rate_limit');
+    assert.equal(quota.apiErrors,1);
 
     db._setEventsForTesting([event('high')]);
     const badDetail = await runTwoStageAnalysis({now,generate,analyze:async()=>{throw new Error('AI_HTTP_429');},commit});
     assert.equal(badDetail.detailedCalls,1); assert(badDetail.accountedTokens>=16000); assert(badDetail.isRateLimited);
     assert.equal(db.getEventById('high')!.analysisStatus,'failed');
+    assert.equal(badDetail.detailStopReason,'api_rate_limit');
     const a1=event('a1'),a2=event('a2'),b1=event('b1');
     a1.companyImpacts=[];a2.companyImpacts=[];b1.companyImpacts=[];
     a1.relatedCompanies=['A'];a2.relatedCompanies=['A'];b1.relatedCompanies=['B'];
@@ -110,6 +175,8 @@ async function runTwoStageRegressionTests() {
     })});
     assert.equal(partial.screened,1);
     assert.equal(partial.failed,1);
+    assert.equal(partial.invalidResponses,1);
+    assert.equal(partial.screeningStopReason,'invalid_response');
     assert.equal(db.getEventById('valid')?.analysisStatus,'screened');
     assert.equal(db.getEventById('invalid')?.analysisFailureCode,'screening_invalid_results');
     assert.throws(()=>parseScreeningBatch(JSON.stringify({items:[{id:'valid',...verdict},{id:'valid',...verdict}]}),[valid,invalid],now,true));
@@ -125,6 +192,7 @@ async function runTwoStageRegressionTests() {
       return commit(e,p);
     }});
     assert.equal(writeFailure.screened,1); assert.equal(writeFailure.storageFailures,1);
+    assert.equal(writeFailure.screeningStopReason,'storage_error');
     assert.equal(writeFailure.failed,0); assert.equal(db.getEventById('valid')?.analysisStatus,'screened');
 
     const row = {...event('review','Apple news'),analysisStatus:'failed' as const,analysisFailureCode:'screening_invalid_results'};

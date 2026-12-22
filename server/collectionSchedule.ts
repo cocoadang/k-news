@@ -3,9 +3,13 @@ const seoulTime = new Intl.DateTimeFormat('en-CA', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 
+export type ScheduledEvaluation =
+  | { kind: 'news'; key: string; windowKey: string; report: boolean }
+  | { kind: 'extra' | 'analysis'; windowKey: string };
 export type CollectionSlot =
-  | { kind: 'legacy' | 'skip' | 'analysis' }
-  | { kind: 'news' | 'ceo'; key: string; report: boolean };
+  | { kind: 'legacy' | 'skip' }
+  | { kind: 'ceo'; key: string; report: boolean }
+  | ScheduledEvaluation;
 
 // The existing job can switch from the old :00 scheduler without a rollout race.
 // Production cron: 5,25 1-22/3 * * * (Asia/Seoul).
@@ -21,12 +25,17 @@ export function getCollectionSlot(scheduledAt: string | undefined, now = Date.no
   if (timestamp > now + 60_000 || now - timestamp >= 3 * 60 * 60_000 || (phase !== 1 && phase !== 4)) {
     return { kind: 'skip' };
   }
-  if (parts.minute === '05' && phase === 4) return { kind: 'analysis' };
-  const kind = parts.minute === '05' ? 'news' : parts.minute === '25' && phase === 4 ? 'ceo' : null;
-  if (!kind) return { kind: 'skip' };
-  return {
-    kind,
-    key: `${parts.year}-${parts.month}-${parts.day}-${kind}-${parts.hour}`,
-    report: kind === 'news' && hour === 7,
-  };
+  const day = `${parts.year}-${parts.month}-${parts.day}`;
+  const windowKey = `${day}-${String(phase === 4 ? hour - 3 : hour).padStart(2, '0')}`;
+  if (parts.minute === '05') {
+    if (phase === 4) return { kind: 'analysis', windowKey };
+    return { kind: 'news', key: `${day}-news-${parts.hour}`, windowKey, report: hour === 7 };
+  }
+  if (parts.minute === '25') {
+    if (phase === 4) return { kind: 'ceo', key: `${day}-ceo-${parts.hour}`, report: false };
+    // A late catch-up must not race the following analysis-only slot.
+    if (now - timestamp >= 160 * 60_000) return { kind: 'skip' };
+    return { kind: 'extra', windowKey };
+  }
+  return { kind: 'skip' };
 }

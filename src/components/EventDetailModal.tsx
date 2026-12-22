@@ -1,7 +1,7 @@
 import type { NewsEvent } from '../types';
 import { useLang, categoryLabel } from '../i18n';
 import { newsSummaryPoints, newsArticle } from '../newsFeed';
-import { groupImpactReasons, hasDetailedAnalysis, hasNewsCompanies, newsCompanyImpacts } from '../newsImpact';
+import { groupImpactReasons, hasDetailedAnalysis, hasNewsCompanies, newsCompanyImpacts, newsEvaluationStatus } from '../newsImpact';
 import { DetailDialog } from './DetailDialog';
 
 function Points({ items }: { items: string[] }) {
@@ -21,6 +21,7 @@ export function EventDetailModal({ event, onClose }: { event: NewsEvent | null; 
   const published = Number.isFinite(Date.parse(source.publishedAt)) ? source.publishedAt : null;
   const analysed = hasDetailedAnalysis(event);
   const reasons = groupImpactReasons(newsCompanyImpacts(event, lang));
+  const status = reasons.size ? undefined : newsEvaluationStatus(event, lang);
   const points = newsSummaryPoints(event).filter(point => !reasons.has(point.trim()));
   const impact = analysed && (event.investmentImpactExplanation || event.impactRationale);
   const typeLabels = {
@@ -42,10 +43,11 @@ export function EventDetailModal({ event, onClose }: { event: NewsEvent | null; 
   };
   const score = !analysed && event.screening && event.analysisStatus !== 'skipped'
     ? t('간단 평가', 'Quick score') + ' ' + event.screening.score + '★'
-    : event.importance > 0 ? t('중요도', 'Importance') + ' ' + event.importance + '★' : t('미평가', 'Unscored');
+    : event.importance > 0 ? t('중요도', 'Importance') + ' ' + event.importance + '★' : status ? undefined : t('미평가', 'Unscored');
 
   return <DetailDialog source={source.name || t('뉴스 피드', 'News feed')} date={published} title={title} onClose={onClose}
     href={source.url}>
+    {status && <p className="text-sm font-semibold text-slate-300">{status}</p>}
     {points.length > 0 && <Points items={points} />}
     {reasons.size || impact ? <section>
       <h3>{hasNewsCompanies(event) ? t('기업별 영향', 'Impact by company') : t('영향 평가', 'Impact')}</h3>

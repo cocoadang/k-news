@@ -11,10 +11,41 @@ const ACTIVE = ['text_waiting', 'text_summary', 'supadata_inflight', 'vidiq_infl
 const DONE = ['sent', 'text_delivery', 'historical_complete'];
 const REVIEWED_IDS = new Set(reviewedVideoIds);
 
+// Public diagnostics never pass through raw log fields, article IDs or provider errors.
+const STOP_REASONS = new Set(['no_pending', 'completed', 'disabled', 'time_limit', 'token_limit',
+  'call_limit', 'api_rate_limit', 'api_error', 'storage_error', 'invalid_response']);
+const BUDGET_STATUSES = new Set(['completed', 'duplicate', 'budget_exhausted', 'busy', 'failed']);
+const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 function parseTwoStage(msg) {
-  const m = /^\[TwoStage\] (\{.*?\}); estimatedTokenBudget/.exec(msg);
+  const m = /^\[TwoStage\] (\{.*\}); estimatedTokenBudget=(\d+)\b/.exec(msg);
   if (!m) return null;
-  try { const s = JSON.parse(m[1]); return { screened: num(s.screened), detailed: num(s.detailed), failed: num(s.failed), unassessed: num(s.unassessed), awaitingDetail: num(s.awaitingDetail), isRateLimited: Boolean(s.isRateLimited) }; } catch { return null; }
+  try {
+    const s = JSON.parse(m[1]);
+    return {
+      screened: num(s.screened), detailed: num(s.detailed), failed: num(s.failed), unassessed: num(s.unassessed),
+      awaitingDetail: num(s.awaitingDetail), isRateLimited: Boolean(s.isRateLimited),
+      estimatedTokenBudget: count(Number(m[2])), actualTokens: count(s.actualTokens),
+      accountedTokens: count(s.accountedTokens), estimatedCalls: count(s.estimatedCalls),
+      screeningCalls: count(s.screeningCalls), detailedCalls: count(s.detailedCalls), reused: count(s.reused),
+      storageFailures: count(s.storageFailures), apiErrors: count(s.apiErrors), invalidResponses: count(s.invalidResponses),
+      screeningOnly: s.screeningOnly === true, timeBudgetExceeded: typeof s.timeBudgetExceeded === 'boolean' ? s.timeBudgetExceeded : null,
+      screeningStopReason: STOP_REASONS.has(s.screeningStopReason) ? s.screeningStopReason : null,
+      detailStopReason: STOP_REASONS.has(s.detailStopReason) ? s.detailStopReason : null,
+    };
+  } catch { return null; }
+}
+function parseNewsBudget(msg) {
+  const prefix = '[NewsBudget] ';
+  if (!msg.startsWith(prefix)) return null;
+  try {
+    const s = JSON.parse(msg.slice(prefix.length));
+    if (typeof s?.windowKey !== 'string' || !/^\d{4}-\d{2}-\d{2}-(01|07|13|19)$/.test(s.windowKey) ||
+        !['news', 'extra', 'analysis'].includes(s.slot) || !BUDGET_STATUSES.has(s.status)) return null;
+    return {
+      windowKey: s.windowKey, slot: s.slot, status: s.status, used: count(s.used),
+      remaining: count(s.remaining), limit: count(s.limit), reserved: count(s.reserved),
+    };
+  } catch { return null; }
 }
 function parseAnalysisOnly(msg) {
   const m = /^\[AnalysisOnly\] finished in ([\d.]+)s\. screened=(\d+), detailed=(\d+), failed=(\d+), telegram=(\d+)/.exec(msg);
@@ -61,8 +92,13 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
   const reportWarn = reportText && reportText.includes('⚠️') ? reportText.slice(reportText.indexOf('⚠️') + 2).trim() : null;
   if (reportLog && reportLog.level === 'warn' && now - Date.parse(reportLog.timestamp) < 26 * H) issues.push(`아침 상태 보고 경고: ${reportWarn || '내용 확인 필요'}`);
 
-  const runs = [];
+  const runs = [], budgetRuns = [];
   for (const l of since(72 * H)) {
+    const budget = parseNewsBudget(l.message);
+    if (budget) {
+      budgetRuns.push({ at: new Date(l.timestamp).toISOString(), ...budget });
+      continue;
+    }
     const t = parseTwoStage(l.message), a = !t && parseAnalysisOnly(l.message);
     if (t) runs.push({ at: l.timestamp, kind: 'two_stage', ...t });
     else if (a) runs.push({ at: l.timestamp, kind: 'analysis_only', ...a });
@@ -183,7 +219,8 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
       lastPollTime, pollAgeHours: pollAgeH == null ? null : Math.round(pollAgeH * 10) / 10,
       lastCycle: cycleLog ? { at: cycleLog.timestamp, ...parseCycle(cycleLog.message) } : null,
       lastStatusReport: reportLog ? { at: reportLog.timestamp, level: reportLog.level, warning: reportWarn, text: reportText.slice(0, 600) } : null,
-      analysisRuns: runs.slice(0, 12), detailedByDay, errors24h,
+      // Up to 12 scheduled runs per day plus analysis-only summaries in the 72h sample.
+      analysisRuns: runs.slice(0, 48), budgetRuns: budgetRuns.slice(0, 36), detailedByDay, errors24h,
     },
     youtube: yt, ceo,
   };

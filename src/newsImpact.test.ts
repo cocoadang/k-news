@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { EventCard } from './components/EventCard';
 import { EventDetailModal } from './components/EventDetailModal';
-import { newsCompanyImpacts } from './newsImpact';
+import { newsCompanyImpacts, newsEvaluationStatus } from './newsImpact';
 import type { NewsEvent } from './types';
 
 const item = {
@@ -48,6 +48,25 @@ const screened = {
     companyImpacts: [item.companyImpacts[1]],
   },
 } satisfies NewsEvent;
+
+test('a pending NVIDIA article has a visible status and keeps its real verdict when it arrives', () => {
+  const event = { ...screened, analysisStatus: 'pending' as const, screening: undefined, summaryBulletPoints: [] };
+  assert.equal(newsEvaluationStatus(event, 'en'), 'Assessment pending');
+  assert.match(card(event), /aria-label="NVIDIA · 평가 중 ·/);
+  for (const html of [card(event), detail(event)]) {
+    assert.match(html, />평가 중</);
+    assert.doesNotMatch(html, /호재|악재|중립|분석 대기/);
+  }
+  assert.match(card({ ...event, analysisStatus: 'screened' }), /평가 중/);
+  for (const analysisStatus of ['failed', 'skipped', 'completed'] as const) {
+    assert.doesNotMatch(card({ ...event, analysisStatus }), /평가 중/);
+  }
+  for (const analysisStatus of ['pending', 'screened', 'failed'] as const) {
+    const ready = { ...screened, analysisStatus };
+    assert.doesNotMatch(card(ready) + detail(ready), /평가 중|평가 실패/);
+    assert.match(card(ready), /NVIDIA 악재/);
+  }
+});
 
 test('screened verdict and rationale stay visible during detail processing and are never inferred from score', () => {
   for (const analysisStatus of ['screened', 'pending', 'failed'] as const) {

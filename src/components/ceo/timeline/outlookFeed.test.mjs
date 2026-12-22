@@ -4,10 +4,53 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { tsImport } from 'tsx/esm/api';
 
-const { CeoTimeline } = await tsImport('./CeoTimelineCandidate.tsx', import.meta.url);
+const { CeoTimeline, CeoNewsStatement, findCeoNewsStatement, statementPreview, useCeoTimeline } =
+  await tsImport('./CeoTimelineCandidate.tsx', import.meta.url);
+const { FeedCard } = await tsImport('../../EventCard.tsx', import.meta.url);
 const { ceoSearchDocuments } = await tsImport('../../../globalSearch.ts', import.meta.url);
 const { withFounderArchive } = await tsImport('../../../../server/ceo/founderArchive.ts', import.meta.url);
 const dataset = withFounderArchive({ persons: [], roles: [], statements: [] });
+
+test('a speaker’s verdict follows only the matching statement to the feed, deep link and dialog', () => {
+  const personId = 'bill-ackman';
+  const statements = [
+    ['listing', 'Consider their shares. Assuming a public listing, we estimate $100 million of share value will be created.'],
+    ['other', 'Interesting.'],
+    ['down', 'This policy could trigger a recession.'],
+    ['wait', 'It is too early to provide guidance.'],
+  ].map(([statementId, quoteText]) => ({
+    personId, statementId, kind: 'social_post', quoteText, quoteLanguage: 'en',
+    referenceDate: { value: '2026-12-21', precision: 'day', basis: 'written' },
+    evidence: [{ url: `https://example.com/${statementId}`, sourceName: 'X' }],
+  }));
+  const data = { persons: [{ personId, displayName: '빌 애크먼' }], roles: [{ personId, companyName: 'Pershing' }], statements };
+  let timeline;
+  function Capture() { timeline = useCeoTimeline(data); return null; }
+  renderToStaticMarkup(createElement(Capture));
+  for (const [id, label, english] of [['listing', '긍정', 'Positive'], ['down', '부정', 'Negative'],
+    ['wait', '중립', 'Neutral'], ['other', undefined, undefined]]) {
+    const key = personId + ':' + id;
+    const row = timeline.newsByPerson.get(personId).find(r => r.entry.key === key);
+    const outlook = timeline.outlookByPerson.get(personId).find(r => r.entry.key === key);
+    assert.equal(row.assessment, outlook?.assessment);
+    const direct = findCeoNewsStatement(data, personId, id);
+    assert.deepEqual(direct.assessment, row.assessment);
+    const preview = statementPreview(row, false);
+    assert.equal(preview.badge?.label, label);
+    assert.equal(statementPreview(row, true).badge?.label, english);
+    const card = renderToStaticMarkup(createElement(FeedCard, { label: '빌 애크먼', ...preview, onClick() {} }));
+    const dialog = renderToStaticMarkup(createElement(CeoNewsStatement, { row: direct, personName: '빌 애크먼', onClose() {} }));
+    if (label) {
+      assert.ok(card.includes(`aria-label="빌 애크먼 · ${label} · ${outlook.assessment.scope[0]}`));
+      for (const html of [card, dialog]) {
+        assert.ok(html.includes(`>${label}</strong>`));
+        assert.ok(html.includes(outlook.assessment.scope[0]));
+      }
+    } else {
+      assert.doesNotMatch(card + dialog, /긍정|부정|중립|평가 중/);
+    }
+  }
+});
 
 test('the latest dated video sets the meter, preserving previous views and the chapter link', () => {
   const videoFeed = { rows: [{

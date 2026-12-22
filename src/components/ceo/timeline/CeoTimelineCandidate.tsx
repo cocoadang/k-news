@@ -24,7 +24,7 @@ type TimelineEntry = { key: string; personId: string; date: string | null; publi
 type Assessment = ReturnType<typeof assessStatementStance>;
 type ConfirmedOutlook = Assessment & { level: NonNullable<Assessment['level']>; scope: NonNullable<Assessment['scope']> };
 type OutlookEntry = { entry: TimelineEntry; assessment: ConfirmedOutlook };
-export type NewsStatementEntry = { entry: TimelineEntry };
+export type NewsStatementEntry = { entry: TimelineEntry; assessment?: ConfirmedOutlook };
 type OpenNewsStatement = (personId: string, statementId?: string, outlookKey?: string) => void;
 type PublishedStatement = CeoStatement & { curatedSummaryKo?: string; relatedHeadlines?: string[] };
 
@@ -38,6 +38,15 @@ function statementSource(s: any) {
 function stanceEvidenceFor(entry: Extract<TimelineEntry, { sourced: InvestorEntry }>) {
   const reviewed = reviewedStanceForEntry(entry.personId, entry.sourced);
   return { original: entry.sourced.text[1], translation: entry.sourced.text[0], scope: reviewed?.scope, reviewedLevel: reviewed?.level };
+}
+
+// The feed and the outlook timeline share the verdict for this exact entry.
+// Never carry a person's latest outlook over to an unrelated statement.
+function entryOutlook(entry: TimelineEntry): ConfirmedOutlook | undefined {
+  const assessment = 'statement' in entry ? statementOutlook(entry.statement)
+    : entry.creatorVideoId ? entry.sourced.reviewedStance : assessStatementStance(stanceEvidenceFor(entry));
+  if (!assessment || assessment.level == null || !assessment.scope) return;
+  return { ...assessment, level: assessment.level, scope: assessment.scope };
 }
 
 const reviewedPostSummaries = [
@@ -325,16 +334,15 @@ export function useCeoTimeline(dataset: CeoDataset | null, videoFeed?: VideoFeed
     const newsByPerson = new Map<string, NewsStatementEntry[]>();
     const visibleUpdates: Parameters<typeof sortPeopleByLatestOutlookUpdate>[1] = [];
     for (const entry of sortStatementTimeline([...entries.values()])) {
+      const assessment = entryOutlook(entry);
       if ('sourced' in entry ? /^https?:\/\//i.test(entry.sourced.url) : statementSource(entry.statement)) {
         const personNews = newsByPerson.get(entry.personId) ?? [];
-        personNews.push({entry});
+        personNews.push({entry, assessment});
         newsByPerson.set(entry.personId, personNews);
       }
-      const assessment = 'statement' in entry ? statementOutlook(entry.statement)
-        : entry.creatorVideoId ? entry.sourced.reviewedStance : assessStatementStance(stanceEvidenceFor(entry));
-      if (!assessment || assessment.level === null || !assessment.scope) continue;
+      if (!assessment) continue;
       const personOutlooks = outlookByPerson.get(entry.personId) ?? [];
-      personOutlooks.push({entry, assessment: {...assessment, level: assessment.level, scope: assessment.scope}});
+      personOutlooks.push({entry, assessment});
       outlookByPerson.set(entry.personId, personOutlooks);
       visibleUpdates.push({personId: entry.personId, date: entry.date, publishedAt: entry.publishedAt,
         firstVerifiedAt: 'statement' in entry ? entry.statement.verification?.firstVerifiedAt : undefined});
@@ -353,18 +361,24 @@ export function findCeoNewsStatement(dataset: CeoDataset | null, personId: strin
     item.personId === personId && item.statementId === statementId && !item.isExample && statementSource(item));
   if (!statement) return undefined;
   const dateBasis = effectiveDate(statement);
-  return {entry: {key: `${personId}:${statementId}`, personId, date: dateBasis.value, dateBasis, statement,
-    publishedAt: dateBasis.basis === 'spoken' ? null : statementSource(statement)?.articlePublishedAt}};
+  const entry = {key: `${personId}:${statementId}`, personId, date: dateBasis.value, dateBasis, statement,
+    publishedAt: dateBasis.basis === 'spoken' ? null : statementSource(statement)?.articlePublishedAt};
+  return {entry, assessment: entryOutlook(entry)};
 }
 
-export function statementPreview({ entry }: NewsStatementEntry, english: boolean) {
+export function statementPreview({ entry, assessment }: NewsStatementEntry, english: boolean) {
+  const direction = assessment && Math.sign(assessment.level);
+  const badge = assessment && {
+    label: outlookDirections[direction + 1][english ? 1 : 0],
+    direction, scope: assessment.scope[english ? 1 : 0],
+  };
   if ('sourced' in entry) {
     const body = tr(...entry.sourced.text);
-    return entry.sourced.hideHeadline ? { title: shortExcerpt(body) }
-      : { title: tr(...entry.sourced.headline), summary: body };
+    return entry.sourced.hideHeadline ? { badge, title: shortExcerpt(body) }
+      : { badge, title: tr(...entry.sourced.headline), summary: body };
   }
   const copy = statementCopy(entry.statement, english);
-  return { title: shortExcerpt(copy.summary) || tr('발언 보기', 'View statement') };
+  return { badge, title: shortExcerpt(copy.summary) || tr('발언 보기', 'View statement') };
 }
 
 export function CeoNewsStatement({ row, personName, onClose }: {
@@ -374,11 +388,13 @@ export function CeoNewsStatement({ row, personName, onClose }: {
 }) {
   const { t, lang } = useLang();
   const { entry } = row;
+  const assessment = row.assessment && <StatementAssessment assessment={row.assessment}/>;
   if ('sourced' in entry) {
     const { sourced } = entry;
     return <DetailDialog source={personName} date={entry.date} onClose={onClose}
       title={sourced.hideHeadline ? t('발언 내용', 'Statement') : t(...sourced.headline)}
       href={sourced.url}>
+      {assessment}
       <p className="whitespace-pre-wrap">{t(...sourced.text)}</p>
     </DetailDialog>;
   }
@@ -407,6 +423,7 @@ export function CeoNewsStatement({ row, personName, onClose }: {
   return <DetailDialog source={personName} date={entry.date} dateLabel={posted} title={archive && !copy.original
     ? [source?.sourceName, archiveTitle].filter(Boolean).join(' · ') : title}
     onClose={onClose} href={source?.url}>
+    {assessment}
     {hasSummary && !useSummaryTitle && <p lang={copy.summaryLanguage}>{copy.summary}</p>}
     {(!showOriginal || copy.detail !== copy.original) &&
       <p lang={copy.detailLanguage} className="whitespace-pre-wrap">{copy.detail.slice(splitTitle.length).trimStart()}</p>}

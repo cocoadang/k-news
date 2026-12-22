@@ -1,0 +1,58 @@
+name: Retry due YouTube captions
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+jobs:
+  caption-retry:
+    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: knews-caption-retry
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+    steps:
+      - name: Run due caption retries only
+        shell: python
+        run: |
+          import json
+          import os
+          from http.client import HTTPSConnection
+          from urllib.parse import quote, urlsplit
+
+          endpoint = "https://news.dsoom.com/api/jobs/caption-retry"
+
+          def request_json(url, method, token, timeout):
+              parts = urlsplit(url)
+              if parts.scheme != "https" or not parts.hostname or not token:
+                  raise ValueError()
+              path = parts.path + ("?" + parts.query if parts.query else "")
+              # One HTTPS request only. Never forward a bearer token on a redirect.
+              conn = HTTPSConnection(parts.hostname, parts.port, timeout=timeout)
+              try:
+                  conn.request(method, path, headers={"Authorization": "Bearer " + token})
+                  response = conn.getresponse()
+                  if not 200 <= response.status < 300:
+                      raise SystemExit(f"{method} failed with HTTP {response.status}")
+                  return json.loads(response.read(65536))
+              finally:
+                  conn.close()
+
+          try:
+              oidc = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+              oidc += ("&" if "?" in oidc else "?") + "audience=" + quote(endpoint, safe="")
+              jwt = request_json(oidc, "GET", os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"], 20)["value"]
+              result = request_json(endpoint, "POST", jwt, 210)
+              status = result["status"]
+              if status not in ("caption_retry_idle", "caption_retry_duplicate", "caption_retry_processed"):
+                  raise ValueError()
+              counts = {key: result[key] for key in ("captures", "summaries", "published")
+                        if type(result.get(key)) is int and 0 <= result[key] <= 1_000_000}
+              print(json.dumps({"status": status, **counts}))
+          except Exception:
+              # Do not expose request details or response bodies in runner logs.
+              raise SystemExit("Caption retry request failed or returned an invalid response") from None

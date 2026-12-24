@@ -98,7 +98,7 @@ export function uploadsDiscovery({apiKey,approved=false,activatedAt,clock=Date.n
    }tokens.add(pageToken);
   }
   const videos=[],all=[...ids],returned=new Set(),metadataSeen=new Set(),candidateById=new Map();
-  for(let start=0;start<all.length;start+=50){
+  for(let start=0;start<all.length&&failure?.httpStatus!==429;start+=50){
    let data;try{data=await get('videos',{part:VIDEO_PARTS,id:all.slice(start,start+50).join(',')});}
    catch(error){if(!regularOnly)throw error;failure??=safeUploadsFailure(error);break;}
    for(const x of data.items){

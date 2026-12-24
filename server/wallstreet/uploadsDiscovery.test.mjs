@@ -62,3 +62,14 @@ test('metadata deadline stops before spending an API request',async()=>{
  let calls=0;const d=uploadsDiscovery({...config,regularOnly:true,fetcher:async()=>{calls++;throw Error('unexpected');}});
  await assert.rejects(d.list(channel,{deadlineAt:now}),/uploads_deadline/);assert.equal(calls,0);
 });
+test('429 on a later playlist page preserves earlier IDs without issuing metadata calls',async()=>{
+ let pages=0,metadata=0;
+ const fetcher=async url=>{
+  if(url.pathname.endsWith('/channels'))return Response.json({items:[{id:channel,contentDetails:{relatedPlaylists:{uploads:'UUhlv4GSd7OQl3js-jkLOnFA'}}}]});
+  if(url.pathname.endsWith('/playlistItems'))return ++pages===1?Response.json({items:[{contentDetails:{videoId:id}}],nextPageToken:'next'}):new Response('',{status:429});
+  metadata++;throw Error('unexpected');
+ };
+ const batch=await uploadsDiscovery({...config,regularOnly:true,fetcher}).list(channel);
+ assert.equal(metadata,0);assert.equal(batch.coverage.failure.httpStatus,429);
+ assert.equal(batch.coverageComplete,false);assert.equal(batch.candidates[0].id,id);assert.equal(batch.candidates[0].disposition,'metadata_unresolved');
+});

@@ -33,3 +33,50 @@ test('regular reconciliation excludes completed live archives without changing l
  const legacy=await uploadsDiscovery({...config,fetcher}).list(channel);
  assert.equal(legacy.length,1);
 });
+test('regular audit retains short-duration and title ambiguity, preactivation and missing metadata instead of declaring complete',async()=>{
+ const ids=['shortVideo1','titleVideo1','earlyVideo1','validVideo1','liveVideo01','absentVid01'];
+ const mk=(index,patch={})=>({...video(),id:ids[index],...patch});
+ const data=[mk(0,{contentDetails:{duration:'PT2M59S'}}),
+  mk(1,{snippet:{...video().snippet,title:'쇼츠 광고 매출의 구조'},contentDetails:{duration:'PT4M'}}),
+  mk(2,{snippet:{...video().snippet,publishedAt:'2026-10-27T01:00:00Z'}}),
+  mk(3),mk(4,{liveStreamingDetails:{actualStartTime:'2026-10-29T01:00:00Z',actualEndTime:'2026-10-29T02:00:00Z'}})];
+ const d=uploadsDiscovery({...config,regularOnly:true,maxAgeMs:7*86400000,
+  fetcher:async url=>Response.json(url.pathname.endsWith('/channels')?{items:[{id:channel,contentDetails:{relatedPlaylists:{uploads:'UUhlv4GSd7OQl3js-jkLOnFA'}}}]}:url.pathname.endsWith('/playlistItems')?{items:ids.map(videoId=>({contentDetails:{videoId}}))}:{items:data})});
+ const batch=await d.list(channel);
+ assert.deepEqual(batch.map(v=>v.id),[ids[3]]);
+ assert.deepEqual(batch.candidates.map(x=>x.disposition),['format_review_short_duration','format_review_title','before_activation','regular_candidate','live_or_scheduled','metadata_unresolved']);
+ assert.equal(batch.coverageComplete,false);assert.equal(batch.coverage.paginationComplete,true);assert.equal(batch.coverage.unresolved,3);
+});
+test('regular audit keeps exact playlist IDs if metadata fetch fails and can retry at next slot',async()=>{
+ const a='abcdefg0001',b='abcdefg0002';let hits=0;
+ const fetcher=async url=>{
+  if(url.pathname.endsWith('/channels'))return Response.json({items:[{id:channel,contentDetails:{relatedPlaylists:{uploads:'UUhlv4GSd7OQl3js-jkLOnFA'}}}]});
+  if(url.pathname.endsWith('/playlistItems'))return Response.json({items:[a,b].map(videoId=>({contentDetails:{videoId}}))});
+  hits++;return new Response('',{status:429});
+ };
+ const batch=await uploadsDiscovery({...config,regularOnly:true,fetcher}).list(channel);
+ assert.equal(hits,1);assert.equal(batch.coverageComplete,false);assert.equal(batch.coverage.failure.httpStatus,429);
+ assert.deepEqual(batch.candidates.map(x=>[x.id,x.disposition]),[[a,'metadata_unresolved'],[b,'metadata_unresolved']]);
+});
+test('metadata deadline stops before spending an API request',async()=>{
+ let calls=0;const d=uploadsDiscovery({...config,regularOnly:true,fetcher:async()=>{calls++;throw Error('unexpected');}});
+ await assert.rejects(d.list(channel,{deadlineAt:now}),/uploads_deadline/);assert.equal(calls,0);
+});
+test('429 on a later playlist page preserves earlier IDs without issuing metadata calls',async()=>{
+ let pages=0,metadata=0;
+ const fetcher=async url=>{
+  if(url.pathname.endsWith('/channels'))return Response.json({items:[{id:channel,contentDetails:{relatedPlaylists:{uploads:'UUhlv4GSd7OQl3js-jkLOnFA'}}}]});
+  if(url.pathname.endsWith('/playlistItems'))return ++pages===1?Response.json({items:[{contentDetails:{videoId:id}}],nextPageToken:'next'}):new Response('',{status:429});
+  metadata++;throw Error('unexpected');
+ };
+ const batch=await uploadsDiscovery({...config,regularOnly:true,fetcher}).list(channel);
+ assert.equal(metadata,0);assert.equal(batch.coverage.failure.httpStatus,429);
+ assert.equal(batch.coverageComplete,false);assert.equal(batch.candidates[0].id,id);assert.equal(batch.candidates[0].disposition,'metadata_unresolved');
+});
+test('zero and day-based durations hold format review rather than guessing live',async()=>{
+ const a='dayVideo001',b='zeroVid0001';
+ const fixture=[{...video(),id:a,contentDetails:{duration:'P1DT2H'}},{...video(),id:b,contentDetails:{duration:'PT0S'}}];
+ const d=uploadsDiscovery({...config,regularOnly:true,fetcher:async url=>Response.json(url.pathname.endsWith('/channels')?{items:[{id:channel,contentDetails:{relatedPlaylists:{uploads:'UUhlv4GSd7OQl3js-jkLOnFA'}}}]}:url.pathname.endsWith('/playlistItems')?{items:[a,b].map(videoId=>({contentDetails:{videoId}}))}:{items:fixture})});
+ const batch=await d.list(channel);assert.equal(batch.length,0);assert.equal(batch.coverageComplete,false);
+ assert.deepEqual(batch.candidates.map(x=>x.disposition),['format_review_duration','format_review_duration']);
+});

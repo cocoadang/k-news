@@ -1,4 +1,5 @@
 import {summaryLibrary,publicSummaryLibrary} from './library.mjs';
+import {projectReconciliation,publicationState} from './reconciliationLedger.mjs';
 import {reviewedVideoSummaries} from './reviewedVideoLibrary.mjs';
 import {sendStoredChannelTest} from './channelTest.mjs';
 import {isApprovedDeliveryRecipient} from './publicChannel.mjs';
@@ -152,7 +153,12 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
           p.id==='kimdante'&&config.kimDanteNativeCaptions===true&&config.supadataApproved===true&&env.SUPADATA_API_KEY&&env.YOUTUBE_API_KEY
             ?'supadata_native_or_youtube_ui_import':'youtube_ui_import']))},automaticCaptionsReady:Boolean(config.captionPipeline&&env.YOUTUBE_API_KEY?.trim()),
       ...(config.captionPipeline?{captionRetryMinutes:30,supadataReady:Boolean(config.supadataApproved&&env.SUPADATA_API_KEY?.trim()),vidiqReady:Boolean(config.vidiqApproved&&env.VIDIQ_API_KEY?.trim())}:{})}),
-    async library(){const db=getFirestore();if(!db)throw Error("store_unavailable");const state=await new FirestoreWallstreetStore(db).read();return {...summaryLibrary(state),ceoScriptQueue:ceoScriptQueue(state,config),...(state.text?.reconciliation?{reconciliation:state.text.reconciliation}:{})};},
+    async library(){const db=getFirestore();if(!db)throw Error("store_unavailable");const state=await new FirestoreWallstreetStore(db).read();
+      const published=new Set(publicSummaryLibrary(state,reviewedVideoSummaries()).videos.map(v=>v.id));
+      const reconciliation=projectReconciliation(state,published);
+      const candidates=Object.values(state.text?.reconciliationLedger?.rows||{}).map(row=>({...row,publication:publicationState(row.id,state,published)}));
+      return {...summaryLibrary(state),ceoScriptQueue:ceoScriptQueue(state,config),...(reconciliation?{reconciliation,reconciliationCandidates:candidates}:{})};
+    },
     async publicLibrary(){const db=getFirestore();if(!db)throw Error('store_unavailable');return publicSummaryLibrary(await new FirestoreWallstreetStore(db).read(),reviewedVideoSummaries());},
     async sendChannelTest(videoId){
       if(!config.enabled||!config.deliveryApproved||!env.TELEGRAM_BOT_TOKEN)return {status:'disabled'};

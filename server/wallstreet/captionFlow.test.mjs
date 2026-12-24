@@ -203,3 +203,61 @@ test('one retry slot caps due caption work at four and generation at one, even a
   assert.equal(new Set(x.calls.summary).size,6);
   assert.equal(publicSummaryLibrary(x.state).videos.length,6);
 });
+
+test('six-hour normal run reconciles after first morning pass, holds ambiguous IDs and deduplicates published rows',async()=>{
+ const v=episode('economyreader',41),later={...episode('economyreader',42),publishedAt:START+HOUR};
+ const held='shortVid001',x=harness([v,later]);
+ x.deps.discovery={list:async()=>[]};
+ let current=START;
+ x.deps.reconciliationDiscovery={list:async channel=>{
+  const result=channel===v.channelId?[v,...(current>START?[later]:[])]:[];
+  result.candidates=result.map(q=>({id:q.id,channelId:q.channelId,disposition:'regular_candidate',publishedAt:q.publishedAt}));
+  if(channel===v.channelId)result.candidates.push({id:held,channelId:channel,disposition:'format_review_short_duration'});
+  result.coverageComplete=channel!==v.channelId;
+  return result;
+ }};
+ await x.regular();assert.equal(x.state.videos[held],undefined);assert.equal(publicSummaryLibrary(x.state).videos.length,1);
+ x.at(6);current+=6*HOUR;await x.regular();
+ assert.deepEqual(x.calls.summary,[v.id,later.id]);assert.equal(x.calls.telegram,0);assert.equal(x.state.text.reconciliationLedger.rows[held].status,'format_review_short_duration');
+ assert.equal(x.state.text.reconciliation.publishedComplete,false);
+ assert.equal(x.state.text.reconciliation.ledger.published,2);
+ assert.equal(x.state.text.reconciliationLedger.rows[v.id].firstSeenAt,START);
+});
+
+test('failed metadata group does not starve never-attempted channels next existing slot',async()=>{
+ const x=harness([]);x.deps.discovery={list:async()=>[]};let calls=[],limited=true,firstCalls=[];
+ x.deps.reconciliationDiscovery={list:async channel=>{
+  calls.push(channel);
+  if(limited)throw Error('uploads_http_429');
+  const r=[];r.candidates=[];r.coverageComplete=true;return r;
+ }};
+ await x.regular();firstCalls=[...calls];assert.equal(firstCalls.length,3);
+ x.at(6);limited=false;calls=[];await x.regular();
+ assert.equal(calls.length,new Set(PROGRAMMES.map(p=>p.channelId)).size);
+ assert(calls.slice(0,3).every(channel=>!firstCalls.includes(channel)));
+});
+test('shared-channel unrelated programmes are review scope, not eligible missing summaries',async()=>{
+ const v={...episode('wallstreet',57),title:'다른 뉴스 프로그램'};
+ const x=harness([]);x.deps.discovery={list:async()=>[]};
+ x.deps.reconciliationDiscovery={list:async channel=>{
+  const r=channel===v.channelId?[v]:[];
+  r.candidates=r.map(q=>({id:q.id,channelId:q.channelId,disposition:'regular_candidate',publishedAt:q.publishedAt}));r.coverageComplete=true;return r;
+ }};
+ await x.regular();assert.equal(x.state.videos[v.id],undefined);
+ assert.equal(x.state.text.reconciliationLedger.rows[v.id].status,'programme_unmatched');
+ assert.equal(x.state.text.reconciliation.ledger.eligiblePending,0);
+ assert.equal(x.state.text.reconciliation.ledger.scopeUnmatched,1);
+ assert.equal(x.calls.summary.length,0);
+});
+test('new candidate group is checkpointed with incomplete coverage before publication',async()=>{
+ const v=episode('economyreader',71),x=harness([v]);x.deps.discovery={list:async()=>[]};
+ x.deps.reconciliationDiscovery={list:async channel=>{
+  const r=channel===v.channelId?[v]:[];
+  r.candidates=r.map(q=>({id:q.id,channelId:q.channelId,disposition:'regular_candidate',publishedAt:q.publishedAt}));r.coverageComplete=true;return r;
+ }};
+ await x.regular();
+ assert(x.saved.some(s=>s.text.reconciliation?.inProgress===true&&s.text.reconciliationLedger?.rows[v.id]?.status==='eligible'&&s.videos[v.id]?.stage==='text_waiting'));
+ assert.equal(x.state.text.reconciliation.inProgress,undefined);
+ assert.deepEqual(x.state.text.reconciliation.channels[v.channelId].candidates.map(v=>v.id),[v.id]);
+ assert.equal(x.state.text.reconciliation.publishedComplete,true);
+});

@@ -3,7 +3,7 @@ import {publicSummaryLibrary} from './library.mjs';
 import {createHash} from 'node:crypto';
 import {telegramOutbox} from './telegramDigest.mjs';
 import {isApprovedDeliveryRecipient} from './publicChannel.mjs';
-import {CRYPTO_PLUS_FROM,PROGRAMMES,matchProgrammes,usesYouTubeUiCaptions} from './programmes.mjs';
+import {CRYPTO_PLUS_FROM,PROGRAMMES,matchProgrammes,matchesProgrammeTitle,usesYouTubeUiCaptions} from './programmes.mjs';
 import {reviewedVideoIds,reviewedVideoSummaries} from './reviewedVideoLibrary.mjs';
 import {validateTranscript,splitMessage} from './core.mjs';
 import {reserveVidiq,refundVidiq} from './vidiqBudget.mjs';
@@ -234,26 +234,33 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           // Prioritize failed/stale channels; rotate successful ties every slot.
           const offset=slot%allChannels.length;
           const ordered=[...allChannels.slice(offset),...allChannels.slice(0,offset)].sort((a,b)=>
-            (previous[a]?.at??0)-(previous[b]?.at??0));
+            (previous[a]?.at??0)-(previous[b]?.at??0)||(previous[a]?.attemptedAt??0)-(previous[b]?.attemptedAt??0));
           const reconcileDeadline=unified?Math.min(clock()+45000,deadlineAt-50000):Infinity;
           let rateLimited=false;
           for(let i=0;i<ordered.length;i+=3){
             const slice=ordered.slice(i,i+3);
             const results=await Promise.all(slice.map(async channel=>{
-              if(rateLimited)return {channel,failure:{source:'youtube_uploads_api',category:'http',httpStatus:429}};
+              if(rateLimited)return {channel,skipped:true,failure:{source:'youtube_uploads_api',category:'http',httpStatus:429}};
+              if(clock()>=reconcileDeadline)return {channel,skipped:true,failure:{source:'youtube_uploads_api',category:'deadline'}};
               try{return {channel,batch:await reconciliationDiscovery.list(channel,{deadlineAt:reconcileDeadline})};}
               catch(error){return {channel,failure:safeUploadsFailure(error)};}
             }));
             if(results.some(x=>x.failure?.httpStatus===429||x.batch?.coverage?.failure?.httpStatus===429))rateLimited=true;
             // Deterministic state writes outside the concurrent calls.
-            for(const {channel,batch,failure} of results){
-              if(!batch){channels[channel]={...previous[channel],complete:false,manifestComplete:false,failure,attemptedAt:now};continue;}
+            let changed=false;
+            for(const {channel,batch,failure,skipped} of results){
+              if(!batch){channels[channel]={...previous[channel],complete:false,manifestComplete:false,failure,...(skipped?{skippedAt:now}:{attemptedAt:now})};continue;}
               const ids=[],decisions=new Map();
               for(const video of batch){
                 if(video.channelId!==channel)continue;
                 if(c.excludedVideoIds?.includes(video.id)){decisions.set(video.id,'excluded_by_user');continue;}
                 const programmes=matchProgrammes(video,{activatedAt:c.activatedAt,now,maxAgeMs:7*86400000,cryptoEpisodeOnly:true});
-                if(!programmes.length){decisions.set(video.id,'programme_scope_review');continue;}
+                if(!programmes.length){
+                  const scoped=PROGRAMMES.filter(p=>p.channelId===channel);
+                  const unmatched=scoped.length>0&&scoped.every(p=>p.pattern&&!matchesProgrammeTitle(p,channel,video.title));
+                  // Explicit title mismatch is a different review bucket, not an eligible miss.
+                  decisions.set(video.id,unmatched?'programme_unmatched':'programme_scope_review');continue;
+                }
                 if(programmes.some(p=>c.disabledProgrammes?.includes(p))){decisions.set(video.id,'programme_disabled');continue;}
                 ids.push(video.id);decisions.set(video.id,'eligible');
                 if(s.videos[video.id]||reviewedVideoIds.includes(video.id))continue;
@@ -261,10 +268,16 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
                 s.videos[video.id]={video,programmes,recipient:c.recipient,stage:'text_waiting',firstSeen:now,...(unified?{webOnly:true,hold:'caption_pending'}:{hold:'youtube_ui_transcript_pending'})};
               }
               const manifest=candidateBatch(batch,channel,decisions);
+              if(manifest.rows.some(row=>!Object.hasOwn(s.text.reconciliationLedger?.rows||{},row.id)||s.text.reconciliationLedger.rows[row.id].status!==row.status))changed=true;
               retainCandidates(s,manifest.rows,now);
               channels[channel]={ids:[...new Set(ids)],at:now,complete:batch.coverageComplete===true,manifestComplete:manifest.manifestComplete,
-                candidateCount:manifest.rows.length,unresolved:manifest.unresolved,...(batch.coverage?{details:batch.coverage}:{})};
+                candidateCount:manifest.rows.length,unresolved:manifest.unresolved,attemptedAt:now,
+                // Keep the bounded latest manifest even when the durable ledger cap is reached.
+                candidates:manifest.rows.map(({id,status,publishedAt})=>({id,status,...(Number.isFinite(publishedAt)?{publishedAt}:{})})),...(batch.coverage?{details:batch.coverage}:{})};
             }
+            // Save genuinely new/changed discoveries immediately. An interruption
+            // must not erase discovered IDs or report a full per-slot scan.
+            if(changed){s.text.reconciliation={day:reconciliationDay,slot,at:now,inProgress:true,channels:{...previous,...channels}};await save();}
           }
           s.text.reconciliation={day:reconciliationDay,slot,at:now,channels};await save();
         }

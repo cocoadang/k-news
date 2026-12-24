@@ -29,7 +29,7 @@ scheduler, paid caption service, or public-facing admin feature.
   and distinct pagination / manifest / publication completion status. The
   per-ID ledger preserves unresolved IDs across rolling windows and migration
   from the previous accepted-ID list. It fails closed at 12,000 IDs rather
-  than silently evicting old unresolved candidates. Review capacity before
+  than silently evicting old unresolved candidates. The latest channel manifests retain their bounded ID lists even at capacity. Programme-title nonmatches are recorded separately from eligible misses. Changed groups are checkpointed before moving to the next group. Review capacity before
   extending; neither transcript bodies nor credentials are added to the ledger.
   Public `/api/youtube/summaries` remains unchanged.
 - No newly found retrospective video is sent to Telegram by reconciliation.
@@ -69,3 +69,5 @@ pagination, metadata HTTP failure, duration/keyword ambiguity, activation
 boundary, retained unresolved IDs, true publication vs worker state, and
 deduplicated later regular-slot discovery. The tests do not assert live
 end-to-end metadata access or actual source/summary completeness.
+
+Gemini design review against the previous source snapshot (not the new private diff) called out channel fairness, ambiguous shared-programme filters, state compression and static-public-ID joins. The updated code prioritizes stale/never-attempted channels, distinguishes programme unmatched, stops after rate limits, and compares both static and dynamic public summaries. A 12,000-row synthetic compression test bounds incremental ledger size; this is not a live Firestore performance test. Long-term separate archive storage may be needed if state approaches capacity.

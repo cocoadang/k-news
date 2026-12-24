@@ -34,9 +34,14 @@ export function uploadCandidate(x,channelId,now,cutoff,activation=0){
  if(x.snippet.liveBroadcastContent!=='none')return result('metadata_unresolved');
  if(publishedAt<activation)return result('before_activation');
  const duration=x.contentDetails?.duration?.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
- if(!duration||!duration.slice(1).some(Boolean))return result('metadata_unresolved');
+ if(!duration||!duration.slice(1).some(Boolean)){
+  // Day-based or zero-length duration isn't proof of live status. Keep reviewable.
+  if(/^P\d+D(?:T.*)?$/.test(x.contentDetails?.duration||'')||x.contentDetails?.duration==='PT0S')return result('format_review_duration');
+  return result('metadata_unresolved');
+ }
  const durationSeconds=Number(duration[1]||0)*3600+Number(duration[2]||0)*60+Number(duration[3]||0);
- if(!Number.isSafeInteger(durationSeconds)||durationSeconds<=0||typeof x.snippet.title!=='string')return result('metadata_unresolved');
+ if(!Number.isSafeInteger(durationSeconds)||typeof x.snippet.title!=='string')return result('metadata_unresolved');
+ if(durationSeconds<=0)return result('format_review_duration');
  row.durationSeconds=durationSeconds;
  if(durationSeconds<=180)return result('format_review_short_duration');
  if(/쇼츠|shorts|재방송|다시\s*보기|하이라이트|클립|rebroadcast|replay|몰아보기/iu.test(x.snippet.title))return result('format_review_title');

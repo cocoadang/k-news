@@ -73,3 +73,10 @@ test('429 on a later playlist page preserves earlier IDs without issuing metadat
  assert.equal(metadata,0);assert.equal(batch.coverage.failure.httpStatus,429);
  assert.equal(batch.coverageComplete,false);assert.equal(batch.candidates[0].id,id);assert.equal(batch.candidates[0].disposition,'metadata_unresolved');
 });
+test('zero and day-based durations hold format review rather than guessing live',async()=>{
+ const a='dayVideo001',b='zeroVid0001';
+ const fixture=[{...video(),id:a,contentDetails:{duration:'P1DT2H'}},{...video(),id:b,contentDetails:{duration:'PT0S'}}];
+ const d=uploadsDiscovery({...config,regularOnly:true,fetcher:async url=>Response.json(url.pathname.endsWith('/channels')?{items:[{id:channel,contentDetails:{relatedPlaylists:{uploads:'UUhlv4GSd7OQl3js-jkLOnFA'}}}]}:url.pathname.endsWith('/playlistItems')?{items:[a,b].map(videoId=>({contentDetails:{videoId}}))}:{items:fixture})});
+ const batch=await d.list(channel);assert.equal(batch.length,0);assert.equal(batch.coverageComplete,false);
+ assert.deepEqual(batch.candidates.map(x=>x.disposition),['format_review_duration','format_review_duration']);
+});

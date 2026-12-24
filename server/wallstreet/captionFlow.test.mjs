@@ -203,3 +203,23 @@ test('one retry slot caps due caption work at four and generation at one, even a
   assert.equal(new Set(x.calls.summary).size,6);
   assert.equal(publicSummaryLibrary(x.state).videos.length,6);
 });
+
+test('six-hour normal run reconciles after first morning pass, holds ambiguous IDs and deduplicates published rows',async()=>{
+ const v=episode('economyreader',41),later={...episode('economyreader',42),publishedAt:START+HOUR};
+ const held='shortVid001',x=harness([v,later]);
+ x.deps.discovery={list:async()=>[]};
+ let current=START;
+ x.deps.reconciliationDiscovery={list:async channel=>{
+  const result=channel===v.channelId?[v,...(current>START?[later]:[])]:[];
+  result.candidates=result.map(q=>({id:q.id,channelId:q.channelId,disposition:'regular_candidate',publishedAt:q.publishedAt}));
+  if(channel===v.channelId)result.candidates.push({id:held,channelId:channel,disposition:'format_review_short_duration'});
+  result.coverageComplete=channel!==v.channelId;
+  return result;
+ }};
+ await x.regular();assert.equal(x.state.videos[held],undefined);assert.equal(publicSummaryLibrary(x.state).videos.length,1);
+ x.at(6);current+=6*HOUR;await x.regular();
+ assert.deepEqual(x.calls.summary,[v.id,later.id]);assert.equal(x.calls.telegram,0);assert.equal(x.state.text.reconciliationLedger.rows[held].status,'format_review_short_duration');
+ assert.equal(x.state.text.reconciliation.publishedComplete,false);
+ assert.equal(x.state.text.reconciliation.ledger.published,2);
+ assert.equal(x.state.text.reconciliationLedger.rows[v.id].firstSeenAt,START);
+});

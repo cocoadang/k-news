@@ -12,6 +12,8 @@ import {queueCeoTranscript,runCeoVideoStep,hasPendingCeoCaptionJob,pollCeoCaptio
 import {dailyScheduleSlot} from './schedule.mjs';
 import {renderGroundedBrief} from './groundedSummary.mjs';
 import {safeDiscoveryFailure} from './discoveryError.mjs';
+import {safeUploadsFailure} from './uploadsDiscovery.mjs';
+import {candidateBatch,retainCandidates,projectReconciliation,reconciliationSlot} from './reconciliationLedger.mjs';
 import {canCheckDante,fetchDanteCaptions,isKimDante,verifiedDanteSource} from './kimDanteCaptions.mjs';
 import {summaryRetryEligible} from './automaticRetry.mjs';
 import {captionDue,collectCaptions,queueOrder,verifiedCaptionSource} from './captionPipeline.mjs';
@@ -212,27 +214,59 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           }else for(const channel of channels)await collectChannel(channel);
           s.text.lastCollectionAt=now;
         }if(!retryOnly||recoveredLock)await save();
-        // Once per Seoul calendar day: reconcile exact official uploads without
-        // widening provider acquisition or creating retrospective Telegram sends.
+        // Existing regular six-hour slot: reconcile a bounded 7-day official window.
+        // No new scheduler or paid provider; the old once/day cadence remains for
+        // legacy callers. Never allow metadata work to starve caption processing.
         const reconciliationDay=new Date(now+9*3600000).toISOString().slice(0,10);
-        if(!fastLane&&!retryOnly&&reconciliationDiscovery&&s.text.reconciliation?.day!==reconciliationDay){
-          const previous=s.text.reconciliation?.channels||{},channels={};
-          for(const channel of [...new Set(PROGRAMMES.map(p=>p.channelId))]){
-            try{
-              const batch=await reconciliationDiscovery.list(channel);
-              const ids=[];
+        const slot=reconciliationSlot(now);
+        const lastRecon=s.text.reconciliation;
+        const shouldReconcile=unified?lastRecon?.slot!==slot:lastRecon?.day!==reconciliationDay;
+        if(!fastLane&&!retryOnly&&reconciliationDiscovery&&shouldReconcile){
+          const previous=lastRecon?.channels||{},channels={};
+          if(!s.text.reconciliationLedger){
+            // Preserve accepted IDs from the previous schema before the next
+            // rolling window replaces them.
+            for(const [channel,entry] of Object.entries(previous)){
+              if(Number.isFinite(entry.at))retainCandidates(s,(entry.ids||[]).filter(id=>/^[\w-]{11}$/.test(id)).map(id=>({id,channelId:channel,status:'eligible'})),entry.at);
+            }
+          }
+          const allChannels=[...new Set(PROGRAMMES.map(p=>p.channelId))];
+          // Prioritize failed/stale channels; rotate successful ties every slot.
+          const offset=slot%allChannels.length;
+          const ordered=[...allChannels.slice(offset),...allChannels.slice(0,offset)].sort((a,b)=>
+            (previous[a]?.at??0)-(previous[b]?.at??0));
+          const reconcileDeadline=unified?Math.min(clock()+45000,deadlineAt-50000):Infinity;
+          let rateLimited=false;
+          for(let i=0;i<ordered.length;i+=3){
+            const slice=ordered.slice(i,i+3);
+            const results=await Promise.all(slice.map(async channel=>{
+              if(rateLimited)return {channel,failure:{source:'youtube_uploads_api',category:'http',httpStatus:429}};
+              try{return {channel,batch:await reconciliationDiscovery.list(channel,{deadlineAt:reconcileDeadline})};}
+              catch(error){return {channel,failure:safeUploadsFailure(error)};}
+            }));
+            if(results.some(x=>x.failure?.httpStatus===429||x.batch?.coverage?.failure?.httpStatus===429))rateLimited=true;
+            // Deterministic state writes outside the concurrent calls.
+            for(const {channel,batch,failure} of results){
+              if(!batch){channels[channel]={...previous[channel],complete:false,manifestComplete:false,failure,attemptedAt:now};continue;}
+              const ids=[],decisions=new Map();
               for(const video of batch){
-                if(video.channelId!==channel||c.excludedVideoIds?.includes(video.id))continue;
+                if(video.channelId!==channel)continue;
+                if(c.excludedVideoIds?.includes(video.id)){decisions.set(video.id,'excluded_by_user');continue;}
                 const programmes=matchProgrammes(video,{activatedAt:c.activatedAt,now,maxAgeMs:7*86400000,cryptoEpisodeOnly:true});
-                if(!programmes.length||programmes.some(p=>c.disabledProgrammes?.includes(p)))continue;
-                ids.push(video.id);
-                if(s.videos[video.id]||reviewedVideoIds.includes(video.id)||(!unified&&!programmes.some(usesYouTubeUiCaptions)))continue;
+                if(!programmes.length){decisions.set(video.id,'programme_scope_review');continue;}
+                if(programmes.some(p=>c.disabledProgrammes?.includes(p))){decisions.set(video.id,'programme_disabled');continue;}
+                ids.push(video.id);decisions.set(video.id,'eligible');
+                if(s.videos[video.id]||reviewedVideoIds.includes(video.id))continue;
+                if(!unified&&!programmes.some(usesYouTubeUiCaptions)){decisions.set(video.id,'not_queued');continue;}
                 s.videos[video.id]={video,programmes,recipient:c.recipient,stage:'text_waiting',firstSeen:now,...(unified?{webOnly:true,hold:'caption_pending'}:{hold:'youtube_ui_transcript_pending'})};
               }
-              channels[channel]={ids:[...new Set(ids)],at:now,complete:batch.coverageComplete===true};
-            }catch(error){channels[channel]={...previous[channel],complete:false,failure:safeDiscoveryFailure(error),attemptedAt:now};}
+              const manifest=candidateBatch(batch,channel,decisions);
+              retainCandidates(s,manifest.rows,now);
+              channels[channel]={ids:[...new Set(ids)],at:now,complete:batch.coverageComplete===true,manifestComplete:manifest.manifestComplete,
+                candidateCount:manifest.rows.length,unresolved:manifest.unresolved,...(batch.coverage?{details:batch.coverage}:{})};
+            }
           }
-          s.text.reconciliation={day:reconciliationDay,channels};await save();
+          s.text.reconciliation={day:reconciliationDay,slot,at:now,channels};await save();
         }
         let supadataLimitReached=false, vidiqLimitReached=false;
         let metadataHeld=0;
@@ -473,10 +507,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         let ceoVideo={status:'ceo_video_disabled'};
         try{ceoVideo=await runCeoVideoStep({s,save,now,c,discovery:ceoDiscovery,supadata,extractor:ceoExtractor,publisher:ceoPublisher});}catch{ceoVideo={status:'ceo_video_error'};}
         const published=new Set(publicSummaryLibrary(s,reviewedVideoSummaries()).videos.map(v=>v.id));
-        const reconciliation=s.text.reconciliation?{...s.text.reconciliation,
-          channels:Object.fromEntries(Object.entries(s.text.reconciliation.channels).map(([channel,entry])=>[
-            channel,{...entry,publication:Object.fromEntries((entry.ids||[]).map(id=>[id,published.has(id)?'published':s.videos[id]?.stage||'not_discovered']))},
-          ]))}:undefined;
+        const reconciliation=projectReconciliation(s,published);
         if(reconciliation){
           reconciliation.uiPendingCount=Object.values(s.videos).filter(r=>
             !unified&&r.stage==='text_waiting'&&r.programmes?.some(usesYouTubeUiCaptions)&&Boolean(r.video?.id)&&!published.has(r.video.id)

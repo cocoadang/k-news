@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { db } from './db';
+import { internalSchedulerEnabled } from './collectionSchedule';
 import { createServerApp } from '../server';
 import http from 'node:http';
 import React from 'react';
@@ -238,3 +239,12 @@ async function runCeoScheduleAndAdminRegressionTests() {
 }
 
 test('CEO schedule, public UI boundary, admin API authentication and failure isolation', runCeoScheduleAndAdminRegressionTests);
+
+
+test('Cloud Run never starts the local periodic clock, but explicit local opt-in is preserved',()=>{
+  assert.equal(internalSchedulerEnabled({}),false);
+  assert.equal(internalSchedulerEnabled({ENABLE_INTERNAL_SCHEDULER:'false'}),false);
+  assert.equal(internalSchedulerEnabled({ENABLE_INTERNAL_SCHEDULER:'true'}),true);
+  assert.equal(internalSchedulerEnabled({K_SERVICE:'k-news',ENABLE_INTERNAL_SCHEDULER:'true'}),false);
+  assert.equal(internalSchedulerEnabled({K_SERVICE:'k-news'}),false);
+});

@@ -39,3 +39,9 @@ export function getCollectionSlot(scheduledAt: string | undefined, now = Date.no
   }
   return { kind: 'skip' };
 }
+
+// Cloud Run's scheduler is always external, even if a stale environment switch
+// accidentally requests the local interval. Explicit local opt-in still works.
+export function internalSchedulerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !env.K_SERVICE && env.ENABLE_INTERNAL_SCHEDULER === 'true';
+}

@@ -82,6 +82,7 @@ test('bounded Scheduler second and fractional jitter retains the same slot and r
     assert.equal(d.mode,'regular',value);assert.equal(d.slotAt,slotAt,value);
   }
   assert.equal(youtubeScheduleMode('2026-12-25T06:30:02.860883Z',times,slotAt+1805000),'retry');
+  assert.equal(youtubeScheduleDecision('2026-12-25T06:00:02.860883Z',times,slotAt+1800000).slotAt,slotAt);
   assert.equal(youtubeScheduleMode('2026-12-22T00:00:03.632382Z',times,Date.parse('2026-12-22T00:00:04.601Z')),'regular');
   for(const [value,at,reason] of [
     ['2026-12-25T06:00:10.001Z',now,'outside_schedule_jitter'],

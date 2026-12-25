@@ -1,5 +1,4 @@
-"""Run the optional GitHub clock using only Google read APIs and the exact app route."""
-import time
+"""Manual no-work readiness probe using existing Google read APIs and exact app route."""
 import json
 import os
 import re
@@ -22,20 +21,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def mode_for(event, run_until, probe_until, now=None):
-    if event == "workflow_dispatch":
-        return "manual_verify"
-    if event != "schedule":
-        return "off"
-    if now is None:
-        now = time.time_ns() // 1_000_000
-    def in_window(raw, minimum, maximum):
-        return bool(re.fullmatch(r"[0-9]{13}", raw or "") and minimum <= int(raw) - now <= maximum)
-    if in_window(probe_until, 1, PROBE_WINDOW_MS):
-        return "schedule_verify"
-    if in_window(run_until, 150_000, MAX_WINDOW_MS):
-        return "run"
-    return "off"
+def mode_for(event, run_until=None, probe_until=None, now=None):
+    # The former scheduled pilot clock is retired. Old queued Actions events
+    # never call Google or start worker work, even with still-valid clock vars.
+    return "manual_verify" if event == "workflow_dispatch" else "off"
 
 
 def current_mode():
@@ -128,29 +117,21 @@ def call_worker(base, target, read_only):
     if not hostname(base):
         raise RuntimeError("Invalid exact endpoint URL")
     headers = dict(target["headers"])
-    if read_only:
-        headers["X-Knews-Fast-Probe"] = "1"
-    else:
-        headers["X-Knews-Fast-Clock-Ends-At-Ms"] = os.environ[CLOCK_VAR]
+    if not read_only:
+        raise RuntimeError("GitHub fast worker trigger retired; only no-work probe is allowed")
+    headers["X-Knews-Fast-Probe"] = "1"
     req = urllib.request.Request(base.rstrip("/") + "/api/jobs/youtube-fast", data=b"",
          headers=headers, method="POST")
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=180 if not read_only else 30) as response:
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
             result = json.load(response)
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f"Fast endpoint rejected request (HTTP {exc.code})") from None
     except (OSError, ValueError):
         raise RuntimeError("Fast endpoint request did not return a valid receipt") from None
-    if read_only:
-        if result not in ({"status": "ready_read_only"}, {"status": "not_ready"}):
-            raise RuntimeError("Unexpected no-work probe result")
-        return result
-    status = result.get("status")
-    if status not in ("fast_lane_processed", "fast_lane_throttled", "fast_pilot_window_closed"):
-        raise RuntimeError("Worker not ready or unexpected receipt")
-    # Never log raw provider, auth or transcript data.
-    return {"status":status, **{k:result[k] for k in ("discovered","metadataHeld","transcriptPending","published")
-                               if type(result.get(k)) is int and result[k] >= 0}}
+    if result not in ({"status": "ready_read_only"}, {"status": "not_ready"}):
+        raise RuntimeError("Unexpected no-work probe result")
+    return result
 
 
 def probe(base, target, expected=None):
@@ -174,13 +155,9 @@ def main(action):
     runtime = service()
     base = runtime["status"]["url"]
     target = find_poll(CloudRead(), runtime)
-    if mode in ("manual_verify", "schedule_verify"):
-        result = probe(base, target)
-    else:
-        # Time can pass during authentication and Google readback. Recheck prior to POST.
-        if current_mode() != "run":
-            return
-        result = call_worker(base,target,False)
+    if mode != "manual_verify":
+        raise RuntimeError("Only a manually dispatched readiness probe is allowed")
+    result = probe(base, target)
     print(json.dumps({"mode":mode, **result}))
 
 

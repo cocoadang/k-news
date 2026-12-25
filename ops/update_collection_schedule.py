@@ -1,14 +1,15 @@
 """Opt-in collection schedules after deployment.
 
-Retain legacy news/CEO activation for initial setup. With that schedule already
-active, set the existing YouTube job's clock for catch-up checks. Its four
-regular discovery times and all HTTP/auth bindings remain unchanged.
+Verify the existing news/CEO schedule without modifying it. With both GitHub
+clocks manual-only, set the existing YouTube job's clock for catch-up checks.
+Its four regular discovery times and HTTP/auth bindings remain unchanged.
 """
 import concurrent.futures
 import json
 import os
 import re
 import subprocess
+from pathlib import Path
 from urllib.parse import urlsplit
 
 PROJECT = "gen-lang-client-0064554427"
@@ -89,6 +90,17 @@ def one_job(matches, path):
     return location, job
 
 
+def require_manual_github_clocks(root=None):
+    root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
+    for name in ("caption-retry.yml", "youtube-fast-clock.yml"):
+        workflow = (root / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        triggers = re.search(r"(?ms)^on:[ \t]*\n(.*?)(?=^[^\s#]|\Z)", workflow)
+        # Fail closed on unrecognized event configuration (including inline YAML).
+        # Both checked-in fallback workflows must be strictly manual.
+        if not triggers or triggers.group(1).strip() != "workflow_dispatch:":
+            raise RuntimeError(f"Automatic GitHub clock must be retired first: {name}")
+
+
 def main():
     runtime = json.loads(gcloud("run", "services", "describe", SERVICE, "--region", REGION,
                                 "--format=json(status.url,status.traffic)"))
@@ -115,11 +127,7 @@ def main():
         matches = [match for jobs in executor.map(find_jobs, locations) for match in jobs]
     poll_location, poll = one_job(matches, POLL)
     if poll.get("schedule") != SCHEDULE:
-        # Keep the standalone, legacy poll setup separate from retry activation.
-        if os.environ.get("GITHUB_EVENT_NAME"):
-            raise RuntimeError("News/CEO schedule differs, left unchanged")
-        change_schedule(poll_location, poll, SCHEDULE)
-        return
+        raise RuntimeError("News/CEO schedule differs, left unchanged")
     print("Verified existing six-hour news/CEO schedule, unchanged.")
     sha = os.environ.get("GITHUB_SHA", "")
     if (os.environ.get("GITHUB_REPOSITORY") != "cocoadang/k-news"
@@ -130,6 +138,7 @@ def main():
     active = [t["revisionName"] for t in runtime["status"]["traffic"] if t.get("percent") == 100]
     if active != [SERVICE + "-gh-" + sha[:12]]:
         raise RuntimeError("Serving revision does not match this deployment")
+    require_manual_github_clocks()
     location, job = one_job(matches, YOUTUBE)
     if job.get("schedule") not in ("0 3,9,15,21 * * *", "0 3-21/6 * * *", "0 3-23/6 * * *", RETRY_SCHEDULE, "*/30 * * * *"):
         raise RuntimeError("Unrecognized YouTube schedule, left unchanged")

@@ -32,11 +32,11 @@ export function youtubeScheduleDecision(scheduledAt,times,now=Date.now()) {
   const jitterMs=timestamp-slotAt;
   // Date.parse truncates sub-millisecond precision. A 10.000x-second timestamp
   // remains within 10 seconds at the millisecond resolution used by the worker.
-  if(jitterMs>SCHEDULE_JITTER_MS)return skip('outside_schedule_jitter',{jitterMs});
-  if(timestamp>now)return skip('future_schedule',{jitterMs});
+  if(jitterMs>SCHEDULE_JITTER_MS)return skip('outside_schedule_jitter',{slotAt,jitterMs});
+  if(timestamp>now)return skip('future_schedule',{slotAt,jitterMs});
   // Measure freshness from the nominal boundary, not actual jittered timestamp:
   // a retry of 09:00 can never be reclassified as a 09:30 recovery.
-  if(now-slotAt>=HALF_HOUR_MS)return skip('stale_schedule',{jitterMs});
+  if(now-slotAt>=HALF_HOUR_MS)return skip('stale_schedule',{slotAt,jitterMs});
   const slot=dailyScheduleSlot(slotAt,times);
   return {mode:slot&&Date.parse(slot)===slotAt?'regular':'retry',source,slotAt,jitterMs};
 }

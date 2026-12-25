@@ -7,7 +7,7 @@ const ref='refs/heads/main';
 const workflow=repo+'/.github/workflows/caption-retry.yml@'+ref;
 const keys=createRemoteJWKSet(new URL(issuer+'/.well-known/jwks'),{timeoutDuration:5000});
 
-// The clock cannot invoke regular discovery, admin routes or delivery. An
+// The manually dispatched recovery cannot invoke regular discovery, admin routes or delivery. An
 // authenticated request has no input. The database lock protects each slot.
 export async function validRetryClock(header,keySet=keys){
   if(typeof header!=='string'||header.length>8192||!header.startsWith('Bearer '))return false;
@@ -18,7 +18,7 @@ export async function validRetryClock(header,keySet=keys){
     return p.aud===audience && p.repository===repo && p.repository_id==='1438422736' &&
       p.repository_owner_id==='191457380' && p.ref===ref && p.workflow_ref===workflow &&
       (!p.job_workflow_ref||p.job_workflow_ref===workflow) && p.runner_environment==='github-hosted' &&
-      ['schedule','workflow_dispatch'].includes(p.event_name);
+      p.event_name==='workflow_dispatch';
   }catch{return false;}
 }
 

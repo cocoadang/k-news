@@ -1,6 +1,8 @@
 import copy
 import json
 import os
+import tempfile
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -79,6 +81,31 @@ class YouTubeClockTests(unittest.TestCase):
         self.env["GITHUB_EVENT_NAME"] = "push"
         self.activate()
         self.assertEqual(self.updates, [])
+
+    def test_news_schedule_never_changes_even_for_standalone_operator(self):
+        self.env = {}
+        self.poll["schedule"] = "0 7 * * *"
+        with self.assertRaisesRegex(RuntimeError, "News/CEO schedule differs"):
+            self.activate()
+        self.assertEqual(self.updates, [])
+
+    def test_both_github_clocks_must_be_manual_before_scheduler_update(self):
+        with tempfile.TemporaryDirectory() as root:
+            workflows = Path(root) / ".github" / "workflows"
+            workflows.mkdir(parents=True)
+            manual = "on:\n  workflow_dispatch:\npermissions: {}\n"
+            (workflows / "caption-retry.yml").write_text(manual, encoding="utf-8")
+            (workflows / "youtube-fast-clock.yml").write_text(manual, encoding="utf-8")
+            clock.require_manual_github_clocks(root)
+            for old in ("on:\n  schedule:\n    - cron: '7,37 * * * *'\n  workflow_dispatch:\npermissions: {}\n",
+                        "on: [schedule, workflow_dispatch]\npermissions: {}\n"):
+                (workflows / "caption-retry.yml").write_text(old, encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "Automatic GitHub clock"):
+                    clock.require_manual_github_clocks(root)
+            with patch.object(clock, "require_manual_github_clocks", side_effect=RuntimeError("Automatic GitHub clock")):
+                with self.assertRaises(RuntimeError):
+                    self.activate()
+            self.assertEqual(self.updates, [])
 
     def test_uncertain_update_is_read_back_then_rolled_back(self):
         previous = self.episodes["schedule"]

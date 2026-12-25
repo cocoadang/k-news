@@ -1,12 +1,11 @@
-name: Optional YouTube recent-upload clock
+name: Manual YouTube fast-lane readiness check
+# No GitHub clock: this remains a no-work probe only.
 on:
-  schedule:
-    - cron: '7,37 * * * *' # UTC and KST share minute boundaries
   workflow_dispatch:
 permissions: {}
 jobs:
   youtube-fast-clock:
-    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.KNEWS_GITHUB_FAST_CLOCK_ENDS_AT_MS != '' || vars.KNEWS_GITHUB_FAST_IAM_PROBE_ENDS_AT_MS != '')
+    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     concurrency:
@@ -15,14 +14,11 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    env:
-      KNEWS_GITHUB_FAST_CLOCK_ENDS_AT_MS: ${{ vars.KNEWS_GITHUB_FAST_CLOCK_ENDS_AT_MS }}
-      KNEWS_GITHUB_FAST_IAM_PROBE_ENDS_AT_MS: ${{ vars.KNEWS_GITHUB_FAST_IAM_PROBE_ENDS_AT_MS }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Evaluate hard deadline locally before any Google call
+      - name: Check manual trigger locally before any Google call
         id: gate
         run: python3 ops/youtube_fast_clock.py gate
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
@@ -32,6 +28,6 @@ jobs:
           service_account: knews-github-deploy@gen-lang-client-0064554427.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
         if: steps.gate.outputs.mode != 'off'
-      - name: Read-only trust probe or approved exact fast-lane request
+      - name: Read-only trust probe
         if: steps.gate.outputs.mode != 'off'
         run: python3 ops/youtube_fast_clock.py execute

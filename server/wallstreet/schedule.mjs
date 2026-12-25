@@ -6,18 +6,40 @@ export function dailyScheduleSlot(now,times){
 }
 
 // Cloud Scheduler preserves the original schedule time across delivery retries.
-// Never turn a delayed retry into a new regular discovery run, or vice versa.
-export function youtubeScheduleMode(scheduledAt, times, now=Date.now()) {
-  if (scheduledAt===undefined) {
-    // Called only after job authentication. If a hosting proxy strips the
-    // original header, use the current half-hour slot; never trust req.body.
-    scheduledAt=new Date(now-now%(30*60000)).toISOString();
+// Some Scheduler timestamps are a few seconds after the nominal cron boundary.
+// Accept only bounded forward jitter; never round a late or future slot into a new one.
+const HALF_HOUR_MS=30*60000;
+const SCHEDULE_JITTER_MS=10000;
+export function youtubeScheduleDecision(scheduledAt,times,now=Date.now()) {
+  const source=scheduledAt===undefined?'clock_fallback':'scheduler_header';
+  const skip=(reason,details={})=>({mode:'skip',source,reason,...details});
+  let timestamp;
+  if(source==='clock_fallback'){
+    // Called only after job authentication; never trust req.body.
+    timestamp=Math.floor(now/HALF_HOUR_MS)*HALF_HOUR_MS;
+  }else{
+    if(typeof scheduledAt!=='string')return skip('malformed_timestamp');
+    const match=/^(\d{4})-(\d\d)-(\d\d)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(scheduledAt);
+    if(!match||match[0]!==scheduledAt)return skip('malformed_timestamp');
+    const [,year,month,day]=match;
+    const y=Number(year),m=Number(month),d=Number(day);
+    const leap=y%4===0&&(y%100!==0||y%400===0);
+    if(m<1||m>12||d<1||d>[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][m-1])return skip('malformed_timestamp');
+    timestamp=Date.parse(scheduledAt);
   }
-  if (typeof scheduledAt!=='string' ||
-      !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:00(?:\.0{1,9})?(?:Z|[+-]\d\d:\d\d)$/.test(scheduledAt)) return 'skip';
-  const timestamp=Date.parse(scheduledAt);
-  if (!Number.isFinite(timestamp) || timestamp % (30*60000)!==0 ||
-      timestamp>now+60000 || now-timestamp>=30*60000) return 'skip';
-  const slot=dailyScheduleSlot(timestamp,times);
-  return slot && Date.parse(slot)===timestamp ? 'regular' : 'retry';
+  if(!Number.isFinite(timestamp)||!Number.isFinite(now))return skip('malformed_timestamp');
+  const slotAt=Math.floor(timestamp/HALF_HOUR_MS)*HALF_HOUR_MS;
+  const jitterMs=timestamp-slotAt;
+  // Date.parse truncates sub-millisecond precision. A 10.000x-second timestamp
+  // remains within 10 seconds at the millisecond resolution used by the worker.
+  if(jitterMs>SCHEDULE_JITTER_MS)return skip('outside_schedule_jitter',{jitterMs});
+  if(timestamp>now)return skip('future_schedule',{jitterMs});
+  // Measure freshness from the nominal boundary, not actual jittered timestamp:
+  // a retry of 09:00 can never be reclassified as a 09:30 recovery.
+  if(now-slotAt>=HALF_HOUR_MS)return skip('stale_schedule',{jitterMs});
+  const slot=dailyScheduleSlot(slotAt,times);
+  return {mode:slot&&Date.parse(slot)===slotAt?'regular':'retry',source,slotAt,jitterMs};
+}
+export function youtubeScheduleMode(scheduledAt,times,now=Date.now()){
+  return youtubeScheduleDecision(scheduledAt,times,now).mode;
 }

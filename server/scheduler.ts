@@ -9,7 +9,7 @@ import { CeoRuntime } from './ceo/runtime';
 import { createCeoRuntime } from './ceo/routes';
 import { OpenAITextClient as GoogleGenAI, resolveOpenAIModel } from './openaiClient';
 import { firestoreRepo } from './firestore';
-import type { ScheduledEvaluation } from './collectionSchedule';
+import { internalSchedulerEnabled, type ScheduledEvaluation } from './collectionSchedule';
 import { withNewsBudget } from './newsAnalysisBudget';
 
 /** 뉴스 제목 한국어 번역(표시 전용, 월 USD 1 상한). */
@@ -310,10 +310,10 @@ export function startScheduler() {
 
   // Internal setInterval scheduler is ONLY started if explicitly requested via ENABLE_INTERNAL_SCHEDULER=true.
   // In serverless Cloud Run and standard environments, polling is driven by Cloud Scheduler (/api/jobs/poll) or manual UI requests.
-  const shouldRunInternalTimer = process.env.ENABLE_INTERNAL_SCHEDULER === 'true';
+  const shouldRunInternalTimer = internalSchedulerEnabled();
 
   if (!shouldRunInternalTimer) {
-    db.addLog('Scheduler', 'info', 'Serverless mode active: Internal background setInterval is idle (ENABLE_INTERNAL_SCHEDULER is false). Periodic execution is delegated to Cloud Scheduler (/api/jobs/poll) or manual triggers.');
+    db.addLog('Scheduler', 'info', 'Internal background setInterval is idle (Cloud Run external scheduling or local opt-in absent). Periodic execution is delegated to Cloud Scheduler (/api/jobs/poll) or manual triggers.');
     return;
   }
 

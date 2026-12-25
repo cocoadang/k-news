@@ -138,13 +138,21 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         return {status:'imported'};
       });
     },
-    async run({manualRunId,fastLane=false,retryOnly=false}={}){if(fastLane&&(c.fastLaneEnabled!==true||manualRunId))return {status:'fast_lane_disabled'};if(fastLane&&!canStartFastPilot(c.fastPilotEndsAt,clock()))return {status:'fast_pilot_window_closed'};if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
+    async run({manualRunId,fastLane=false,retryOnly=false,scheduledSlotAt}={}){if(fastLane&&(c.fastLaneEnabled!==true||manualRunId))return {status:'fast_lane_disabled'};if(fastLane&&!canStartFastPilot(c.fastPilotEndsAt,clock()))return {status:'fast_pilot_window_closed'};if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
       const unified=c.captionPipeline===true&&!fastLane;
       if(retryOnly&&(!unified||manualRunId))return {status:'caption_retry_disabled'};
       return store.exclusive(async(s,save,{recoveredLock=false}={})=>{const now=clock();s.text ||= {coverage:{}};s.text.coverage ||= {};
         const deadlineAt=now+FAST_WORKER_MS;
-        const retrySlot=Math.floor(now/1800000);
-        if(retryOnly&&s.text.lastCaptionRetrySlot===retrySlot)return {status:'caption_retry_duplicate'};
+        // The authenticated route passes the original normalized cron boundary.
+        // Recheck freshness after the distributed lock, never reclassify a delayed delivery.
+        if(scheduledSlotAt!==undefined&&(!Number.isSafeInteger(scheduledSlotAt)||
+          scheduledSlotAt%1800000!==0||scheduledSlotAt>now||now-scheduledSlotAt>=1800000||
+          (!retryOnly&&(!c.dailyCheckTimes||Date.parse(dailyScheduleSlot(scheduledSlotAt,c.dailyCheckTimes))!==scheduledSlotAt))||
+          (retryOnly&&c.dailyCheckTimes&&Date.parse(dailyScheduleSlot(scheduledSlotAt,c.dailyCheckTimes))===scheduledSlotAt)||
+          manualRunId||fastLane))return {status:'scheduled_slot_expired'};
+        const effectiveSlotAt=scheduledSlotAt??now;
+        const retrySlot=Math.floor(effectiveSlotAt/1800000);
+        if(retryOnly&&Number.isFinite(s.text.lastCaptionRetrySlot)&&s.text.lastCaptionRetrySlot>=retrySlot)return {status:'caption_retry_duplicate'};
         const active=r=>r.recipient===c.recipient&&r.video?.id&&!c.excludedVideoIds?.includes(r.video.id)&&
           !reviewedVideoIds.includes(r.video.id)&&!r.programmes?.some(p=>c.disabledProgrammes?.includes(p));
         const dueForRetry=r=>active(r)&&(captionDue(r,now)||r.stage==='text_summary'||summaryRetryEligible(r,c,now));
@@ -160,6 +168,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           s.text.lastFastLaneAt=now;await save();
         }
         const discovered=[];
+        let collectionRan=false;
         // Free space before the first checkpoint. Keep held captions from the last
         // failure or verified import so a recovery is not immediately pruned.
         for(const r of fastLane||retryOnly?[]:Object.values(s.videos)) {
@@ -179,7 +188,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           if(s.text.lastManualStartedAt&&now-s.text.lastManualStartedAt<600000)return {status:'manual_throttled'};
           s.text.manualRuns[manualRunId]={status:'inflight',startedAt:now};s.text.lastManualStartedAt=now;await save();
         }
-        if(!manualRunId&&!fastLane&&!retryOnly&&c.dailyCheckTimes){const slot=dailyScheduleSlot(now,c.dailyCheckTimes);if(!slot||s.text.lastScheduledSlot===slot)return {status:'scheduled_slot_already_processed_or_not_due'};s.text.lastScheduledSlot=slot;await save();}
+        if(!manualRunId&&!fastLane&&!retryOnly&&c.dailyCheckTimes){const slot=dailyScheduleSlot(effectiveSlotAt,c.dailyCheckTimes);if(!slot||s.text.lastScheduledSlot===slot||Date.parse(s.text.lastScheduledSlot)>=Date.parse(slot))return {status:'scheduled_slot_already_processed_or_not_due'};s.text.lastScheduledSlot=slot;await save();}
         for(const r of fastLane?[]:Object.values(s.videos))if(r.stage==='text_summary_inflight'){r.stage='text_review_required';r.hold='summary_outcome_unknown';}
         for(const r of fastLane?[]:Object.values(s.videos))if(['vidiq_inflight','supadata_inflight'].includes(r.stage)){
           if(unified&&r.capture){
@@ -213,6 +222,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
             for(let i=0;i<channels.length;i+=3)await Promise.all(channels.slice(i,i+3).map(collectChannel));
           }else for(const channel of channels)await collectChannel(channel);
           s.text.lastCollectionAt=now;
+          collectionRan=true;
         }if(!retryOnly||recoveredLock)await save();
         // Existing regular six-hour slot: reconcile a bounded 7-day official window.
         // No new scheduler or paid provider; the old once/day cadence remains for
@@ -527,7 +537,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           ).length;
           s.text.reconciliation=reconciliation;
         }
-        if(manualRunId)s.text.manualRuns[manualRunId]={status:'completed',startedAt:now,completedAt:clock()};await save();return {status:'processed',reconciliation,acquisition:c.captionPipeline?'sequential_captions':'routed_native_captions_and_ui_import',recoveredLock,ceoVideo,stages:Object.fromEntries(Object.entries(s.videos).map(([id,r])=>[id,r.stage]))};
+        if(manualRunId)s.text.manualRuns[manualRunId]={status:'completed',startedAt:now,completedAt:clock()};await save();return {status:'processed',...(scheduledSlotAt!==undefined?{collection:{ran:collectionRan,channels:collectionRan?Object.values(s.text.coverage).filter(x=>x.at===now).length:0,completeChannels:collectionRan?Object.values(s.text.coverage).filter(x=>x.at===now&&x.complete===true).length:0,discovered:discovered.length}}:{}),reconciliation,acquisition:c.captionPipeline?'sequential_captions':'routed_native_captions_and_ui_import',recoveredLock,ceoVideo,stages:Object.fromEntries(Object.entries(s.videos).map(([id,r])=>[id,r.stage]))};
       },{recoverStale:unified||Boolean(manualRunId)});}
   };
 }

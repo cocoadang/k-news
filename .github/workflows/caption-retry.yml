@@ -1,13 +1,13 @@
-name: Retry due YouTube captions
+name: Manual retry due YouTube captions
+# Periodic collection is owned by the existing Google Cloud Scheduler job.
+# This is a manual-only recovery using the existing retry-only authorization.
 on:
-  schedule:
-    - cron: '7,37 * * * *'
   workflow_dispatch:
 
 permissions: {}
 jobs:
   caption-retry:
-    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main'
+    if: github.repository == 'cocoadang/k-news' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency:

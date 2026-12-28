@@ -62,6 +62,10 @@ const archiveGuests=new Map([
   ['jvqFAi7vkBc','sam-altman'],['PgGKhsWhUu8','bill-ackman'],
   ['MVYrJJNdrEg','mark-zuckerberg'],['DcWqzZ3I2cY','jeff-bezos'],
 ]);
+// The Ryanair CEO is discussing Musk in this interview. Keep the original
+// record for review, but don't republish the attribution or rediscover it
+// under a changed title. Historical releases predate speaker verification.
+const wrongSpeaker=(videoId,personId)=>videoId==='mW6cCpcIV_0'&&personId==='elon-musk';
 export function matchCeoVideo(v){
   if(!v||!/^[\w-]{11}$/.test(v.id)||typeof v.title!=='string'||COMMENTARY.test(v.title))return null;
   if(!Number.isFinite(v.publishedAt))return null;
@@ -73,6 +77,7 @@ export function matchCeoVideo(v){
   const candidates=CEO_PEOPLE.filter(p=>(!archiveGuest||archiveGuest===p.personId)&&p.re.test(v.title));
   if(candidates.length!==1)return null;
   const p=candidates[0],match=p.re.exec(v.title);
+  if(wrongSpeaker(v.id,p.personId))return null;
   if(p.since && v.publishedAt<p.since)return null;
   if(archiveGuest&&(!v.title.startsWith(p.name+':')||v.publishedAt<Date.UTC(2020,0,1)))return null;
   const before=v.title.slice(0,match.index),after=v.title.slice(match.index+match[0].length).trimStart();
@@ -390,7 +395,7 @@ export async function runCeoVideoStep({s,save,now,c,discovery,supadata,extractor
 
 /** CEO 발언 화면용 공개 항목 */
 export function ceoVideoStatements(state){
-  return Object.values(state?.ceoVideos||{}).filter(r=>r.stage==='done').flatMap(r=>(r.quotes||[]).map(q=>({
+  return Object.values(state?.ceoVideos||{}).filter(r=>r.stage==='done'&&!wrongSpeaker(r.video.id,r.personId)).flatMap(r=>(r.quotes||[]).map(q=>({
     statementId:'vq_'+createHash('sha256').update(r.video.id+'|'+q.start+'|'+norm(q.text)).digest('hex').slice(0,16),
     personId:r.personId,companyId:r.companyId,roleTitleAtTime:CEO_PEOPLE.find(p=>p.personId===r.personId)?.role==='founder'?'창업자':'CEO',
     roleStatusAtTime:CEO_PEOPLE.find(p=>p.personId===r.personId)?.role==='founder'?'unknown':'current',topicId:'기타',

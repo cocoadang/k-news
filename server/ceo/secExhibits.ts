@@ -88,6 +88,7 @@ export const CURATED_SEC_EXHIBITS: CuratedSecExhibit[] = [
     reviewedRawVariants: [
       { rawBytes: 84272, rawSha256: '4bb134314e5f1bfe740c6d7fd9531cd88ceca7d4719992c8d705d0a7a33eff08', reviewedAt: '2026-10-20' },
       { rawBytes: 84280, rawSha256: '1364d7141fe410da8e7c668eaa537222766b4eb6e42b59732f10aa3192f0d69c', reviewedAt: '2026-12-21' },
+      { rawBytes: 84278, rawSha256: '873d5d1d0722fd4b925f42f15d13f2a0e432d71723289f597300b738b6bdcce3', reviewedAt: '2026-12-29' },
     ],
     pcConfirmed: true, // PC 실원문 통과(2026-10-19): ceo7 TGZ 54451d6a… parseLocalSec 2/2, 원본 SHA·이미지 대조 일치
     images: [
@@ -115,6 +116,7 @@ export const CURATED_SEC_EXHIBITS: CuratedSecExhibit[] = [
     reviewedRawVariants: [
       { rawBytes: 1954216, rawSha256: 'c1d903ec55d1a289078da0e8012822163340416ad059f3e6c69a652221584f19', reviewedAt: '2026-10-20' },
       { rawBytes: 1954224, rawSha256: '94a59eae0e040c9c1bd18af8ce0ec22f4dcc84b3e254fa4f33141cb963c00094', reviewedAt: '2026-12-21' },
+      { rawBytes: 1954222, rawSha256: 'd44e8fe1f224793d838262fe40b0cf0794e00a11abbfc371dfdad6196f498c8d', reviewedAt: '2026-12-29' },
     ],
     pcConfirmed: true, // PC 실원문 통과(2026-10-19): ceo7 TGZ 54451d6a… parseLocalSec 2/2, 원본 SHA·이미지 대조 일치
     images: [

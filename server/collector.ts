@@ -6,13 +6,27 @@ import { OFFICIAL_AND_REGULATORY_FEEDS, getCompanyOfficialQueries, evaluateSourc
 import { isNoiseNewsArticle, classifyNoiseBySource } from './newsNoiseFilter';
 import { newsCompanyMatchesText, US_MARKET_CAP_SNAPSHOT } from '../shared/marketCapCompanies';
 
-const parser = new Parser({
-  timeout: 8000,
-  headers: {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36 InvestmentIntel/3.0',
-    'Accept': 'application/rss+xml, application/xml, text/xml, */*',
-  },
-});
+function requestFeed(url: string, timeout: number) {
+  // rss-parser rejects on timeout without cancelling the underlying request.
+  // Abort the socket too, including on redirects, before trying the feed again.
+  return new Parser({
+    timeout, requestOptions: { signal: AbortSignal.timeout(timeout) },
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36 InvestmentIntel/3.0',
+      'Accept': 'application/rss+xml, application/xml, text/xml, */*',
+    },
+  }).parseURL(url);
+}
+
+function rssFailure(error: unknown) {
+  const { code, message, status, statusCode } = (error ?? {}) as NodeJS.ErrnoException & { status?: number; statusCode?: number };
+  const http = Number(statusCode ?? status ?? /^Status code (\d{3})\b/.exec(message || '')?.[1]);
+  if (http === 429) return 'limited';
+  if (http) return [408, 500, 502, 503, 504].includes(http) ? 'transient' : 'permanent';
+  if (['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ECONNREFUSED', 'ABORT_ERR', 'EPIPE'].includes(code || '') ||
+      /^Request timed out after \d+ms$|^socket hang up$/.test(message || '')) return 'transient';
+  return 'permanent';
+}
 
 interface FeedItemTarget {
   name: string;
@@ -462,7 +476,30 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
   const newRelevantArticles: RawArticle[] = [];
   const seenThisCycle = new Set<string>();
   const processedByLink = new Map<string, Promise<boolean>>();
-  const failedFeeds: string[] = [];
+  const failedFeeds: FeedItemTarget[] = [];
+  const limitedHosts = new Set<string>();
+  let retries = 0;
+  // Retry reads only. Parsing, deduplication and database writes run once.
+  // A rate limit also stops outstanding retries to the same host this cycle.
+  const readFeed = async (url: string) => {
+    const host = new URL(url).hostname;
+    try {
+      return await requestFeed(url, 8_000);
+    } catch (first) {
+      const failure = rssFailure(first);
+      if (failure === 'limited') limitedHosts.add(host);
+      if (failure !== 'transient') throw first;
+      await new Promise(resolve => setTimeout(resolve, 250 + Math.random() * 250));
+      if (limitedHosts.has(host)) throw first;
+      retries++;
+      try {
+        return await requestFeed(url, 3_000);
+      } catch (second) {
+        if (rssFailure(second) === 'limited') limitedHosts.add(host);
+        throw second;
+      }
+    }
+  };
   let malformed = 0;
   let totalFetched = 0;
 
@@ -474,7 +511,7 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
 
   const feedPromises = feeds.map(async (feed) => {
     try {
-      const feedResult = await parser.parseURL(feed.url);
+      const feedResult = await readFeed(feed.url);
       const items = feedResult.items || [];
       totalFetched += items.length;
 
@@ -601,15 +638,21 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
         newRelevantArticles.push(rawArticle);
       }
     } catch (err: unknown) {
-      failedFeeds.push(feed.name);
+      failedFeeds.push(feed);
     }
   });
 
   await Promise.allSettled(feedPromises);
-  if (failedFeeds.length || malformed) {
-    db.addLog('Collector', failedFeeds.length === feeds.length ? 'error' : 'warn',
-      `[RSS] 피드 실패 ${failedFeeds.length}/${feeds.length}곳 · 잘못된 기사 형식 ${malformed}건`,
-      {failedFeeds: failedFeeds.sort().slice(0, 10), malformed});
+  const google = (feed: FeedItemTarget) => feed.url.startsWith('https://news.google.com/');
+  const googleFeeds = feeds.filter(google).length;
+  const googleFailed = failedFeeds.filter(google).length;
+  const allFailed = failedFeeds.length === feeds.length && !newRelevantArticles.length;
+  db.addLog('Collector', allFailed ? 'error' : failedFeeds.length || malformed ? 'warn' : 'info',
+    `[RSS] 피드 실패 ${failedFeeds.length}/${feeds.length}곳 · 잘못된 기사 형식 ${malformed}건 · Google 뉴스 실패 ${googleFailed}/${googleFeeds}곳 · 재시도 ${retries}곳`,
+    {failedFeeds: failedFeeds.map(feed => feed.name).sort().slice(0, 10), malformed});
+  if (allFailed) {
+    // Let the scheduler mark this slot failed, without advancing lastPollTime.
+    throw new Error(`RSS 피드 전체 수집 실패 (${feeds.length}곳)`);
   }
 
   // Store new raw articles in DB & Firestore

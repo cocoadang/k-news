@@ -104,3 +104,17 @@ test('empty, oversized, incomplete and failed responses do not leak data',async(
     assert.doesNotMatch(JSON.stringify(result),/signature|private|일부만/);
   }
 });
+
+test('a slow watch page cannot consume the transcript timeout, and empty tracks are observable',async()=>{
+  const {c,calls}=source({},url=>url===direct?page('','text/xml'):new Response(null,{status:400}));
+  assert.deepEqual(await c.script(v),{status:'unavailable',reason:'script_rejected'});
+  assert.notEqual(calls[0].init.signal,calls[1].init.signal);
+  assert.deepEqual(await c.direct(v),{status:'unavailable',reason:'empty_track'});
+  assert.equal(calls.length,3);
+});
+test('a rate-limited public script does not trigger another request to the same site for its direct track',async()=>{
+  const {c,calls}=source({},()=>new Response(null,{status:429}));
+  assert.equal((await c.script(v)).reason,'public_rate_limited');
+  assert.equal((await c.direct(v)).reason,'public_rate_limited');
+  assert.equal(calls.length,2);
+});

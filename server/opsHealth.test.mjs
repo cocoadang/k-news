@@ -136,15 +136,58 @@ test('flags stale poll, warn report, two days without detailed analysis, YouTube
     budgets: { 'text:2026-11': 1700000 }, supadata: { used: 75 } };
   const r = buildOpsHealth({ now, lastPollTime: at(30), logs, youtube, ko: { spentUsd: 0.9, limitUsd: 1 }, config });
   assert.equal(r.ok, false);
-  for (const re of [/26시간/, /상세 분석 0건이 이틀/, /정기 실행 오류 1건/, /유튜브 요약 실패\/보류 1건/, /요약 예산 85%/, /Supadata 사용량 83.3%/, /CEO 번역 원장 90%/]) assert.ok(r.issues.some(i => re.test(i)), re.source);
+  for (const re of [/6시간 30분/, /상세 분석 0건이 이틀/, /정기 실행 오류 1건/, /유튜브 요약 실패\/보류 1건/, /요약 예산 85%/, /Supadata 사용량 83.3%/, /CEO 번역 원장 90%/]) assert.ok(r.issues.some(i => re.test(i)), re.source);
   assert.ok(!r.issues.some(i => /아침 상태 보고/.test(i)), 'report older than 26h is not re-flagged');
 });
 
 test('cold start: missing lastPollTime falls back to the last cycle log', () => {
   const now = Date.parse('2026-11-02T00:18:00Z');
   const h = buildOpsHealth({ now, lastPollTime: null, logs: [{ timestamp: '2026-11-01T22:03:13Z', level: 'success', module: 'Scheduler', message: 'Monitoring cycle finished in 183.9s. New articles: 171, Events: 160, Telegram alerts: 0.' }] });
-  assert.equal(h.issues.includes('뉴스 수집이 26시간 넘게 실행되지 않음'), false);
+  assert.deepEqual(h.issues, []);
   assert.equal(h.news.lastPollTime, '2026-11-01T22:03:13Z');
+});
+
+test('news freshness allows a half-hour margin and prefers newer successful cycle evidence', () => {
+  const logs = [{timestamp: at(1), message: 'Monitoring cycle finished in 80s. New articles: 12, Events: 11, Telegram alerts: 0.'}];
+  assert.deepEqual(buildOpsHealth({now, lastPollTime:at(6.5)}).issues, []);
+  assert.match(buildOpsHealth({now, lastPollTime:at(6.51)}).issues.join(), /6시간 30분/);
+  assert.match(buildOpsHealth({now, lastPollTime:'invalid'}).issues.join(), /확인할 수 없음/);
+  assert.equal(buildOpsHealth({now, lastPollTime: at(12), logs}).news.lastPollTime, at(1));
+  assert.equal(buildOpsHealth({now, lastPollTime: at(0.5), logs}).news.lastPollTime, at(0.5));
+});
+
+test('RSS health identifies whole-feed and Google outages, and clears them on a later read', () => {
+  const rss = (hours, failed, google) => ({timestamp:at(hours), details:{failedFeeds:['private_url']},
+    message:`[RSS] 피드 실패 ${failed}/12곳 · 잘못된 기사 형식 3건 · Google 뉴스 실패 ${google}/8곳 · 재시도 2곳`});
+  const logs = [rss(3,12,8)];
+  const health = () => buildOpsHealth({now, lastPollTime:at(3), logs});
+  assert.deepEqual(health().issues, ['뉴스 RSS 피드 12곳 전체 수집 실패']);
+  logs.push(rss(2,9,8));
+  assert.deepEqual(health().issues, ['Google 뉴스 RSS 피드 8곳 전체 수집 실패']);
+  logs.push(rss(1,1,0));
+  assert.deepEqual(health().issues, []);
+  assert.deepEqual(health().news.lastRss, {at: at(1), failed:1, total:12, malformed:3, googleFailed:0, googleTotal:8, retries:2});
+  assert.doesNotMatch(JSON.stringify(health()), /private_url/);
+});
+
+test('confirmed same-window recovery retires only the live analysis warning, preserving the report', () => {
+  const warn = '분석 실패 16건';
+  const report = {timestamp:at(2.2), level:'warn', message:'[StatusReport] 뉴스 | ⚠️ ' + warn};
+  const analysisRecovery = {pending:0, reviewRequired:0};
+  const extra = {windowKey:'2026-11-01-07', slot:'extra', failed:0, unassessed:0, screened:16, awaitingDetail:0, storageFailures:0};
+  const health = (changes = {}) => buildOpsHealth({now, lastPollTime:at(2.2), analysisRecovery, logs:[report,
+    {timestamp:at(1.9), message:'[TwoStage] ' + JSON.stringify({...extra,...changes}) + '; estimatedTokenBudget=60000.'}]});
+  assert.deepEqual(health().issues, []);
+  assert.equal(health().news.lastStatusReport.warning, warn);
+  for (const stale of [{windowKey:'2026-11-01-01'}, {slot:'news'}, {failed:1}, {unassessed:1}, {screened:15}, {storageFailures:1}]) {
+    assert.match(health(stale).issues.join(), /분석 실패 16건/);
+  }
+  analysisRecovery.reviewRequired = 1;
+  assert.match(health().issues.join(), /분석 실패 16건/);
+  analysisRecovery.reviewRequired = 0;
+  report.message += ' · 유튜브 요약 실패/보류 2건';
+  assert.deepEqual(health().issues, ['아침 상태 보고 경고: 유튜브 요약 실패/보류 2건']);
+  assert.equal(health().news.lastStatusReport.warning, warn + ' · 유튜브 요약 실패/보류 2건');
 });
 
 test('held summary exposes count-only diagnostics', () => {
@@ -317,4 +360,30 @@ test('unavailable history, invalid records and interrupted work do not become ze
   assert.equal(info.budgetWindows[0].used, 100000);
   assert.equal(info.budgetWindows[0].remaining, 20000);
   assert.doesNotMatch(JSON.stringify([news,info]), /private_/);
+});
+
+test('live caption status supersedes old warnings and reports actual retry time, source failures and current coverage',()=>{
+  const H=3600000, cfg={captionPipeline:true,dailyCredits:5,monthlyCredits:110};
+  const id=PROGRAMMES[0].channelId, stale=PROGRAMMES[1].channelId;
+  const logs=[{level:'warn',timestamp:at(1),message:'[StatusReport] ⚠️ 유튜브 요약 실패/보류 2건 (경읽남 2) · 유튜브 요약 6시간 초과 미게시 33건'}];
+  const youtube={videos:{x:{stage:'text_waiting',firstSeen:now-150*H,programmes:['hsacademy'],
+    video:{id:'pending0001',publishedAt:now-155*H},capture:{lastAt:now-6*H,nextAt:now+18*H,
+      scriptFailure:'private_token',directFailure:'track_unavailable'}}},
+    text:{lastCollectionAt:now-7*H,coverage:{[id]:{at:now-7*H},[stale]:{at:now-13*H}},
+      reconciliation:{at:now-7*H,channels:{[id]:{at:now-7*H,manifestComplete:true},[stale]:{at:now-13*H,manifestComplete:true}}}},
+    vidiq:{days:{'2026-11-01':5},used:15,cycle:'private_token'}};
+  const health=()=>buildOpsHealth({now,lastPollTime:at(1),youtube,config:cfg,logs});
+  const h=health(), p=h.youtube.captionPipeline;
+  assert.deepEqual(h.issues,['유튜브 요약 6시간 초과 미게시 1건 (이효석아카데미 1)','마지막 유튜브 영상 수집 후 6시간 30분 초과']);
+  assert.match(h.news.lastStatusReport.warning,/33건/);
+  assert.equal(h.youtube.discovery.fetched,1);
+  assert.equal(h.youtube.discovery.reconciled,1);
+  assert.equal(h.youtube.discovery.complete,1);
+  assert.equal(h.youtube.vidiq.todayCredits,5);
+  assert.deepEqual(p.publicFailures,{script:{public_unavailable:1},direct:{track_unavailable:1}});
+  assert.doesNotMatch(JSON.stringify(h),/private_token/);
+  assert.equal(p.nextAt,Math.ceil((now+H)/(H/2))*(H/2));
+  youtube.videos.x.stage='sent';
+  assert.deepEqual(health().youtube.captionPipeline.publicFailures,{script:{},direct:{}});
+  assert.equal(health().youtube.captionPipeline.overdue,0);
 });

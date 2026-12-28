@@ -5,7 +5,7 @@ import {ceoScriptQueue,pollCeoCaptionJob,hasPendingCeoCaptionJob} from './ceoVid
 import assert from 'node:assert/strict';
 import {matchCeoVideo,verifyQuotes,transcriptBlocks,runCeoVideoStep,ceoVideoStatements,createCeoQuoteExtractor,CEO_PEOPLE,ceoVideoDiscovery} from './ceoVideo.mjs';
 
-// Fictional videos and transcripts only.
+// Synthetic transcripts. One historical video ID guards a corrected attribution.
 const v=(id,title,extra={})=>({id,title,channelId:'UCrp_UI8XtuYfpiqluWLD7Lw',channelTitle:'CNBC Television',publishedAt:Date.parse('2026-10-29T12:00:00Z'),durationSeconds:900,...extra});
 
 test('only CEO-named, non-commentary, long-enough videos match; Musk split by company',()=>{
@@ -103,6 +103,22 @@ test('ambiguous speakers, wrong roles, excluded founders and reported commentary
     'Analyst on John Ternus','Mark Zuckerberg interview analysis','Can Jeff Bezos save the company?',
   ])assert.equal(matchCeoVideo(v('abcdefghijk',title)),null,title);
   assert.equal(matchCeoVideo(v('abcdefghijk','John Ternus interview',{publishedAt:Date.parse('2026-01-01')})),null);
+});
+
+test('a corrected speaker is excluded on read and rediscovery without rewriting older records',()=>{
+  const id='mW6cCpcIV_0';
+  const misleading=v(id,'Elon Musk on Starlink');
+  const retained=v('abcdefghijk','NVIDIA keynote with CEO Jensen Huang');
+  const quotes=[{start:10,text:segments[3].text}];
+  const state={ceoVideos:{
+    [id]:{video:misleading,personId:'elon-musk',companyId:'spacex',stage:'done',quotes},
+    [retained.id]:{video:retained,personId:'jensen-huang',companyId:'nvda',stage:'done',quotes},
+  }};
+  const before=structuredClone(state);
+  assert.equal(matchCeoVideo(misleading),null);
+  assert.equal(matchCeoVideo({...misleading,id:'bbbbbbbbbbb'}).personId,'elon-musk');
+  assert.deepEqual(ceoVideoStatements(state).map(x=>x.personId),['jensen-huang']);
+  assert.deepEqual(state,before);
 });
 
 test('matched founder videos retain the founder role when quotes are rendered',()=>{

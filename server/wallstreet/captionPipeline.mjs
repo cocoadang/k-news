@@ -8,6 +8,12 @@ const H=3600000, WINDOW=168*H, SLOT=H/2;
 const delays=[.5,1,3,6,12,24,48,72,96,120,144,168].map(h=>h*H);
 const methods=new Set(['public_script','direct_caption','supadata_native','vidiq','speech']);
 const digest=segments=>createHash('sha256').update(JSON.stringify(segments)).digest('hex');
+// Store only local outcome codes. Never persist watch URLs or provider messages.
+const publicReasons=new Set(['watch_unverified','track_unavailable','script_unavailable',
+  'incomplete_korean_captions','public_timeout','invalid_video','public_unavailable',
+  'script_rejected','empty_track','public_rate_limited']);
+export const safeCaptionReason=reason=>publicReasons.has(reason)?reason:'public_unavailable';
+const kstDay=ms=>new Date(ms+9*H).toISOString().slice(0,10);
 
 function isRegular(v,programmes,now,activatedAt=0){
   return programmes?.length===1 && v?.discoveryMethod==='youtube_uploads_api' &&
@@ -22,11 +28,25 @@ export function verifiedCaptionSource(r){
     (!r.transcript || digest(r.transcript)===p.sha256);
 }
 
+// Delays start at discovery, but eligibility ends seven days after publication.
+// Give a late discovery one check in the last 12 hours if its ordinary retry
+// would be too late. Read persisted schedules this way as well as new ones.
+export function effectiveCaptionNextAt(r){
+  const a=r.capture, next=a?.nextAt, published=r.video?.publishedAt;
+  if(!Number.isFinite(next))return null;
+  if(!Number.isFinite(published)||next<=published+WINDOW)return next;
+  if(a.jobId||r.speech?.status==='pending'||!Number.isFinite(a.lastAt))return null;
+  const finalSlot=Math.ceil((published+WINDOW-12*H)/SLOT)*SLOT;
+  return a.lastAt+60000<finalSlot?finalSlot:null;
+}
+
 export function captionDue(r,now){
   if(r.stage!=='text_waiting'||r.parts||r.publication||r.transcript||r.source||r.telegramParts||
     !Number.isFinite(r.firstSeen)||r.firstSeen>now||!Number.isFinite(r.video?.publishedAt)||
     r.video.publishedAt>now||now-r.video.publishedAt>WINDOW)return false;
-  return !r.capture?.nextAt||now+60000>=r.capture.nextAt;
+  if(!r.capture?.nextAt)return true;
+  const next=effectiveCaptionNextAt(r);
+  return next!==null&&now+60000>=next;
 }
 
 export function queueOrder(a,b){
@@ -43,11 +63,21 @@ export async function collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVide
   const a=r.capture??={};
   const age=now-r.firstSeen+60000;
   const room=ms=>deadlineAt-clock()>ms;
+  let dailyHold=false;
   const retry=async(reason,soon=false)=>{
     a.lastAt=now;
     const next=delays.find(d=>d>age);
     // Poll accepted jobs in the following slot even if the previous clock arrived late.
     a.nextAt=soon?(Math.floor(now/SLOT)+1)*SLOT:next?r.firstSeen+next:now+24*H;
+    // A 12/24-hour backoff should not miss the next available daily quota.
+    // Use an existing scheduler tick, and never pull a pending job forward.
+    if(dailyHold&&!soon&&!a.jobId&&r.speech?.status!=='pending'){
+      const midnight=Date.parse(kstDay(now)+'T00:00:00+09:00')+24*H;
+      if(midnight<=v.publishedAt+WINDOW)a.nextAt=Math.min(a.nextAt,midnight);
+    }
+    // Keep the original out-of-window timestamp when there is no retry left.
+    // Removing nextAt would requeue the row as if it had never been tried.
+    a.nextAt=effectiveCaptionNextAt(r)??a.nextAt;
     r.hold=reason;
     await save();
   };
@@ -87,12 +117,18 @@ export async function collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVide
       let result;
       try{result=await publicCaptions?.[fn](v);}catch{/* transient free source failure */}
       if(accept(method,result))return save();
+      a[fn+'Failure']=result?.status==='ok'?'incomplete_korean_captions':safeCaptionReason(result?.reason);
     }
     a.freeChecks=(a.freeChecks||0)+1;
     if(age<H)return retry('free_caption_wait');
 
     let reason='caption_retry_scheduled';
-    if(!a.nativeClosed && !r.danteClosed && !r.supadataAttempts && c.supadataApproved && supadata){
+    const today=kstDay(now);
+    const nativeEligible=!a.nativeClosed&&!r.danteClosed&&!r.supadataAttempts&&c.supadataApproved&&supadata;
+    if(nativeEligible && c.supadataRollingBudget===true && s.supadata?.days?.[today]>=c.supadataDailyLimit){
+      dailyHold=true;
+      reason='supadata_quota_or_account';
+    }else if(nativeEligible){
       if(!room(40000))return retry('caption_worker_deadline',true);
       let before,reserved=false;
       try{
@@ -122,7 +158,11 @@ export async function collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVide
       }
     }
     if(age<3*H)return retry(reason);
-    if(!a.vidiqClosed&&!r.vidiqAttempts&&c.vidiqApproved&&captions){
+    const vidiqEligible=!a.vidiqClosed&&!r.vidiqAttempts&&c.vidiqApproved&&captions;
+    if(vidiqEligible && Date.parse(s.vidiq?.cycle)>now && s.vidiq?.days?.[today]>=5){
+      dailyHold=true;
+      reason='vidiq_quota_or_account';
+    }else if(vidiqEligible){
       if(!room(55000))return retry('caption_worker_deadline',true);
       let before,reserved=false;
       try{

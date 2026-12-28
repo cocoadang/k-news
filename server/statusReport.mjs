@@ -1,6 +1,7 @@
 // 매일 아침 수집 뒤 관리자(TELEGRAM_CHAT_ID)에게만 보내는 상태 보고. 이상이 있을 때만 발송(statusHasIssue). 순수 함수(테스트 가능).
 import {PROGRAMMES, usesYouTubeUiCaptions} from './wallstreet/programmes.mjs';
 import {reviewedVideoIds} from './wallstreet/reviewedVideoLibrary.mjs';
+import {effectiveCaptionNextAt, safeCaptionReason} from './wallstreet/captionPipeline.mjs';
 const reviewedIds = new Set(reviewedVideoIds);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const usd = n => Number.isFinite(n) ? `$${n.toFixed(3)}` : '?';
@@ -30,6 +31,7 @@ export function monitorCaptionQueue(youtube, config, now) {
   const captionPipeline = {
     enabled: true, windowHours: 168, lastCaptionRetryAt: epoch(youtube.text?.lastCaptionRetryAt), nextAt: null,
     automaticPending: 0, uiImported: 0, nativePending: 0, speechPending: 0, nativeCount: 0, vidiqCount: 0,
+    reviewedCount: 0, publicFailures: {script:{},direct:{}},
     methods: Object.fromEntries(methods.map(k => [k, 0])), overdue: 0, overdueByProgramme: {}, failedByProgramme: {},
   };
   const add = (map, ids) => { for (const id of ids) map[id] = (map[id] || 0) + 1; };
@@ -59,9 +61,14 @@ export function monitorCaptionQueue(youtube, config, now) {
     if (method === 'youtube_ui') captionPipeline.uiImported++;
     else if (method) captionPipeline.methods[method]++;
     const automated = active && collecting.includes(stage) && !method;
-    const nextAt = automated && stage === 'text_waiting' ? epoch(r.capture?.nextAt) : null;
+    if (reviewedPublished && !published.includes(r.stage)) captionPipeline.reviewedCount++;
+    const nextAt = automated && stage === 'text_waiting' ? epoch(effectiveCaptionNextAt(r)) : null;
     if (automated) {
       captionPipeline.automaticPending++;
+      for (const key of ['script','direct']) {
+        const code = r.capture?.[key + 'Failure'];
+        if (code) add(captionPipeline.publicFailures[key], [safeCaptionReason(code)]);
+      }
       if (r.capture?.jobId) captionPipeline.nativePending++;
       if (r.speech?.status === 'pending') captionPipeline.speechPending++;
       if (nextAt && (!captionPipeline.nextAt || nextAt < captionPipeline.nextAt)) captionPipeline.nextAt = nextAt;

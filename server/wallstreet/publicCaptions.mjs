@@ -6,6 +6,7 @@ const PANEL = 'engagement-panel-searchable-transcript';
 const SCRIPT_PATH = '/youtubei/v1/get_transcript';
 const MIB = 1024 * 1024;
 const unavailable = reason => ({status:'unavailable',reason});
+class PublicReadError extends Error {}
 
 // Public, anonymous requests only. Limit both the advertised and decoded size,
 // including when the server compresses the response. Never persist page data.
@@ -19,6 +20,10 @@ async function read(fetcher,url,signal,types,limit,body) {
       !types.test(response.headers.get('content-type') || '') ||
       Number(response.headers.get('content-length')) > limit) {
     await response.body?.cancel();
+    if (response.status === 429) throw new PublicReadError('public_rate_limited');
+    if (body && response.status === 400) throw new PublicReadError('script_rejected');
+    if (response.status === 200 && url.startsWith(ORIGIN+'/api/timedtext?') &&
+        response.headers.get('content-length') === '0') throw new PublicReadError('empty_track');
     return null;
   }
   let size = 0;
@@ -165,22 +170,36 @@ export function createPublicCaptions({fetcher=fetch}={}) {
         !Number.isFinite(video?.durationSeconds) || video.durationSeconds<=180 ||
         video.isShort || video.isRebroadcast || (video.visibility && video.visibility!=='public') ||
         (video.status && video.status!=='completed')) return unavailable('invalid_video');
-    const signal = AbortSignal.timeout(6000);
+    let signal = AbortSignal.timeout(6000);
     const key = video.channelId+':'+video.id+':'+video.durationSeconds;
     try {
       const cached = method==='direct' && previous?.key===key && Date.now()-previous.at<30000;
       const page = cached ? previous.page : await watch(fetcher,video,signal);
       previous = method==='script' ? {key,page,at:Date.now()} : null;
+      if (cached && page?.limited) return unavailable('public_rate_limited');
       if (!page) return unavailable('watch_unverified');
       if (method==='direct' && !page.track) return unavailable('track_unavailable');
-      const segments = method==='script' ? await scriptRows(fetcher,page,signal,video.id)
-        : directRows(await read(fetcher,page.track,signal,/^(?:text\/(?:xml|plain)|application\/(?:xml|json))\b/i,3*MIB));
+      // The watch page and its continuation are separate requests. An otherwise
+      // valid script must not inherit an almost-expired page timeout.
+      signal = AbortSignal.timeout(6000);
+      let segments;
+      if (method==='script') segments = await scriptRows(fetcher,page,signal,video.id);
+      else {
+        const raw = await read(fetcher,page.track,signal,/^(?:text\/(?:xml|plain)|application\/(?:xml|json))\b/i,3*MIB);
+        if (raw==='') return unavailable('empty_track');
+        segments = directRows(raw);
+      }
       if (!segments.length) return unavailable(method==='script'?'script_unavailable':'track_unavailable');
       validateTranscript(segments,video);
       if (segments.length<20 || segments[0].start>90 || segments.at(-1).start<video.durationSeconds-90 ||
           !segments.some(s=>/[가-힣]/.test(s.text))) return unavailable('incomplete_korean_captions');
       return {status:'ok',segments};
-    } catch {
+    } catch (error) {
+      if (error instanceof PublicReadError) {
+        if (error.message==='public_rate_limited' && method==='script')
+          previous = {key,page:{limited:true},at:Date.now()};
+        return unavailable(error.message);
+      }
       return unavailable(signal.aborted?'public_timeout':'public_unavailable');
     }
   }

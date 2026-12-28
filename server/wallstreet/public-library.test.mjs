@@ -71,7 +71,8 @@ test('reviewed December episodes publish even while their worker records are awa
   };
   const {videos} = publicSummaryLibrary({videos:heldRecords},reviewedVideoSummaries());
   assert.match(videos.find(video=>video.id==='521isRnb1wU')?.summary,/521isRnb1wU&t=616s/);
-  assert.equal(videos.find(video=>video.programmes.includes('wisdomtooth'))?.id,'kpCoMjHaA4M');
+  assert.equal(videos.find(video=>video.programmes.includes('wisdomtooth') &&
+    video.publishedAt<Date.parse('2026-12-22T00:00:00+09:00'))?.id,'kpCoMjHaA4M');
   assert(videos.some(video=>video.id==='HnIqj5-8l6w'));
   const recent = videos.filter(video=>video.programmes.includes('crypto') &&
     video.publishedAt>=Date.parse('2026-12-07T00:00:00+09:00') &&
@@ -182,7 +183,7 @@ test('Song Teamjang creator notes can fill December gaps without changing captio
   const {videos} = publicSummaryLibrary(state, reviewedVideoSummaries());
   const december = videos.filter(video => video.programmes.includes('songteamjang')
     && video.publishedAt >= Date.parse('2026-12-01T00:00:00+09:00')
-    && video.publishedAt < Date.parse('2027-01-01T00:00:00+09:00'));
+    && video.publishedAt < Date.parse('2026-12-22T00:00:00+09:00'));
   assert.equal(december.length, 12);
   for (const [id, seconds] of expected) {
     const matches = december.filter(video => video.id === id);

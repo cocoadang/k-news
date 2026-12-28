@@ -2623,6 +2623,57 @@ test('RSS isolates bad dates and failed feeds, and only reserves a title when ac
   } finally { _setIsFirestoreAvailableForTesting(false); }
 });
 
+test('RSS retries only temporary read failures once and cancels same-host retries on 429', async t => {
+  const attempts = new Map<string, number[]>();
+  let google = 0;
+  t.mock.method(db, 'getCompanies', () => [{ ...INITIAL_COMPANIES.find(c => c.id === 'tsla')!, enabled:true }]);
+  t.mock.method(db, 'isArticleProcessed', () => false);
+  const writes = t.mock.method(db, 'addRawArticles', async () => {});
+  const log = t.mock.method(db, 'addLog', () => {});
+  t.mock.method(Parser.prototype, 'parseURL', async function(this: any, url: string) {
+    const calls = attempts.get(url) || [];
+    calls.push(this.options.timeout);
+    attempts.set(url, calls);
+    if (url.startsWith('https://news.google.com/')) {
+      throw Error(++google === 2 ? 'Status code 429' : 'Status code 503');
+    }
+    if (url.startsWith('https://www.sec.gov/')) {
+      if (calls.length === 1) throw Error('Request timed out after 8000ms');
+      return { items: [{title:'Tesla announces quarterly revenue', link:'https://example.org/quarterly'}] };
+    }
+    throw Error('Status code 404');
+  });
+  const result = await collectNewArticles();
+  assert.equal(result.newRelevantArticles.length, 1);
+  assert.equal(writes.mock.callCount(), 1);
+  assert.ok(google > 1);
+  for (const [url, timeouts] of attempts) {
+    assert.deepStrictEqual(timeouts, url.startsWith('https://www.sec.gov/') ? [8000, 3000] : [8000]);
+  }
+  assert.ok(log.mock.calls.some(call => String(call.arguments[2]).includes(`Google 뉴스 실패 ${google}/${google}곳 · 재시도 1곳`)));
+});
+
+test('RSS total outage rejects the poll after one retry, while reachable empty feeds succeed', async t => {
+  t.mock.method(db, 'getCompanies', () => []);
+  const writes = t.mock.method(db, 'addRawArticles', async () => {});
+  const log = t.mock.method(db, 'addLog', () => {});
+  const attempts = new Map<string, number>();
+  let outage = true;
+  t.mock.method(Parser.prototype, 'parseURL', async (url: string) => {
+    attempts.set(url, (attempts.get(url) ?? 0) + 1);
+    if (outage) throw Object.assign(Error('temporary failure'), {code:'ECONNRESET'});
+    return {items: []};
+  });
+  await assert.rejects(collectNewArticles(), /RSS 피드 전체 수집 실패/);
+  assert.ok(attempts.size > 0);
+  assert.ok([...attempts.values()].every(n => n === 2));
+  assert.ok(log.mock.calls.some(call => call.arguments[1] === 'error' && String(call.arguments[2]).startsWith('[RSS]')));
+  outage = false;
+  assert.deepStrictEqual(await collectNewArticles(), {totalFetched:0, newRelevantArticles:[]});
+  assert.ok([...attempts.values()].every(n => n === 3));
+  assert.equal(writes.mock.callCount(), 0);
+});
+
 function screenedSourceFixture() {
   const now = new Date().toISOString();
   const article: RawArticle = {

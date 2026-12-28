@@ -3,6 +3,7 @@ import { packWallstreetState, STATE_STORAGE_LIMIT } from './wallstreet/firestore
 import { ceoScriptQueue } from './wallstreet/ceoVideo.mjs';
 import { reviewedVideoIds } from './wallstreet/reviewedVideoLibrary.mjs';
 import { monitorCaptionQueue } from './statusReport.mjs';
+import { PROGRAMMES } from './wallstreet/programmes.mjs';
 const H = 3600_000;
 const kstDay = t => new Date(t + 9 * H).toISOString().slice(0, 10);
 const num = v => (Number.isFinite(+v) ? +v : null);
@@ -21,6 +22,24 @@ const validWindow = key => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}-(01|07
 const flag = value => typeof value === 'boolean' ? value : null;
 const desc = (a, b) => Date.parse(b.at) - Date.parse(a.at);
 const iso = ms => new Date(ms).toISOString();
+
+function discoveryHealth(text) {
+  const lastCollectionAt = count(text?.lastCollectionAt);
+  const scan = text?.reconciliation;
+  const reconciledAt = count(scan?.at);
+  const channels = [...new Set(PROGRAMMES.map(p => p.channelId))];
+  // RSS is limited to recent uploads. A successful request is not proof of
+  // complete coverage. Do not count a carried-over reconciliation as current.
+  const fetched = channels.filter(id => lastCollectionAt &&
+    text.coverage?.[id]?.at === lastCollectionAt && !text.coverage[id].failure);
+  const current = channels.map(id => scan?.channels?.[id])
+    .filter(c => reconciledAt && c?.at === reconciledAt && !c.failure);
+  return {
+    lastCollectionAt, channels: channels.length, fetched: fetched.length, reconciledAt,
+    reconciled: current.length, complete: current.filter(c => c.manifestComplete === true).length,
+    inProgress: scan?.inProgress === true, ledgerFull: text?.reconciliationLedger?.capacityReached === true,
+  };
+}
 
 function publicStage(s, budget) {
   return {
@@ -135,6 +154,31 @@ function parseCycle(msg) {
   return m ? { seconds: +m[1], articles: +m[2], events: +m[3], telegram: +m[4] } : null;
 }
 
+function parseRss(log) {
+  const m = /^\[RSS\] 피드 실패 (\d+)\/(\d+)곳 · 잘못된 기사 형식 (\d+)건 · Google 뉴스 실패 (\d+)\/(\d+)곳 · 재시도 (\d+)곳$/.exec(log?.message);
+  return m ? { at: log.timestamp, failed: +m[1], total: +m[2], malformed: +m[3],
+    googleFailed: +m[4], googleTotal: +m[5], retries: +m[6] } : null;
+}
+
+// The morning report predates the :25 recovery. Keep its original text in
+// lastStatusReport, but clear a failure from current issues only on evidence
+// of a successful follow-up in the same window and an empty retry queue.
+function activeMorningWarning(warning, timestamp, runs, recovery) {
+  if (!warning) return '내용 확인 필요';
+  if (recovery?.pending !== 0 || recovery?.reviewRequired !== 0) return warning;
+  const at = Date.parse(timestamp), key = kstDay(at) + '-07';
+  const followUp = runs.filter(r => r.kind === 'two_stage' && r.windowKey === key &&
+    ['extra', 'analysis'].includes(r.slot) && Date.parse(r.at) > at);
+  const latest = followUp[0];
+  if (!latest || latest.failed !== 0 || latest.unassessed !== 0 || latest.awaitingDetail !== 0 ||
+      latest.storageFailures !== 0) return warning;
+  const processed = followUp.reduce((n, r) => n + (r.screened ?? 0) + (r.detailed ?? 0), 0);
+  return warning.split(' · ').filter(part => {
+    const failed = /^분석 실패 (\d+)건$/.exec(part);
+    return !failed || +failed[1] > processed;
+  }).join(' · ');
+}
+
 // 요약 실패 진단: 개수·상태 코드만(자막·요약 문장·모델 원문 없음).
 function summaryDiag(r) {
   const j = r.summaryCandidate && typeof r.summaryCandidate === 'object' ? r.summaryCandidate : null;
@@ -163,13 +207,19 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
   // 뉴스 수집
   const cycleLog = sorted.find(l => l.message.startsWith('Monitoring cycle finished'));
   // 콜드 스타트 직후에는 메모리 설정(lastPollTime)이 아직 비어 있을 수 있어, 마지막 사이클 종료 로그 시각으로 보완합니다.
-  if (!lastPollTime && cycleLog) lastPollTime = cycleLog.timestamp;
+  if (!Number.isFinite(Date.parse(lastPollTime))) lastPollTime = null;
+  if (cycleLog && (!lastPollTime || Date.parse(cycleLog.timestamp) > Date.parse(lastPollTime))) lastPollTime = cycleLog.timestamp;
   const pollAgeH = lastPollTime ? (now - Date.parse(lastPollTime)) / H : null;
-  if (pollAgeH == null || pollAgeH > 26) issues.push('뉴스 수집이 26시간 넘게 실행되지 않음');
+  if (pollAgeH == null) issues.push('마지막 뉴스 수집 완료 시각을 확인할 수 없음');
+  else if (pollAgeH > 6.5) issues.push('마지막 뉴스 수집 완료 후 6시간 30분 초과');
+  const lastRss = parseRss(sorted.find(l => l.message.startsWith('[RSS]')));
+  if (lastRss?.total && lastRss.failed === lastRss.total) issues.push(`뉴스 RSS 피드 ${lastRss.total}곳 전체 수집 실패`);
+  else if (lastRss?.googleTotal && lastRss.googleFailed === lastRss.googleTotal) {
+    issues.push(`Google 뉴스 RSS 피드 ${lastRss.googleTotal}곳 전체 수집 실패`);
+  }
   const reportLog = sorted.find(l => l.message.startsWith('[StatusReport]'));
   const reportText = reportLog ? reportLog.message.replace(/^\[StatusReport\]\s*/, '') : null;
   const reportWarn = reportText && reportText.includes('⚠️') ? reportText.slice(reportText.indexOf('⚠️') + 2).trim() : null;
-  if (reportLog && reportLog.level === 'warn' && now - Date.parse(reportLog.timestamp) < 26 * H) issues.push(`아침 상태 보고 경고: ${reportWarn || '내용 확인 필요'}`);
 
   const runs = [], budgetRuns = [];
   for (const l of since(72 * H)) {
@@ -186,6 +236,14 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     else if (a) runs.push({ at: l.timestamp, kind: 'analysis_only', ...a });
   }
   const { historyCoverage, budgetWindows } = mergeHistory(now, sorted, analysisHistory, runs, budgetRuns);
+  if (reportLog?.level === 'warn' && now - Date.parse(reportLog.timestamp) < 26 * H) {
+    // The live queue below already reports both video counts. Replaying a
+    // previous tally here would leave recovered episodes in the active alerts.
+    const warning = activeMorningWarning(reportWarn, reportLog.timestamp, runs, analysisRecovery)
+      .split(' · ').filter(part => !(youtube?.videos && config.captionPipeline === true &&
+        /^유튜브 요약 (?:실패\/보류|6시간 초과 미게시) \d+건(?: \(.*\))?$/.test(part))).join(' · ');
+    if (warning) issues.push(`아침 상태 보고 경고: ${warning}`);
+  }
   const detailedByDay = {};
   for (const r of runs.filter(r => r.kind === 'two_stage' && r.detailed !== null)) {
     const d = kstDay(Date.parse(r.at));
@@ -251,7 +309,12 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
       automaticRetry: {enabled:config.automaticSummaryRetryOnce===true,limit:1,
         recovered:recent.filter(r=>youtube.videos[r.id]?.summaryAutoRetry?.status==='recovered').length,
         reviewRequired:recent.filter(r=>!r.reviewedPublished && ['review_required','inflight'].includes(youtube.videos[r.id]?.summaryAutoRetry?.status)).length},
-      ...(pipeline ? {captionPipeline: pipeline.captionPipeline} : {}),
+      ...(pipeline ? {captionPipeline: pipeline.captionPipeline,
+        discovery: discoveryHealth(youtube.text),
+        vidiq: { todayCredits: count(youtube.vidiq?.days?.[today]) ?? 0,
+          dailyLimit: count(config.dailyCredits), cycleCredits: count(youtube.vidiq?.used),
+          cycleLimit: count(config.monthlyCredits) },
+      } : {}),
       overdueKimDante: pipeline?.overdueKimDante ?? overdue.map(r => r.video?.id).filter(id => /^[\w-]{11}$/.test(id || '')),
       recent, counts: pipeline?.counts ?? {
         done: recent.filter(r => DONE.includes(r.stage)).length, active: recent.filter(r => ACTIVE.includes(r.stage)).length, failed: failed.length,
@@ -277,6 +340,8 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
         aiTodayMicros:budget?.spend?.[today]||0,aiDailyLimitMicros:cfg?.dailyMicros??null,
       },
     };
+    if (yt.discovery?.lastCollectionAt && now - yt.discovery.lastCollectionAt > 6.5 * H)
+      issues.push('마지막 유튜브 영상 수집 후 6시간 30분 초과');
     if (yt.summaryBudget.monthPct >= 80) issues.push(`유튜브 요약 예산 ${yt.summaryBudget.monthPct}% 사용`);
     if (yt.supadata?.usedPct >= 80) issues.push(`Supadata 사용량 ${yt.supadata.usedPct}%`);
     const windowEnd = config.supadataRollingBudget!==true && Number.isFinite(config.supadataCycleEnd) ? config.supadataCycleEnd : null;
@@ -303,7 +368,7 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     news: {
       automaticRetry: analysisRecovery,
       lastPollTime, pollAgeHours: pollAgeH == null ? null : Math.round(pollAgeH * 10) / 10,
-      lastCycle: cycleLog ? { at: cycleLog.timestamp, ...parseCycle(cycleLog.message) } : null,
+      lastCycle: cycleLog ? { at: cycleLog.timestamp, ...parseCycle(cycleLog.message) } : null, lastRss,
       lastStatusReport: reportLog ? { at: reportLog.timestamp, level: reportLog.level, warning: reportWarn, text: reportText.slice(0, 600) } : null,
       // Both data sources are bounded. Preserve older scheduled receipts even with many newer log entries.
       analysisRuns: historyCoverage.receipts ? runs : runs.slice(0, 48),

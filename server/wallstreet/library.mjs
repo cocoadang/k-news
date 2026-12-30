@@ -15,7 +15,7 @@ export function publicSummaryLibrary(state,reviewed=[]){
       (x!=='crypto'||r.video.publishedAt>=CRYPTO_PLUS_FROM));
     if((r.programmes||[]).some(usesYouTubeUiCaptions)&&!programmes.length)return [];
     return [{id,title:typeof r.video.title==='string'?r.video.title:'영상 제목 미확인',publishedAt:Number.isFinite(r.video.publishedAt)?r.video.publishedAt:null,
-      programmes,status:'ready',source:manual?p.source:'automatic',url:`https://www.youtube.com/watch?v=${id}`,
+      programmes,status:'ready',source:manual?p.source:r.source?.method==='gemini_video'?'gemini_video':'automatic',url:`https://www.youtube.com/watch?v=${id}`,
       summary:manual?p.summary:r.parts.map(x=>x.text).join('\n')}];
   });
   const ids=new Set(videos.map(video=>video.id));

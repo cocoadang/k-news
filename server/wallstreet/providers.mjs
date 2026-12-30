@@ -1,3 +1,4 @@
+import {captionMethods,createTranscriptApi,createGeminiCaptions} from './extraCaptions.mjs';
 import {summaryLibrary,publicSummaryLibrary} from './library.mjs';
 import {projectReconciliation,publicationState} from './reconciliationLedger.mjs';
 import {reviewedVideoSummaries} from './reviewedVideoLibrary.mjs';
@@ -92,6 +93,8 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
     const dependencies={...textDependencies};
     const paced=config.captionPipeline?createSupadataFetch(fetcher,1050):fetcher;
     if(config.captionPipeline){
+      dependencies.transcriptApi??=createTranscriptApi(env,fetcher);
+      dependencies.geminiVideo??=createGeminiCaptions(env,fetcher);
       dependencies.publicCaptions??=createPublicCaptions({fetcher});
       if(config.speech?.enabled&&config.supadataApproved===true&&env.SUPADATA_API_KEY){
         dependencies.speech??=createSpeechFallback({apiKey:env.SUPADATA_API_KEY,organizationId:config.supadataOrganizationId,approved:true,fetcher:paced});
@@ -147,11 +150,11 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
     status:()=>({status:config.enabled===true?'configured_pending_first_run':'disabled',intervalMs:config.dailyCheckTimes?null:600000,dailyCheckTimes:config.dailyCheckTimes||null,timeZone:config.scheduleTimeZone||'Asia/Seoul',mode:config.mode,
       acquisition:config.captionPipeline?'sequential_captions':config.mode==='caption_text'?'routed_native_captions_and_ui_import':config.mode,
       summaryModel:config.model,summaryCredentialReady:config.model==='gpt-6-luna'?Boolean(env.OPENAI_API_KEY?.trim()):Boolean(env.GEMINI_API_KEY?.trim()),
-      captionProviders:config.captionPipeline?Object.fromEntries(PROGRAMMES.map(p=>[p.id,'public_script,direct_caption,supadata_native,vidiq,speech'])):{wallstreet:config.vidiqApproved===true?'vidiq':'disabled',bullbear:config.supadataApproved===true?'supadata_native':'disabled',
+      captionProviders:config.captionPipeline?Object.fromEntries(PROGRAMMES.map(p=>[p.id,captionMethods.join(',')])):{wallstreet:config.vidiqApproved===true?'vidiq':'disabled',bullbear:config.supadataApproved===true?'supadata_native':'disabled',
         ...Object.fromEntries(PROGRAMMES.filter(p=>usesYouTubeUiCaptions(p.id)).map(p=>[p.id,
           p.id==='kimdante'&&config.kimDanteNativeCaptions===true&&config.supadataApproved===true&&env.SUPADATA_API_KEY&&env.YOUTUBE_API_KEY
             ?'supadata_native_or_youtube_ui_import':'youtube_ui_import']))},automaticCaptionsReady:Boolean(config.captionPipeline&&env.YOUTUBE_API_KEY?.trim()),
-      ...(config.captionPipeline?{captionRetryMinutes:30,supadataReady:Boolean(config.supadataApproved&&env.SUPADATA_API_KEY?.trim()),vidiqReady:Boolean(config.vidiqApproved&&env.VIDIQ_API_KEY?.trim())}:{})}),
+      ...(config.captionPipeline?{captionRetryMinutes:30,transcriptApiConfigured:!!createTranscriptApi(env),geminiVideoConfigured:!!createGeminiCaptions(env),supadataReady:Boolean(config.supadataApproved&&env.SUPADATA_API_KEY?.trim()),vidiqReady:Boolean(config.vidiqApproved&&env.VIDIQ_API_KEY?.trim())}:{})}),
     async library(){const db=getFirestore();if(!db)throw Error("store_unavailable");const state=await new FirestoreWallstreetStore(db).read();
       const published=new Set(publicSummaryLibrary(state,reviewedVideoSummaries()).videos.map(v=>v.id));
       const reconciliation=projectReconciliation(state,published);

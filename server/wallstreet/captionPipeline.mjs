@@ -1,3 +1,4 @@
+import {captionMethods, tryTranscriptApi, tryGemini} from './extraCaptions.mjs';
 import {createHash} from 'node:crypto';
 import {matchProgrammes} from './programmes.mjs';
 import {validateTranscript} from './core.mjs';
@@ -6,7 +7,7 @@ import {reserveVidiq,refundVidiq} from './vidiqBudget.mjs';
 
 const H=3600000, WINDOW=168*H, SLOT=H/2;
 const delays=[.5,1,3,6,12,24,48,72,96,120,144,168].map(h=>h*H);
-const methods=new Set(['public_script','direct_caption','supadata_native','vidiq','speech']);
+const methods=new Set(captionMethods);
 const digest=segments=>createHash('sha256').update(JSON.stringify(segments)).digest('hex');
 // Store only local outcome codes. Never persist watch URLs or provider messages.
 const publicReasons=new Set(['watch_unverified','watch_restricted','watch_player_missing','watch_invalid_response','watch_metadata_mismatch','public_forbidden','track_unavailable','script_unavailable',
@@ -57,7 +58,7 @@ export function queueOrder(a,b){
 
 // The slot's actual start time varies by a few seconds. Anchor retries to first detection.
 // A provider can run at most once per video unless non-billing was positively verified.
-export async function collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVideo,publicCaptions,supadata,captions,speech,deadlineAt}){
+export async function collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVideo,publicCaptions,transcriptApi,supadata,captions,geminiVideo,speech,deadlineAt}){
   if(!captionDue(r,now)||c.excludedVideoIds?.includes(r.video.id)||
      r.programmes?.some(id=>c.disabledProgrammes?.includes(id)))return;
   const a=r.capture??={};
@@ -120,6 +121,12 @@ export async function collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVide
       a[fn+'Failure']=result?.status==='ok'?'incomplete_korean_captions':safeCaptionReason(result?.reason);
     }
     a.freeChecks=(a.freeChecks||0)+1;
+    // Allow a free retry at 30 minutes before spending scarce fallback credits.
+    if(age>=SLOT && transcriptApi && !a.transcriptAt){
+      if(!room(23000))return retry('caption_worker_deadline',true);
+      const result=await tryTranscriptApi({s,r,now,save,transcriptApi});
+      if(accept('transcript_api',result))return save();
+    }
     // A late scheduled retry must not turn a single 429 into a 24-hour wait.
     // Retry only the free paths more frequently, closing the loop after two checks.
     if(a.directFailure==='public_rate_limited' && age>=H && (a.rateRetries||0)<2 && now+SLOT<v.publishedAt+WINDOW){
@@ -191,6 +198,11 @@ export async function collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVide
         reason='vidiq_caption_unavailable';
         await save();
       }
+    }
+    if(geminiVideo && !a.geminiAt && room(72000)){
+      const result=await tryGemini({s,r,now,save,geminiVideo});
+      if(accept('gemini_video',result))return save();
+      if(result)reason='gemini_video_unavailable';
     }
     if(age<6*H||!speech||!c.speech?.enabled||r.speech)return retry(reason);
   }

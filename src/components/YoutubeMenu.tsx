@@ -1,8 +1,10 @@
 import { shortProfileName } from './shortProfileName';
-import {useEffect,useState} from 'react';
-import {DetailDialog, detailDate} from './DetailDialog';
+import {useEffect,useMemo,useState} from 'react';
+import {DetailDialog} from './DetailDialog';
+import {useVideoOutlooks} from './ceo/timeline/videoOutlookFeed';
+import {FeedCard,outlookBadge} from './EventCard';
 import {YoutubeSummaryBody} from './YoutubeSummaryBody';
-import {programmesByLatestVideo} from './youtubeSummary.mjs';
+import {programmesByLatestVideo,summaryPreview} from './youtubeSummary.mjs';
 import {ProfileFilters} from './ui';
 import {useLang,tr} from '../i18n';
 import {INVESTING_CHANNELS} from '../../server/wallstreet/programmes.mjs';
@@ -15,6 +17,7 @@ const reviewed: Video[] = reviewedVideoSummaries().sort((a,b)=>b.publishedAt-a.p
 // A reviewed passage is not a full episode summary. Only use it for an exact video deep link.
 const passages = new Map([...creatorProfiles.values()].flatMap(channel =>
   creatorOutlookEntries(channel.id).map(entry => [entry.videoId, { ...entry, channel }] as const)));
+const PAGE_SIZE = 40;
 const PUBLIC_RESPONSE_MAX_AGE_MS = 120000;
 let lastPublished: { videos: Video[]; verifiedAt: number } | undefined;
 const initialVideos = () => {
@@ -45,8 +48,13 @@ export function YoutubeMenu({ linkedVideoId, onCloseLinkedVideo }: {
   linkedVideoId: string | null;
   onCloseLinkedVideo: () => void;
 }) {
-  const {t}=useLang();const programmes=programmesOf();
-  const [videos,setVideos]=useState<Video[]>(initialVideos),[selected,setSelected]=useState<string|null>(null),[filter,setFilter]=useState('all');
+  const {t,lang}=useLang();const programmes=programmesOf();
+  const feed=useVideoOutlooks();
+  const byVideo=useMemo(()=>new Map(feed?.rows.map(row=>[row.videoId,row])),[feed]);
+  const [limit,setLimit]=useState(PAGE_SIZE);
+  const [videos,setVideos]=useState<Video[]>(initialVideos),[selected,setSelected]=useState<string|null>(null),[filter,choose]=useState('all');
+  const setFilter=(id:string)=>{choose(id);setLimit(PAGE_SIZE);};
+  const filtered=videos.filter(v=>filter==='all'||v.programmes.includes(filter));
   const [status,setStatus]=useState<'loading'|'ready'|'error'>('loading');
   const closeVideo = () => {
     setSelected(null);
@@ -84,10 +92,24 @@ export function YoutubeMenu({ linkedVideoId, onCloseLinkedVideo }: {
          options={[['all',t('전체','All')],...programmesByLatestVideo(programmes,videos)].map(([id,label]) => ({
            id, label: shortProfileName(label), image: programmeProfiles[id] ? `/ceo-portraits/youtube-${programmeProfiles[id]}.webp` : undefined,
          }))} />
-       <div className="grid min-w-0 gap-3 md:grid-cols-2">{videos.filter(v=>filter==='all'||v.programmes.includes(filter)).map(v=><button type="button" key={v.id} id={`video-${v.id}`} aria-haspopup="dialog" onClick={()=>setSelected(v.id)} className="min-w-0 rounded-xl border border-slate-800 bg-slate-900/60 p-5 text-left hover:border-cyan-700 focus-visible:ring-2 focus-visible:ring-cyan-400">
-         <span className="text-sm text-cyan-300">{v.programmes.map(p=>programmes[p]).join(' · ')||t('코너 정보 없음','No programme info')}</span><h2 className="my-2 break-words font-semibold leading-7 text-white">{v.title}</h2><p className="text-sm text-slate-400">{detailDate(v.publishedAt,v.publishedDateOnly)}</p>
-       </button>)}</div>
-       {!videos.some(v=>filter==='all'||v.programmes.includes(filter)) && <p className="rounded-xl border border-dashed border-slate-700 p-6 text-slate-400">{status==='ready' ? t('이 코너에 저장된 영상이 없습니다. 새 결과가 저장되면 여기에 표시됩니다.','No saved videos for this programme yet.') : t('이 코너의 최신 요약 목록은 아직 확인하지 못했습니다.','The latest summary list for this programme has not been confirmed.')}</p>}
+       <ul className="space-y-3 sm:space-y-4">{filtered.slice(0,limit).map(v=>{
+         // Only the exact episode's assessed passage can carry its badge.
+         const reviewedEntry=passages.get(v.id);
+         const live=byVideo.get(v.id);
+         const assessment=reviewedEntry?.reviewedStance ?? live;
+         const quote=reviewedEntry ? t(...reviewedEntry.text) : live?.text;
+         return <li key={v.id} id={`video-${v.id}`} className="scroll-mt-24">
+           <FeedCard label={v.programmes.map(p=>programmes[p]).filter(Boolean).join(' · ')||t('코너 정보 없음','No programme info')}
+             date={v.publishedAt} dayOnly={v.publishedDateOnly} onClick={()=>setSelected(v.id)}
+             badge={assessment && quote ? {...outlookBadge(assessment,lang==='en'),scope:assessment.scope[lang==='en'?1:0]} : undefined}
+             title={v.title} summary={quote || summaryPreview(v.summary || '', v.id)}/>
+         </li>;
+       })}</ul>
+       {filtered.length>limit && <button type="button" onClick={()=>setLimit(n=>n+PAGE_SIZE)}
+         className="min-h-11 rounded-lg border border-slate-700 px-3 text-sm text-cyan-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-cyan-400">
+         {t('더 보기','Show more')}
+       </button>}
+       {!filtered.length && <p className="rounded-xl border border-dashed border-slate-700 p-6 text-slate-400">{status==='ready' ? t('이 코너에 저장된 영상이 없습니다. 새 결과가 저장되면 여기에 표시됩니다.','No saved videos for this programme yet.') : t('이 코너의 최신 요약 목록은 아직 확인하지 못했습니다.','The latest summary list for this programme has not been confirmed.')}</p>}
     </>
     {activeVideoId && <DetailDialog key={activeVideoId} onClose={closeVideo}
       source={video?.programmes.map(p => programmes[p]).filter(Boolean).join(' · ') || (passage ? programmes[passage.channel.id] : t('유튜브 요약', 'YouTube'))}
@@ -98,6 +120,7 @@ export function YoutubeMenu({ linkedVideoId, onCloseLinkedVideo }: {
           ? t('이 영상의 공개 요약을 확인하지 못했습니다.', 'Could not check this video’s public summary.')
           : t('이 영상은 아직 공개 요약이 없습니다.', 'This video does not have a public summary yet.'))}
       href={passage?.url ?? `https://www.youtube.com/watch?v=${activeVideoId}`}>
+      {video?.source==='gemini_video' && <p className="mb-3 text-sm text-slate-400">{t('Gemini 영상 음성인식 기반 · 발언과 시간은 원본 영상에서 확인해 주세요.', 'Gemini speech recognition · Verify wording and timestamps against the original video.')}</p>}
       {video?.summary ? <YoutubeSummaryBody text={video.summary} videoId={video.id} /> : passage && <section>
         <h3>{t('발언 요약', 'Statement summary')}</h3>
         <p>{t(...passage.text)}</p>

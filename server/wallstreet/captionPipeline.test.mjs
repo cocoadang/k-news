@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {captionDue, collectCaptions, effectiveCaptionNextAt, verifiedCaptionSource} from './captionPipeline.mjs';
 import {INVESTING_CHANNELS} from './programmes.mjs';
+import {createHash} from 'node:crypto';
+import {createTranscriptApi, createGeminiCaptions} from './extraCaptions.mjs';
 
 const base=Date.parse('2026-12-22T00:00:00Z'),H=3600000;
 const programme=INVESTING_CHANNELS[0];
@@ -160,4 +162,96 @@ test('rate limiting allows only two extra free slots before existing providers',
   assert.equal(x.s.supadata,undefined);
   await x.run(2);
   assert.equal(x.s.supadata.used,1);
+});
+
+const apiEnv={TRANSCRIPT_API_KEY:'fake',TRANSCRIPT_API_FREE_LIMIT:'1'};
+const fixture=(patch={})=>({video_id:'testVideo01',language:'asr-ko',transcript:good.segments,...patch});
+test('the first complete free transcript short-circuits all later providers, including on 429 from YouTube',async()=>{
+  const x=setup();
+  x.options.publicCaptions.direct=x.record('direct',{reason:'public_rate_limited'});
+  x.options.transcriptApi=createTranscriptApi(apiEnv,async(url,opts)=>{
+    x.log.push('api');
+    const u=new URL(url);
+    assert.equal(u.hostname,'transcriptapi.com');
+    assert.equal(u.searchParams.get('video_url'),x.r.video.id);
+    assert.equal(u.searchParams.get('language'),'ko');
+    assert.equal(u.searchParams.get('include_timestamp'),'true');
+    assert.equal(opts.redirect,'error');
+    assert.ok(!url.includes('fake'));
+    assert.equal(x.snapshots.at(-1).capture.transcriptAt,base+H/2);
+    return Response.json(fixture());
+  });
+  for(const h of [0,.5,1,3,6])await x.run(h);
+  assert.deepEqual(x.log,['script','direct','script','direct','api']);
+  assert.equal(x.r.source.method,'transcript_api');
+  assert.ok(verifiedCaptionSource(x.r));
+  assert.deepEqual(x.s.transcriptApi.ids,[x.r.video.id]);
+});
+
+test('wrong video, language, incomplete or ambiguous responses cannot publish or repeat',async()=>{
+  for(const patch of [{video_id:'wrong'},{language:'en'},{transcript:good.segments.slice(0,-3)},
+      {transcript:good.segments.map(x=>({...x,text:'not Korean'}))},null]){
+    const x=setup();
+    x.options.transcriptApi=createTranscriptApi(apiEnv,async()=>{
+      x.log.push('api');
+      if(!patch)throw Error('secret error');
+      return Response.json(fixture(patch));
+    });
+    x.options.geminiVideo={plan:()=>({checkedAt:base}),get:x.record('video',unavailable)};
+    for(const h of [.5,1,3,6])await x.run(h);
+    assert.deepEqual(x.log,['script','direct','api','script','direct','native','script','direct','vidiq','video','script','direct','speech']);
+    assert.equal(x.r.source.method,'speech');
+    assert.equal(x.s.transcriptApi.ids.length,1);
+    assert.doesNotMatch(JSON.stringify(x.snapshots),/secret error/);
+  }
+});
+
+test('free allowance shared across videos, failed checkpoint and account hold do not consume more credits',async()=>{
+  assert.equal(createTranscriptApi({}),undefined);
+  assert.equal(createTranscriptApi({...apiEnv,TRANSCRIPT_API_FREE_LIMIT:'92'}),undefined);
+  const x=setup();
+  x.s.transcriptApi={ids:['anotherId01']};
+  x.options.transcriptApi=createTranscriptApi(apiEnv,async()=>{x.log.push('api');return new Response(null,{status:402});});
+  await x.run(.5);
+  assert.ok(!x.log.includes('api'));
+  x.s.transcriptApi.ids=[];
+  await x.run(1);
+  await x.run(3);
+  assert.equal(x.log.filter(v=>v==='api').length,1);
+  assert.deepEqual(x.s.transcriptApi.ids,[]);
+  assert.ok(x.log.includes('native')&&x.log.includes('vidiq'));
+  const y=setup();
+  y.options.transcriptApi=x.options.transcriptApi;
+  y.options.save=async()=>{throw Error('lock lost');};
+  await assert.rejects(()=>y.run(.5),/lock lost/);
+  assert.equal(x.log.filter(v=>v==='api').length,1);
+});
+
+test('direct video requires fresh exclusive free quota, matching ID and complete timed Korean speech',async()=>{
+  const evidence={tier:'free',billingEnabled:false,projectId:'test-project',model:'gemini-3.8-flash',
+    checkedAt:base+3*H,previewFree:true,exclusiveQuotaUse:true,remainingRequests:1,remainingVideoSeconds:2000,
+    remainingInputTokens:900000,remainingMinuteTokens:900000,maxOutputTokens:8000,
+    credentialSha256:createHash('sha256').update('fake').digest('hex')};
+  assert.equal(createGeminiCaptions({GEMINI_API_KEY:'production'}),undefined);
+  for(const scenario of ['stale','paid','partial','wrong','ok']){
+    const x=setup();
+    const env={KNEWS_GEMINI_FREE_API_KEY:'fake',KNEWS_GEMINI_FREE_PROJECT:'test-project',
+      KNEWS_GEMINI_FREE_EVIDENCE:JSON.stringify({...evidence,billingEnabled:scenario==='paid',
+        checkedAt:scenario==='stale'?base:evidence.checkedAt})};
+    x.options.geminiVideo=createGeminiCaptions(env,async(url,opts)=>{
+      x.log.push('video');
+      assert.equal(x.s.geminiCaptionCheck,evidence.checkedAt);
+      assert.equal(JSON.parse(opts.body).input[0].uri,'https://www.youtube.com/watch?v='+x.r.video.id);
+      const segments=Array.from({length:scenario==='partial'?30:115},(_,i)=>({start:i*10,text:'시장 상황과 전망을 설명하는 가상의 발언입니다. '+i}));
+      return Response.json({status:'completed',steps:[{type:'model_output',content:[{type:'text',
+        text:JSON.stringify({videoId:scenario==='wrong'?'unknown':x.r.video.id,segments})}]}]});
+    });
+    await x.run(3);await x.run(6);
+    const expected=['script','direct','native','vidiq'];
+    if(!['stale','paid'].includes(scenario))expected.push('video');
+    if(scenario!=='ok')expected.push('script','direct','speech');
+    assert.deepEqual(x.log,expected);
+    assert.equal(x.r.source.method,scenario==='ok'?'gemini_video':'speech');
+    assert.ok(verifiedCaptionSource(x.r));
+  }
 });

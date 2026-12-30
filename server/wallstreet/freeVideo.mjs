@@ -4,7 +4,12 @@ export const VIDEO_INSTRUCTION=`공개 영상 자체를 분석하여 상세 한�
 형식: {videoId,headline:[항목 정확히 3개],sections:{market:[],ratesOil:[],ai:[],earnings:[],watch:[]},missing:[누락 또는 불확실한 내용]}.
 모든 항목은 {text,kind:"fact" 또는 "outlook",speaker,start:초,quote:영상에서 인식한 짧은 근거}입니다. 숫자는 quote와 동일하게 옮기세요. 다루지 않은 분야는 빈 배열. 영상 접근 실패나 내용 부족 시 요약 대신 오류를 반환하세요.`;
 const sectionLabels={market:'시장 흐름',ratesOil:'금리와 유가',ai:'AI 산업',earnings:'기업별 실적',watch:'다음 관전 포인트'};
-export function freePreflight({evidence,projectId,model,now,video,apiKey}) {
+export function freePreflight(args) {
+  if(!TRIAL_IDS.includes(args.video?.id)) throw Error('video_not_approved');
+  return freeCaptionPreflight(args);
+}
+// The recurring caption worker independently verifies channel and programme.
+export function freeCaptionPreflight({evidence,projectId,model,now,video,apiKey}) {
   // Evidence is operator-verified metadata, never inferred from a key or a zero balance.
   if(!evidence || evidence.tier!=='free' || evidence.billingEnabled!==false || evidence.projectId!==projectId ||
      evidence.model!==model || model!=='gemini-3.8-flash' || !Number.isFinite(evidence.checkedAt) ||
@@ -13,7 +18,7 @@ export function freePreflight({evidence,projectId,model,now,video,apiKey}) {
   if(!apiKey || evidence.credentialSha256!==createHash('sha256').update(apiKey).digest('hex')) throw Error('credential_project_binding_unverified');
   for(const k of ['remainingRequests','remainingVideoSeconds','remainingInputTokens','remainingMinuteTokens','maxOutputTokens'])
     if(!Number.isSafeInteger(evidence[k]) || evidence[k]<=0) throw Error('free_quota_unverified');
-  if(!TRIAL_IDS.includes(video.id) || video.visibility!=='public' || video.status!=='completed' ||
+  if(video.visibility!=='public' || video.status!=='completed' ||
     !Number.isFinite(video.durationSeconds) || video.durationSeconds<=0) throw Error('video_not_approved');
   // Conservative static-video planning estimate, NOT an exact provider token count.
   const estimatedInput=Math.ceil(video.durationSeconds)*320+Buffer.byteLength(VIDEO_INSTRUCTION,'utf8')+2048;

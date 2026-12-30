@@ -100,7 +100,7 @@ export function acceptNativeCaption(segments,video){
  }else validateTranscript(segments,video);
 }
 // Keep legacy acquisition available for callers without the sequential pipeline.
-export function createTextRuntime({store,discovery,reconciliationDiscovery,summarizer,telegram,captions,supadata,publicCaptions,speech,ceoDiscovery,ceoExtractor,ceoPublisher,ceoPublicCaptions,verifyDiscoveredVideo,config:c,clock=Date.now}){
+export function createTextRuntime({store,discovery,reconciliationDiscovery,summarizer,telegram,captions,supadata,publicCaptions,transcriptApi,geminiVideo,speech,ceoDiscovery,ceoExtractor,ceoPublisher,ceoPublicCaptions,verifyDiscoveredVideo,config:c,clock=Date.now}){
   function check(){if(c.projectId!==TEXT_PROJECT||c.paidFallback!==false||!Number.isFinite(c.activatedAt))throw Error('text_configuration');}
   return {status:()=>({status:c.enabled?'configured':'disabled',acquisition:c.captionPipeline?'sequential_captions':'routed_native_captions_and_ui_import',intervalMs:c.dailyCheckTimes?null:600000,dailyCheckTimes:c.dailyCheckTimes||null,deliveryTime:c.deliveryTime||null}),
     async importTranscript({kind,video,videoId=video?.id,text,provenance}){
@@ -343,7 +343,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
               if(!captionDue(r,now)||captures>=4||deadlineAt-clock()<40000)continue;
               if(!verifyDiscoveredVideo||!summarizer||!c.summaryApproved||!c.combinedTokenCapVerified)continue;
               captures++;
-              await collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVideo,publicCaptions,supadata,captions,speech,deadlineAt});
+              await collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVideo,publicCaptions,transcriptApi,supadata,captions,geminiVideo,speech,deadlineAt});
               if(r.stage!=='text_summary')continue;
             }
           }else{
@@ -488,7 +488,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         }
         if(retryOnly){
           if(ceoPublicCaptions && deadlineAt-clock()>50000 && !recoveredLock){
-            await collectCeoPublic({s,c,now,save,discovery:ceoDiscovery,captions:ceoPublicCaptions});
+            await collectCeoPublic({s,c,now,save,discovery:ceoDiscovery,captions:ceoPublicCaptions,transcriptApi});
           }
           await save();
           return {status:'caption_retry_processed',captures,summaries,published:newlyPublished};
@@ -532,7 +532,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         }
         // CEO 발언 영상: 검증된 스크립트를 먼저 사용하고, 없을 때만 남은 Supadata 여유분을 사용. 실패해도 유튜브 요약 결과에 영향 없음.
         let ceoVideo={status:'ceo_video_disabled'};
-        try{ceoVideo=await runCeoVideoStep({s,save,now,c,discovery:ceoDiscovery,supadata,extractor:ceoExtractor,publisher:ceoPublisher});}catch{ceoVideo={status:'ceo_video_error'};}
+        try{ceoVideo=await runCeoVideoStep({s,save,now,c,discovery:ceoDiscovery,supadata,extractor:ceoExtractor,publisher:ceoPublisher,publicCaptions:ceoPublicCaptions,transcriptApi});}catch{ceoVideo={status:'ceo_video_error'};}
         const published=new Set(publicSummaryLibrary(s,reviewedVideoSummaries()).videos.map(v=>v.id));
         const reconciliation=projectReconciliation(s,published);
         if(reconciliation){

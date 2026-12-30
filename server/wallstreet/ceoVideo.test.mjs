@@ -399,3 +399,20 @@ test('CEO batch lookup accepts older public videos and uses the real channel',as
   const [updated]=await api.recheck([record.id]);
   assert.equal(updated.channelId,record.channelId);assert.equal(updated.durationSeconds,900);
 });
+
+test('regular interview acquisition uses English free sources before the shared native budget',async()=>{
+  const {r,s,opts}=atLimit();
+  const calls=[];
+  const publicCaptions={script:async()=>{calls.push('script');return {reason:'public_rate_limited'};},
+    direct:async()=>{calls.push('direct');return {status:'unavailable'};}};
+  const transcriptApi={limit:1,get:async(video,lang)=>{
+    calls.push(lang);
+    return {status:'ok',segments:Array.from({length:30},(_,i)=>({start:i*30,text:'English sentence '+i}))};
+  }};
+  const result=await runCeoVideoStep({...opts,extractor:{},publicCaptions,transcriptApi});
+  assert.equal(result.status,'ceo_video_caption_ready');
+  assert.deepEqual(calls,['script','direct','en']);
+  assert.equal(r.source.method,'transcript_api');
+  assert.deepEqual(s.transcriptApi.ids,[r.video.id]);
+  assert.equal(s.supadata,null);
+});

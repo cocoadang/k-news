@@ -269,7 +269,7 @@ test('the unified queue tracks all programmes for seven days by firstSeen, with 
 test('unified diagnostics count attempts, pending jobs and imports without exposing worker payloads', () => {
   const row = (stage, fields) => ({video:{id:'12345678900',title:'private_title'}, firstSeen:now-1000,
     programmes:['hsacademy'], stage,...fields});
-  const methods = ['public_script','direct_caption','supadata_native','vidiq','speech'];
+  const methods = ['public_script','direct_caption','transcript_api','supadata_native','vidiq','gemini_video','speech'];
   const youtube = {text:{lastCaptionRetryAt:now-5}, videos:{
     ...Object.fromEntries(methods.map(method=>[method,row('sent',{source:{method,pipeline:1,sha256:'private_hash'}})])),
     ui:row('text_summary',{source:{method:'youtube_ui'},capture:{nextAt:now-4}}),

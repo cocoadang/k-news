@@ -1,4 +1,5 @@
 // 공식 스크립트 및 관리자 검증 자막 우선. Supadata 사용만 일 1편·월 15편. 발언 추출 예산은 모든 경로에서 공유.
+import {tryTranscriptApi} from './extraCaptions.mjs';
 import {isPublisherVideo} from './publisherTranscript.mjs';
 import {validateTranscript} from './core.mjs';
 import {createHash} from 'node:crypto';
@@ -368,18 +369,26 @@ export function ceoFreeDue(s,c,now,discovery){
 
 // Retry slots can gather one free transcript for the next regular run. No
 // Supadata, model, publication or notification is invoked by this function.
-export async function collectCeoPublic({s,c,now,save,discovery,captions}){
+export async function collectCeoPublic({s,c,now,save,discovery,captions,transcriptApi}){
   if(!c.ceoVideo?.enabled||!captions)return;
   if(await reviewLegacy(s,c,now,discovery))await save();
   const r=publicCandidate(s,c,now);
   if(!r)return;
+  await gatherEnglish({s,r,now,save,captions,transcriptApi});
+}
+
+async function gatherEnglish({s,r,now,save,captions,transcriptApi}){
   const check={at:now,tries:(r.freeCheck?.tries||0)+1};
-  for(const method of ['script','direct']){
+  for(const method of ['script','direct','transcript_api']){
     let result;
-    try{result=await captions[method](r.video);}catch{/* unknown failure */}
+    if(method==='transcript_api'){
+      result=await tryTranscriptApi({s,r,now,save,transcriptApi,language:'en'});
+      if(!result)continue;
+    }else{
+      try{result=await captions[method](r.video);}catch{/* unknown failure */}
+    }
     check[method]=probeCode(result?.reason);
     if(result?.status!=='ok'){
-      if(check[method]==='public_rate_limited')break;
       continue;
     }
     const t=result.segments;
@@ -390,7 +399,7 @@ export async function collectCeoPublic({s,c,now,save,discovery,captions}){
     }
     check[method]='ok';
     beginRecovery(r);
-    r.source={method:method==='script'?'public_script':'direct_caption',fetchedAt:now,
+    r.source={method:method==='script'?'public_script':method==='direct'?'direct_caption':'transcript_api',fetchedAt:now,
       sha256:createHash('sha256').update(JSON.stringify(t)).digest('hex')};
     r.script=t;r.stage='waiting';break;
   }
@@ -410,7 +419,7 @@ export async function pollCeoCaptionJob({s,save,now,c,supadata}){
   if(!c.ceoVideo?.enabled)return {status:'ceo_video_disabled'};
   let pending,changed=false;
   for(const r of Object.values(s.ceoVideos||{})){
-    if(r.script&&['supadata','public_script','direct_caption'].includes(r.source?.method)&&(r.stage!=='waiting'||!eligible(r,c)||
+    if(r.script&&['supadata','public_script','direct_caption','transcript_api'].includes(r.source?.method)&&(r.stage!=='waiting'||!eligible(r,c)||
         !Number.isFinite(r.source.fetchedAt)||now-r.source.fetchedAt>=captionScriptTtl)){
       delete r.script;
       if(r.stage==='waiting'){const free=r.source.method!=='supadata';delete r.source;r.stage=free&&!r.recovery?'waiting':'caption_failed';}
@@ -446,7 +455,7 @@ export async function pollCeoCaptionJob({s,save,now,c,supadata}){
 }
 
 /** Called under the existing store lock, at most one extraction per run. */
-export async function runCeoVideoStep({s,save,now,c,discovery,supadata,extractor,publisher}){
+export async function runCeoVideoStep({s,save,now,c,discovery,supadata,extractor,publisher,publicCaptions,transcriptApi}){
   const cfg=c.ceoVideo;if(!cfg?.enabled)return {status:'ceo_video_disabled'};
   s.ceoVideos ||= {};s.ceoVideoBudget ||= {days:{},months:{},spend:{}};
   const B=s.ceoVideoBudget,day=kstDay(now),month=day.slice(0,7);
@@ -490,6 +499,13 @@ export async function runCeoVideoStep({s,save,now,c,discovery,supadata,extractor
     // Old pending records without a job ID may already have been charged.
     r=waiting.find(x=>!archiveGuests.has(x.video.id)&&!x.captionJob&&!x.attempts&&!x.retryAfter);
     if(!r)return {status:'ceo_video_caption_pending'};
+    // A regular run can discover an interview before the first recovery slot.
+    // Do not spend the shared native quota before checking free English sources.
+    if(publicCaptions&&!r.freeCheck){
+      if(s.ceoPublicCheck && now-s.ceoPublicCheck.at<3*3600000)return {status:'ceo_video_caption_pending'};
+      await gatherEnglish({s,r,now,save,captions:publicCaptions,transcriptApi});
+      if(r.script)return {status:'ceo_video_caption_ready'};
+    }
     if(!supadata)return {status:'ceo_video_script_needed'};
     if((B.days[day]||0)>=cfg.dailyVideos||(B.months[month]||0)>=cfg.monthlyVideos)return {status:'ceo_video_cap'};
     // Leave the last two daily caption credits for programme summaries.

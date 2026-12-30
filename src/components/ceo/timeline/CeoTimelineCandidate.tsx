@@ -4,7 +4,7 @@ import { investorProfiles, reviewedStanceForEntry, stanceHistoryEntry } from './
 import { useEffect, useMemo, useRef, useState, type MouseEventHandler } from 'react';
 import { druckenmillerEntries, druckenmillerPersonId } from './DruckenmillerHistory';
 import { trumpPolicyEntries } from './TrumpPolicyHistory';
-import { HistoryPanel, HistoryEntry } from './HistoryPanel';
+import { FeedCard, outlookDirections, outlookBadge } from '../../EventCard';
 import { effectiveDate, isComparableClaim, displayText, displaySummary, matchesSourcedEntry } from './companyQuestions.mjs';
 import { CeoPersonPicker } from './CeoPersonPicker';
 import { investorArchive, type InvestorEntry } from './investorArchive';
@@ -123,7 +123,6 @@ function statementCopy(s: PublishedStatement, english: boolean) {
 
 const financePeople = new Set(['bill-ackman', 'ray-dalio', druckenmillerPersonId, ...Object.keys(investorProfiles), leopoldProfile.id]);
 const PAGE_SIZE = 40;
-const outlookDirections = [['부정', 'Negative'], ['중립', 'Neutral'], ['긍정', 'Positive']] as const;
 
 function StatementHistoryEntry({ statement, dateBasis, assessment, focusId, onOpen }: {
   statement: CeoStatement;
@@ -138,13 +137,15 @@ function StatementHistoryEntry({ statement, dateBasis, assessment, focusId, onOp
   const excerpt = useTranslatedBasis ? assessment?.basis?.translation : assessment?.basis?.original;
   const text = excerpt || copy.savedSummary || copy.summary;
   const textLanguage = excerpt ? (useTranslatedBasis ? 'ko' : copy.originalLanguage) : copy.summaryLanguage;
-  return <HistoryEntry date={dateBasis.value} dateLabel={fmt(dateBasis.value)} focusId={focusId}
-    publicationLabel={dateBasis.basis === 'video' ? t('영상 공개일', 'Video published') : undefined}
-    dateBasis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
-    openDetails={onOpen && {label: t('뉴스피드에서 발언 보기', 'View statement in news feed'), onClick: onOpen}}>
-    {assessment && <StatementAssessment assessment={assessment} destination={onOpen && t('뉴스 피드', 'News')}/>}
-    {text && <p className="tl-text" lang={textLanguage}>{shortExcerpt(text)}</p>}
-  </HistoryEntry>;
+  const videoDate = dateBasis.basis === 'video';
+  return <li id={focusId} tabIndex={focusId ? -1 : undefined} className="scroll-mt-24">
+    <FeedCard date={dateBasis.value} basis={lang === 'en' ? DATE_BASIS_EN[dateBasis.basis] || dateBasis.label : dateBasis.label}
+      label={videoDate ? t('뉴스 피드 · 영상 공개일', 'News · Video published') : t('뉴스 피드', 'News')}
+      badge={assessment && outlookBadge(assessment, lang === 'en')}
+      title={assessment ? t(...assessment.scope) : shortExcerpt(text)}
+      summary={assessment ? text : undefined} summaryLang={textLanguage}
+      action={t('뉴스피드에서 발언 보기', 'View statement in news feed')} onClick={onOpen}/>
+  </li>;
 }
 
 function OutlookHistoryEntry({ row, onVideoClick, onOpenNewsStatement, focusId }: {
@@ -153,22 +154,19 @@ function OutlookHistoryEntry({ row, onVideoClick, onOpenNewsStatement, focusId }
   onOpenNewsStatement?: OpenNewsStatement;
   focusId?: string;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const { entry, assessment } = row;
   if ('sourced' in entry) {
     const video = entry.creatorVideoId;
     const topicHash = entry.topicIndex === undefined ? '' : `#topic-${video}-${entry.topicIndex}`;
     const news = !video && onOpenNewsStatement && /^https?:\/\//i.test(entry.sourced.url);
-    return <HistoryEntry date={entry.date} dateLabel={fmt(entry.date)} focusId={focusId}
-      summaryLink={video ? { href: `/?video=${video}${topicHash}`, onClick: onVideoClick } : undefined}
-      openDetails={news ? {
-        label: t('뉴스피드에서 발언 보기', 'View statement in news feed'),
-        onClick: () => onOpenNewsStatement(entry.personId, undefined, entry.key),
-      } : undefined}>
-      <StatementAssessment assessment={assessment}
-        destination={video ? t('유튜브 요약', 'YouTube') : news ? t('뉴스 피드', 'News') : undefined}/>
-      <p className="tl-text">{entry.topicIndex !== undefined ? t(...entry.sourced.text) : shortExcerpt(t(...entry.sourced.text))}</p>
-    </HistoryEntry>;
+    return <li id={focusId} tabIndex={focusId ? -1 : undefined} className="scroll-mt-24">
+      <FeedCard date={(video && entry.publishedAt) || entry.date} label={video ? t('유튜브 요약', 'YouTube') : news ? t('뉴스 피드', 'News') : entry.sourced.source}
+        badge={outlookBadge(assessment, lang === 'en')} title={t(...assessment.scope)} summary={t(...entry.sourced.text)}
+        link={video ? { href: `/?video=${video}${topicHash}`, onClick: onVideoClick } : undefined}
+        action={news ? t('뉴스피드에서 발언 보기', 'View statement in news feed') : undefined}
+        onClick={news ? () => onOpenNewsStatement(entry.personId, undefined, entry.key) : undefined}/>
+    </li>;
   }
   return <StatementHistoryEntry statement={entry.statement} dateBasis={entry.dateBasis} focusId={focusId}
     assessment={assessment} onOpen={onOpenNewsStatement && statementSource(entry.statement)
@@ -199,11 +197,11 @@ function TimelineList({ entries, onVideoClick, onOpenNewsStatement, target }: {
 
   if (!entries.length) return null;
   return <>
-    <HistoryPanel title={t('전망 발언', 'Outlook statements')}>
+    <ol className="mt-3 space-y-3 sm:mt-4 sm:space-y-4" aria-label={t('전망 발언', 'Outlook statements')}>
       {entries.slice(0, limit).map(row => <OutlookHistoryEntry key={row.entry.key} row={row}
         onVideoClick={onVideoClick} onOpenNewsStatement={onOpenNewsStatement}
         focusId={row.entry.key === target?.key ? target.focusId : undefined}/>)}
-    </HistoryPanel>
+    </ol>
     {limit < entries.length && <button ref={more} type="button" className="tl-more tl-pick"
       onClick={() => setLimit(previous => previous + PAGE_SIZE)}>
       {t('이전 전망 더 보기', 'Show older outlooks')}
@@ -367,11 +365,7 @@ export function findCeoNewsStatement(dataset: CeoDataset | null, personId: strin
 }
 
 export function statementPreview({ entry, assessment }: NewsStatementEntry, english: boolean) {
-  const direction = assessment && Math.sign(assessment.level);
-  const badge = assessment && {
-    label: outlookDirections[direction + 1][english ? 1 : 0],
-    direction, scope: assessment.scope[english ? 1 : 0],
-  };
+  const badge = assessment && { ...outlookBadge(assessment, english), scope: assessment.scope[english ? 1 : 0] };
   if ('sourced' in entry) {
     const body = tr(...entry.sourced.text);
     return entry.sourced.hideHeadline ? { badge, title: shortExcerpt(body) }
@@ -487,14 +481,14 @@ export function CeoTimeline({
     <LatestOutlook row={latest} newsCount={newsByPerson.get(scopeKey)?.length ?? 0}
       onOpenNews={selected?.hasProfile && onOpenNewsStatement ? () => onOpenNewsStatement(scopeKey) : undefined}/>
     {profilePerson && <CeoProfileDialog person={profilePerson} onClose={() => setProfilePersonId('')}/>}
-    {showMatchedResult && <HistoryPanel title={t('검색한 발언', 'Matched statement')}>
+    {showMatchedResult && <ol className="mt-3 space-y-3 sm:mt-4 sm:space-y-4" aria-label={t('검색한 발언', 'Matched statement')}>
       {matchedOutlook ? <OutlookHistoryEntry row={matchedOutlook} onVideoClick={onVideoClick}
         onOpenNewsStatement={onOpenNewsStatement} focusId={targetId}/>
         : preferredStatement && <StatementHistoryEntry statement={preferredStatement}
           dateBasis={effectiveDate(preferredStatement)} focusId={targetId} onOpen={onOpenNewsStatement
             ? () => onOpenNewsStatement(scopeKey, preferredStatement.statementId)
             : undefined}/>}
-    </HistoryPanel>}
+    </ol>}
     <TimelineList key={scopeKey}
       entries={showMatchedResult && matchedOutlook ? entries.filter(row => row !== matchedOutlook) : entries}
       onVideoClick={onVideoClick} onOpenNewsStatement={onOpenNewsStatement}

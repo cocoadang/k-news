@@ -1,14 +1,14 @@
-// 매일 아침 수집 뒤 관리자(TELEGRAM_CHAT_ID)에게만 보내는 상태 보고. 이상이 있을 때만 발송(statusHasIssue). 순수 함수(테스트 가능).
 import {PROGRAMMES, usesYouTubeUiCaptions} from './wallstreet/programmes.mjs';
 import {reviewedVideoIds} from './wallstreet/reviewedVideoLibrary.mjs';
 import {effectiveCaptionNextAt, safeCaptionReason} from './wallstreet/captionPipeline.mjs';
+import {captionMethods as methods} from './wallstreet/extraCaptions.mjs';
+// 매일 아침 수집 뒤 관리자(TELEGRAM_CHAT_ID)에게만 보내는 상태 보고. 이상이 있을 때만 발송(statusHasIssue). 순수 함수(테스트 가능).
 const reviewedIds = new Set(reviewedVideoIds);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const usd = n => Number.isFinite(n) ? `$${n.toFixed(3)}` : '?';
 
 const H = 3600_000;
 const programmeNames = new Map(PROGRAMMES.map(p => [p.id, p.name]));
-const methods = ['public_script', 'direct_caption', 'supadata_native', 'vidiq', 'speech'];
 const published = ['sent', 'text_delivery', 'historical_complete'];
 const collecting = ['text_waiting', 'supadata_inflight', 'vidiq_inflight', 'caption_inflight'];
 const summarising = ['text_summary', 'text_summary_inflight'];
@@ -16,7 +16,7 @@ const holds = new Set([
   'caption_pending', 'metadata_not_verified', 'free_caption_wait', 'caption_retry_scheduled',
   'caption_worker_deadline', 'native_job_pending', 'supadata_quota_or_account', 'native_caption_unavailable',
   'vidiq_quota_or_account', 'vidiq_caption_processing', 'vidiq_caption_unavailable', 'speech_job_pending',
-  'speech_budget_or_limit', 'speech_unavailable', 'caption_window_elapsed', 'text_budget',
+  'gemini_video_unavailable', 'speech_budget_or_limit', 'speech_unavailable', 'caption_window_elapsed', 'text_budget',
   'summary_failed_or_uncertain', 'summary_outcome_unknown', 'caption_not_obtained_within_48h',
 ]);
 const epoch = t => Number.isSafeInteger(t) && t > 0 && t < 8.64e15 - 9 * H ? t : null;
@@ -30,7 +30,7 @@ export function monitorCaptionQueue(youtube, config, now) {
   const counts = {done: 0, active: 0, failed: 0, uiTranscriptPending: 0, uiTranscriptPendingOver6h: 0};
   const captionPipeline = {
     enabled: true, windowHours: 168, lastCaptionRetryAt: epoch(youtube.text?.lastCaptionRetryAt), nextAt: null,
-    automaticPending: 0, uiImported: 0, nativePending: 0, speechPending: 0, nativeCount: 0, vidiqCount: 0,
+    automaticPending: 0, uiImported: 0, nativePending: 0, speechPending: 0, nativeCount: 0, vidiqCount: 0, transcriptApiCount: 0, geminiVideoCount: 0,
     reviewedCount: 0, publicFailures: {script:{},direct:{}},
     methods: Object.fromEntries(methods.map(k => [k, 0])), overdue: 0, overdueByProgramme: {}, failedByProgramme: {},
   };
@@ -74,6 +74,8 @@ export function monitorCaptionQueue(youtube, config, now) {
       if (nextAt && (!captionPipeline.nextAt || nextAt < captionPipeline.nextAt)) captionPipeline.nextAt = nextAt;
     }
     captionPipeline.nativeCount += count(r.capture?.nativeCount);
+    if (r.capture?.transcriptAt) captionPipeline.transcriptApiCount++;
+    if (r.capture?.geminiAt) captionPipeline.geminiVideoCount++;
     captionPipeline.vidiqCount += count(r.capture?.vidiqCount);
     const hold = done ? null : holds.has(r.hold) ? r.hold : automated ? 'caption_pending' : null;
     recent.push({id, programmes, publishedAt: epoch(r.video?.publishedAt), firstSeen: r.firstSeen,

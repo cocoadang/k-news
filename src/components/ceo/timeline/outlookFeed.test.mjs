@@ -91,3 +91,17 @@ test('founders without a dated forecast stay selectable and can reach their sour
   assert.ok(docs.some(r => r.menu === 'news' && r.id === selectedId));
   assert.ok(docs.filter(r => r.statementId).every(r => r.menu === 'news'));
 });
+
+test('shared feed cards render Seoul dates without fabricating times or a neutral verdict',async()=>{
+  const {outlookBadge} = await tsImport('../../EventCard.tsx',import.meta.url);
+  const render=props=>renderToStaticMarkup(createElement(FeedCard,{label:'위즈덤투스',title:'제목',summary:'미리보기',...props}));
+  const plain=render({date:'2026-12-29T23:10:00Z',onClick(){}});
+  assert.match(plain,/2026\.12\.30 08:10/);
+  assert.doesNotMatch(plain,/data-direction|중립/);
+  const link=render({date:'2026-12-29',badge:outlookBadge({level:-2},false),link:{href:'/?video=abcdefghijk#topic-abcdefghijk-1'}});
+  assert.match(link,/data-direction="-1"[^>]*>부정/);
+  assert.match(link,/2026\.12\.29<\/time>/);
+  assert.match(link,/href="\/\?video=abcdefghijk#topic-abcdefghijk-1"/);
+  assert.doesNotMatch(link,/aria-haspopup|<button/);
+  assert.doesNotMatch(render({date:null}),/<time|1970/);
+});

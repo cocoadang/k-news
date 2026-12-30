@@ -1,6 +1,6 @@
 // 운영 점검용 공개 요약(/api/ops/health). 비밀값·IP·로그 원문 없이 숫자/상태만 내보낸다. 순수 함수(테스트 가능).
 import { packWallstreetState, STATE_STORAGE_LIMIT } from './wallstreet/firestoreStore.mjs';
-import { ceoScriptQueue } from './wallstreet/ceoVideo.mjs';
+import { ceoScriptQueue, ceoExtractionAudit } from './wallstreet/ceoVideo.mjs';
 import { reviewedVideoIds } from './wallstreet/reviewedVideoLibrary.mjs';
 import { monitorCaptionQueue } from './statusReport.mjs';
 import { PROGRAMMES } from './wallstreet/programmes.mjs';
@@ -324,6 +324,7 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
       summaryBudget: { todayMicros: textDay, dailyLimitMicros: config.dailySummaryMicros ?? null, monthMicros: textMonth, monthlyLimitMicros: config.monthlySummaryMicros ?? null, monthPct: pct(textMonth, config.monthlySummaryMicros) },
       supadata: sd ? { used: sd.used ?? 0, cycleLimit: config.supadataCycleLimit ?? null, usedPct: pct(sd.used ?? 0, config.supadataCycleLimit), today: sd.days?.[today] ?? 0, dailyLimit: config.supadataDailyLimit ?? null, cycleEnd: sd.end ?? null, ...(sd.mode==='rolling' ? {budgetMode:'rolling',windowDays:31} : {}) } : null,
       ceoVideo: {
+        extractionAudit:ceoExtractionAudit(youtube,config),
         month:ceoMonth,monthlyLimit:cfg?.monthlyVideos??null,captionLimitReached:ceoMonth>=cfg?.monthlyVideos,
         today:budget?.days?.[today]||0,dailyLimit:cfg?.dailyVideos??null,
         lastDiscovery:youtube.ceoVideoLastDiscovery??null,discoveryFailures:youtube.ceoVideoDiscoveryFailures??null,

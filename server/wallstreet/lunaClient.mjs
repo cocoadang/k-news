@@ -11,6 +11,23 @@ export function lunaUsageCost(usage){
  // output_tokens already includes reasoning tokens: never add them twice.
  return Math.ceil((usage.input_tokens-cached-written)*LUNA_INPUT_RATE+cached*.01+written*LUNA_CACHE_WRITE_RATE+usage.output_tokens*LUNA_OUTPUT_RATE);
 }
+// Only fixed labels may cross the provider boundary. Never persist the
+// server message, request ID, field values, headers or transcript.
+async function responseClass(r){
+ if(r.status===429)return 'rate_limit';
+ if(r.status===401||r.status===403)return 'access';
+ if(r.status>=500)return 'provider';
+ if(r.status===400||r.status===422){
+  try{
+   const {error}=await r.json();
+   if(['text.format','text.format.name','text.format.schema'].includes(error?.param)||
+       ['invalid_json_schema','invalid_schema'].includes(error?.code))return 'response_format';
+   if(error?.code==='context_length_exceeded')return 'context_length';
+  }catch{/* Non-JSON error body */}
+  return 'request';
+ }
+ return 'other_http';
+}
 export function createLunaClient({apiKey,fetcher=fetch}){
  if(typeof apiKey!=='string'||!apiKey.trim())throw Error('openai_server_credential_required');
  function body({contents,maxOutputTokens,schema,name}){return {model:LUNA_MODEL,store:false,stream:false,reasoning:{effort:'low'},max_output_tokens:maxOutputTokens,
@@ -23,7 +40,7 @@ export function createLunaClient({apiKey,fetcher=fetch}){
    if(!Number.isSafeInteger(args.maxOutputTokens)||args.maxOutputTokens<1||args.maxOutputTokens>6000)throw Error('luna_output_cap');
    const r = await requestOpenAIResponse({scope: 'youtube_pipeline', apiKey, fetcher, body: body(args), timeoutMs: Number.isSafeInteger(args.timeoutMs)&&args.timeoutMs>0?Math.min(60_000,args.timeoutMs):60_000});
    // Do not expose provider bodies (or retry uncertain paid requests).
-   if(!r.ok)throw Object.assign(Error(r.status===429?'luna_rate_limited':'luna_http_error'),{httpStatus:r.status});
+   if(!r.ok)throw Object.assign(Error(r.status===429?'luna_rate_limited':'luna_http_error'),{httpStatus:r.status,responseClass:await responseClass(r)});
    const result = await readOpenAIResponse(r, 'youtube_pipeline', LUNA_MODEL);
    const usage = result.usage;
    const content=(result.output||[]).filter(x=>x.type==='message').flatMap(x=>x.content||[]);

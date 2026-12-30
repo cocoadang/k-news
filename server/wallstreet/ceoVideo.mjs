@@ -95,16 +95,20 @@ export function ceoVideoDiscovery({apiKey,fetcher=fetch,clock=Date.now,maxAgeMs=
     const url=new URL('https://www.googleapis.com/youtube/v3/'+resource);for(const [k,v]of Object.entries(params))url.searchParams.set(k,String(v));
     let r;try{r=await fetcher(url,{headers:{'X-Goog-Api-Key':apiKey},signal:AbortSignal.timeout(20000)});}catch{throw Error('ceo_discovery_network');}
     if(!r.ok)throw Error('ceo_discovery_http_'+r.status);const d=await r.json();if(!Array.isArray(d.items))throw Error('ceo_discovery_shape');return d;};
-  const videos=async(ids,channelId,channelTitle,archive=false)=>{
+  const videos=async(ids,channelId,channelTitle,archive=false,recheck=false)=>{
     const now=clock();
     const vd=await get('videos',{part:'snippet,contentDetails,status',id:ids.join(',')});
     return vd.items.flatMap(x=>{const publishedAt=Date.parse(x.snippet?.publishedAt),d=x.contentDetails?.duration?.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
       if(!ids.includes(x.id)||!d||!Number.isFinite(publishedAt)||publishedAt>now||
-        (archive ? !isPublisherVideo({id:x.id,channelId:x.snippet?.channelId})||publishedAt<Date.UTC(2020,0,1) : now-publishedAt>maxAgeMs)||
+        (archive ? !isPublisherVideo({id:x.id,channelId:x.snippet?.channelId})||publishedAt<Date.UTC(2020,0,1) : !recheck&&now-publishedAt>maxAgeMs)||
         x.status?.privacyStatus!=='public'||x.snippet?.liveBroadcastContent!=='none')return [];
-      return [{id:x.id,channelId:archive?x.snippet.channelId:channelId,channelTitle:x.snippet.channelTitle||channelTitle||'',title:x.snippet.title||'',publishedAt,durationSeconds:Number(d[1]||0)*3600+Number(d[2]||0)*60+Number(d[3]||0)}];});
+      return [{id:x.id,channelId:(archive||recheck)?x.snippet.channelId:channelId,channelTitle:x.snippet.channelTitle||channelTitle||'',title:x.snippet.title||'',publishedAt,durationSeconds:Number(d[1]||0)*3600+Number(d[2]||0)*60+Number(d[3]||0)}];});
   };
   return {
+    async recheck(ids){
+      if(!apiKey||!ids.length||ids.length>50||ids.some(id=>!/^[\w-]{11}$/.test(id)))throw Error('invalid_recheck');
+      return videos(ids,null,null,false,true);
+    },
     async archive(){
       if(!apiKey)throw Error('ceo_discovery_configuration');
       return videos([...archiveGuests.keys()],null,'Lex Fridman',true);
@@ -169,6 +173,27 @@ export function verifyQuotes(candidate,blocks,personName){
   return out;
 }
 
+// Check the actual request at the provider boundary, even if a caller
+// accidentally omits the schema or changes a field in a future deployment.
+export function checkedCeoClient(luna,usageCost){
+  const validate=args=>{
+    if(args?.name!=='ceo_quotes'||args.schema?.type!=='object'||args.schema?.additionalProperties!==false||
+        args.schema?.properties?.items?.type!=='array')throw Error('ceo_invalid_request_format');
+    const row=args.schema.properties.items.items;
+    if(row?.additionalProperties!==false||!Array.isArray(row?.required)||
+        quoteFields.some(k=>!row.required.includes(k)||row.properties?.[k]?.type!=='string'))
+      throw Error('ceo_invalid_request_format');
+    return args;
+  };
+  return {
+    countTokens:async args=>({totalTokens:luna.estimateInputTokens(validate(args))}),
+    generate:async args=>{
+      const r=await luna.generate(validate(args));
+      return {text:r.text,spentMicros:usageCost(r.usage)};
+    }
+  };
+}
+
 export function createCeoQuoteExtractor({client,model='gpt-6-luna',inputMicrosPerToken=.125,outputMicrosPerToken=.5}){
   return {async extract({video,personName,segments,maxCostMicros}){
     if(!personName)throw Error('ceo_speaker_missing');
@@ -198,7 +223,8 @@ const legacyRejected=r=>r.stage==='extract_failed'&&r.failure==='luna_http_error
 const canImport=r=>!r.script&&!archiveGuests.has(r.video.id)&&(['waiting','caption_failed'].includes(r.stage)||legacyRejected(r));
 function beginRecovery(r){
   if(!legacyRejected(r))return;
-  r.recovery={priorFailure:r.failure,priorProcessedAt:r.processedAt??null};
+  r.recovery={priorFailure:r.failure,priorProcessedAt:r.processedAt??null,priorHttpStatus:r.extractHttpStatus??null};
+  delete r.extractHttpStatus;delete r.responseClass;
   delete r.processedAt;delete r.failure;
 }
 
@@ -255,6 +281,123 @@ async function refreshCandidates(s,save,now,discovery){
   s.ceoVideoLastDiscovery=now;s.ceoVideoDiscoveryVersion=4;await save();
 }
 
+// Keep unverified material out of the quote pipeline. Only aggregate reasons are public.
+function reviewReason(r,c){
+  const v=r.video;
+  if(!v?.id)return 'missing_metadata';
+  if(c.excludedVideoIds?.includes(v.id))return 'excluded';
+  if(wrongSpeaker(v.id,r.personId))return 'wrong_speaker';
+  if(!legacyRejected(r))return r.recovery?'recovery_attempted':'source_already_used';
+  if(COMMENTARY.test(v.title))return 'commentary';
+  const match=matchCeoVideo(v);
+  if(!match){
+    const names=CEO_PEOPLE.filter(p=>p.re.test(v.title));
+    return !names.length?'no_full_name':names.length>1?'multiple_people':'speaker_or_company_unclear';
+  }
+  if(match.personId!==r.personId||match.companyId!==r.companyId||match.personName!==r.personName)return 'identity_changed';
+  if(!eligible(r,c))return 'channel_unverified';
+  return 'eligible';
+}
+
+const probeReasons=new Set(['watch_invalid_response','watch_player_missing','watch_restricted','watch_metadata_mismatch',
+  'track_unavailable','script_unavailable','public_forbidden','public_rate_limited','script_rejected','public_timeout',
+  'empty_track','incomplete_english_captions','invalid_video','public_unavailable','ok']);
+const probeCode=v=>probeReasons.has(v)?v:'public_unavailable';
+const responseLabels=new Set(['response_format','context_length','access','request','rate_limit','provider','other_http']);
+export function ceoExtractionAudit(s,c){
+  const reasons={},byDate={},checks={},responseClasses={},latest=s.ceoPublicCheck;
+  let eligibleWaiting=0,missingStatus=0;
+  const inc=(obj,key)=>obj[key]=(obj[key]||0)+1;
+  for(const r of Object.values(s.ceoVideos||{})){
+    if(r.stage==='waiting'&&eligible(r,c))eligibleWaiting++;
+    if(r.stage!=='extract_failed'||!['luna_http_error','luna_rate_limited'].includes(r.failure))continue;
+    inc(responseClasses,responseLabels.has(r.responseClass)?r.responseClass:'unrecorded');
+    inc(reasons,reviewReason(r,c));
+    inc(byDate,Number.isFinite(r.processedAt)?kstDay(r.processedAt):'unknown');
+    if(!Number.isInteger(r.extractHttpStatus))missingStatus++;
+    if(r.metadataReview)inc(checks,['confirmed','unavailable','mismatch','not_eligible','request_error'].includes(r.metadataReview.result)?r.metadataReview.result:'unknown');
+  }
+  return {eligibleWaiting,httpFailuresByReason:reasons,httpFailuresByDate:byDate,responseClasses,missingStatus,metadataReview:checks,
+    lastPublicCheck:latest?{at:latest.at,script:probeCode(latest.script),direct:latest.direct?probeCode(latest.direct):null}:null};
+}
+
+const dayMs=86400000;
+const reviewDue=(s,now)=>Object.values(s.ceoVideos||{}).filter(r=>legacyRejected(r)&&!r.script&&
+  /^[\w-]{11}$/.test(r.video?.id||'') && s.ceoVideos[r.video.id]===r &&
+  (!r.metadataReview || (r.metadataReview.result==='request_error' && now-r.metadataReview.at>=dayMs && r.metadataReview.tries<3))).slice(0,50);
+
+// One batched public metadata lookup for the old pre-schema records. Never
+// rewrite speaker or company, lower the evidence standard or repeat a paid call.
+async function reviewLegacy(s,c,now,discovery){
+  if(!discovery?.recheck)return false;
+  const rows=reviewDue(s,now);
+  if(!rows.length)return false;
+  let found;
+  try {found=await discovery.recheck(rows.map(r=>r.video.id));} catch { /* retry next day */ }
+  for(const r of rows){
+    const video=found?.find(x=>x.id===r.video.id);
+    let result=found?'unavailable':'request_error';
+    if(video){
+      const candidate={...r,video};
+      if(video.channelId!==r.video.channelId || Math.abs(video.durationSeconds-r.video.durationSeconds)>2 ||
+         video.publishedAt!==r.video.publishedAt) result='mismatch';
+      else if(!eligible(candidate,c))result='not_eligible';
+      else {
+        result='confirmed';
+        r.video=video;
+      }
+    }
+    r.metadataReview={at:now,result,tries:(r.metadataReview?.tries||0)+1};
+  }
+  return true;
+}
+
+function publicCandidate(s,c,now){
+  if(Object.values(s.ceoVideos||{}).some(r=>r.stage==='waiting'&&r.script))return;
+  if(s.ceoPublicCheck && now-s.ceoPublicCheck.at<3*3600000)return;
+  return Object.values(s.ceoVideos||{}).filter(r=>
+    (r.stage==='waiting'||(legacyRejected(r)&&r.metadataReview?.result==='confirmed')) &&
+    eligible(r,c)&&!r.captionJob&&!r.script&&!r.recovery&&!r.quotes?.length&&!archiveGuests.has(r.video.id)&&
+    (!r.freeCheck || (r.freeCheck.tries<3&&now-r.freeCheck.at>=dayMs)))
+    .sort((a,b)=>Number(legacyRejected(b))-Number(legacyRejected(a))||
+      (a.freeCheck?.at||0)-(b.freeCheck?.at||0)||b.video.publishedAt-a.video.publishedAt)[0];
+}
+export function ceoFreeDue(s,c,now,discovery){
+  return c.ceoVideo?.enabled===true&&((!!discovery?.recheck&&reviewDue(s,now).length>0)||!!publicCandidate(s,c,now));
+}
+
+// Retry slots can gather one free transcript for the next regular run. No
+// Supadata, model, publication or notification is invoked by this function.
+export async function collectCeoPublic({s,c,now,save,discovery,captions}){
+  if(!c.ceoVideo?.enabled||!captions)return;
+  if(await reviewLegacy(s,c,now,discovery))await save();
+  const r=publicCandidate(s,c,now);
+  if(!r)return;
+  const check={at:now,tries:(r.freeCheck?.tries||0)+1};
+  for(const method of ['script','direct']){
+    let result;
+    try{result=await captions[method](r.video);}catch{/* unknown failure */}
+    check[method]=probeCode(result?.reason);
+    if(result?.status!=='ok'){
+      if(check[method]==='public_rate_limited')break;
+      continue;
+    }
+    const t=result.segments;
+    try{validateTranscript(t,r.video);}catch{continue;}
+    if(t.length<20||t[0].start>90||t.at(-1).start<r.video.durationSeconds-90||
+        t.some((x,i)=>i&&x.start-t[i-1].start>180)||t.filter(x=>/[a-z]{2}/i.test(x.text)).length<t.length*0.7){
+      check[method]='incomplete_english_captions';continue;
+    }
+    check[method]='ok';
+    beginRecovery(r);
+    r.source={method:method==='script'?'public_script':'direct_caption',fetchedAt:now,
+      sha256:createHash('sha256').update(JSON.stringify(t)).digest('hex')};
+    r.script=t;r.stage='waiting';break;
+  }
+  r.freeCheck=check;s.ceoPublicCheck=check;
+  await save();
+}
+
 const validCaptionJob=id=>typeof id==='string'&&/^[\w-]{1,120}$/.test(id);
 const captionJobTtl=7*3600000,captionScriptTtl=3*86400000;
 export function hasPendingCeoCaptionJob(s){
@@ -267,10 +410,10 @@ export async function pollCeoCaptionJob({s,save,now,c,supadata}){
   if(!c.ceoVideo?.enabled)return {status:'ceo_video_disabled'};
   let pending,changed=false;
   for(const r of Object.values(s.ceoVideos||{})){
-    if(r.script&&r.source?.method==='supadata'&&(r.stage!=='waiting'||!eligible(r,c)||
+    if(r.script&&['supadata','public_script','direct_caption'].includes(r.source?.method)&&(r.stage!=='waiting'||!eligible(r,c)||
         !Number.isFinite(r.source.fetchedAt)||now-r.source.fetchedAt>=captionScriptTtl)){
       delete r.script;
-      if(r.stage==='waiting'){delete r.source;r.stage='caption_failed';}
+      if(r.stage==='waiting'){const free=r.source.method!=='supadata';delete r.source;r.stage=free&&!r.recovery?'waiting':'caption_failed';}
       changed=true;
     }
     const job=r.captionJob;
@@ -388,6 +531,7 @@ export async function runCeoVideoStep({s,save,now,c,discovery,supadata,extractor
       B.spend[day]-=unused;B.spend[month]-=unused;
     }
   }catch(e){r.stage='extract_failed';
+    if(responseLabels.has(e?.responseClass))r.responseClass=e.responseClass;
     if(Number.isInteger(e?.httpStatus)&&e.httpStatus>=400&&e.httpStatus<600)r.extractHttpStatus=e.httpStatus;
     r.failure=/^[a-z_]{1,60}$/.test(e?.message||'')?e.message:'unclassified';}
   r.processedAt=now;await save();return {status:'ceo_video_'+r.stage,videoId:r.video.id};

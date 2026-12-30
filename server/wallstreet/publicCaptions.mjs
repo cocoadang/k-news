@@ -80,9 +80,9 @@ function transcriptRows(content) {
   return segments;
 }
 
-function nativeTrack(tracks,videoId) {
+function nativeTrack(tracks,videoId,language) {
   if (!Array.isArray(tracks)) return null;
-  const valid = tracks.filter(t=>/^ko(?:-KR)?$/i.test(t?.languageCode) &&
+  const valid = tracks.filter(t=>(language==='en'?/^en(?:-[A-Za-z]{2})?$/i:/^ko(?:-KR)?$/i).test(t?.languageCode) &&
     typeof t.baseUrl==='string' && t.baseUrl.length <= 8192);
   for (const t of valid.sort((a,b)=>Number(a.kind==='asr')-Number(b.kind==='asr'))) {
     let u;
@@ -96,8 +96,8 @@ function nativeTrack(tracks,videoId) {
   return null;
 }
 
-async function watch(fetcher,v,signal) {
-  const html = await read(fetcher,ORIGIN+'/watch?v='+v.id+'&hl=ko',signal,/^text\/html\b/i,4*MIB);
+async function watch(fetcher,v,signal,language) {
+  const html = await read(fetcher,ORIGIN+'/watch?v='+v.id+'&hl='+language,signal,/^text\/html\b/i,4*MIB);
   if (!html) return {reason:'watch_invalid_response'};
   const player = initial(html,'ytInitialPlayerResponse');
   const d = player?.videoDetails;
@@ -106,7 +106,7 @@ async function watch(fetcher,v,signal) {
   if (d?.videoId !== v.id || d.channelId !== v.channelId ||
       d.isLive || d.isLiveContent || d.isPrivate || d.isUpcoming ||
       !Number.isFinite(Number(d.lengthSeconds)) || Math.abs(Number(d.lengthSeconds)-v.durationSeconds)>2) return {reason:'watch_metadata_mismatch'};
-  const track = nativeTrack(player.captions?.playerCaptionsTracklistRenderer?.captionTracks,v.id);
+  const track = nativeTrack(player.captions?.playerCaptionsTracklistRenderer?.captionTracks,v.id,language);
   const version = /"INNERTUBE_CLIENT_VERSION"\s*:\s*"([0-9.]{3,40})"/.exec(html)?.[1];
   let content;
   try {
@@ -115,7 +115,7 @@ async function watch(fetcher,v,signal) {
     if (!id || id === v.id) content = panelFrom(data);
   } catch { /* A malformed script panel need not block the verified direct track. */ }
   // Only public client metadata from this watch page. Never send cookies or account identifiers.
-  const lang = /"HL"\s*:\s*"(ko(?:-KR)?|en(?:-US)?)"/.exec(html)?.[1] || 'ko';
+  const lang = /"HL"\s*:\s*"(ko(?:-KR)?|en(?:-US)?)"/.exec(html)?.[1] || language;
   const region = /"GL"\s*:\s*"([A-Z]{2})"/.exec(html)?.[1];
   return {track,version,content,lang,region};
 }
@@ -183,7 +183,10 @@ function directRows(raw) {
   return rows.length===(raw.match(/<text\b/g)||[]).length ? rows : [];
 }
 
-export function createPublicCaptions({fetcher=fetch}={}) {
+export function createPublicCaptions({fetcher=fetch,language='ko'}={}) {
+  if(!['ko','en'].includes(language))throw Error('unsupported_caption_language');
+  const request=language==='ko'?fetcher:(url,init)=>fetcher(url,{...init,
+    headers:{...init.headers,'Accept-Language':'en-US,en;q=0.9'}});
   // Reuse just the immediately preceding lookup for the second free stage.
   // The cache holds no account state and is never persisted to Firestore.
   let previous, blockedUntil=0;
@@ -197,24 +200,28 @@ export function createPublicCaptions({fetcher=fetch}={}) {
     const key = video.channelId+':'+video.id+':'+video.durationSeconds;
     try {
       const cached = method==='direct' && previous?.key===key && Date.now()-previous.at<30000;
-      const page = cached ? previous.page : await watch(fetcher,video,signal);
+      const page = cached ? previous.page : await watch(request,video,signal,language);
       previous = method==='script' ? {key,page,at:Date.now()} : null;
       if (!page || page.reason) return unavailable(page?.reason || 'watch_unverified');
-      if (method==='direct' && !page.track) return unavailable('track_unavailable');
+      if ((method==='direct' || language==='en') && !page.track) return unavailable('track_unavailable');
       // The watch page and its continuation are separate requests. An otherwise
       // valid script must not inherit an almost-expired page timeout.
       signal = AbortSignal.timeout(6000);
       let segments;
-      if (method==='script') segments = await scriptRows(fetcher,page,signal,video.id);
+      if (method==='script') segments = await scriptRows(request,page,signal,video.id);
       else {
-        const raw = await read(fetcher,page.track,signal,/^(?:text\/(?:xml|plain)|application\/(?:xml|json))\b/i,3*MIB);
+        const raw = await read(request,page.track,signal,/^(?:text\/(?:xml|plain)|application\/(?:xml|json))\b/i,3*MIB);
         if (raw==='') return unavailable('empty_track');
         segments = directRows(raw);
       }
       if (!segments.length) return unavailable(method==='script'?'script_unavailable':'track_unavailable');
       validateTranscript(segments,video);
       if (segments.length<20 || segments[0].start>90 || segments.at(-1).start<video.durationSeconds-90 ||
-          !segments.some(s=>/[가-힣]/.test(s.text))) return unavailable('incomplete_korean_captions');
+          (language==='ko' ? !segments.some(s=>/[가-힣]/.test(s.text))
+            : segments.some((s,i)=>i>0 && s.start-segments[i-1].start>180) ||
+              segments.filter(s=>/[a-z]{2}/i.test(s.text)).length<segments.length*0.7)) {
+        return unavailable(language==='ko'?'incomplete_korean_captions':'incomplete_english_captions');
+      }
       return {status:'ok',segments};
     } catch (error) {
       if (error instanceof PublicReadError) {

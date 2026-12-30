@@ -8,7 +8,7 @@ import {reviewedVideoIds,reviewedVideoSummaries} from './reviewedVideoLibrary.mj
 import {validateTranscript,splitMessage} from './core.mjs';
 import {reserveVidiq,refundVidiq} from './vidiqBudget.mjs';
 import {reserveSupadata,refundSupadata} from './supadata.mjs';
-import {queueCeoTranscript,runCeoVideoStep,hasPendingCeoCaptionJob,pollCeoCaptionJob} from './ceoVideo.mjs';
+import {collectCeoPublic,ceoFreeDue,queueCeoTranscript,runCeoVideoStep,hasPendingCeoCaptionJob,pollCeoCaptionJob} from './ceoVideo.mjs';
 import {dailyScheduleSlot} from './schedule.mjs';
 import {renderGroundedBrief} from './groundedSummary.mjs';
 import {safeDiscoveryFailure} from './discoveryError.mjs';
@@ -100,7 +100,7 @@ export function acceptNativeCaption(segments,video){
  }else validateTranscript(segments,video);
 }
 // Keep legacy acquisition available for callers without the sequential pipeline.
-export function createTextRuntime({store,discovery,reconciliationDiscovery,summarizer,telegram,captions,supadata,publicCaptions,speech,ceoDiscovery,ceoExtractor,ceoPublisher,verifyDiscoveredVideo,config:c,clock=Date.now}){
+export function createTextRuntime({store,discovery,reconciliationDiscovery,summarizer,telegram,captions,supadata,publicCaptions,speech,ceoDiscovery,ceoExtractor,ceoPublisher,ceoPublicCaptions,verifyDiscoveredVideo,config:c,clock=Date.now}){
   function check(){if(c.projectId!==TEXT_PROJECT||c.paidFallback!==false||!Number.isFinite(c.activatedAt))throw Error('text_configuration');}
   return {status:()=>({status:c.enabled?'configured':'disabled',acquisition:c.captionPipeline?'sequential_captions':'routed_native_captions_and_ui_import',intervalMs:c.dailyCheckTimes?null:600000,dailyCheckTimes:c.dailyCheckTimes||null,deliveryTime:c.deliveryTime||null}),
     async importTranscript({kind,video,videoId=video?.id,text,provenance}){
@@ -158,7 +158,8 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         const dueForRetry=r=>active(r)&&(captionDue(r,now)||r.stage==='text_summary'||summaryRetryEligible(r,c,now));
         if(retryOnly){
           const pollPending=c.ceoVideo?.enabled&&supadata&&hasPendingCeoCaptionJob(s);
-          if(!recoveredLock&&!pollPending&&!Object.values(s.videos).some(dueForRetry))return {status:'caption_retry_idle'};
+          const ceoDue=ceoPublicCaptions&&ceoFreeDue(s,c,now,ceoDiscovery);
+          if(!recoveredLock&&!pollPending&&!ceoDue&&!Object.values(s.videos).some(dueForRetry))return {status:'caption_retry_idle'};
           s.text.lastCaptionRetrySlot=retrySlot;s.text.lastCaptionRetryAt=now;await save();
           if(pollPending)await pollCeoCaptionJob({s,save,now,c,supadata});
         }
@@ -486,6 +487,9 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           }if(r.telegramParts.every(p=>p.status==='sent')){for(const p of r.parts)p.status='sent';r.stage='sent';await save();}
         }
         if(retryOnly){
+          if(ceoPublicCaptions && deadlineAt-clock()>50000 && !recoveredLock){
+            await collectCeoPublic({s,c,now,save,discovery:ceoDiscovery,captions:ceoPublicCaptions});
+          }
           await save();
           return {status:'caption_retry_processed',captures,summaries,published:newlyPublished};
         }

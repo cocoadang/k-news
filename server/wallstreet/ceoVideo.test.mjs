@@ -335,3 +335,67 @@ test('production Luna request includes the named, strict JSON schema, never desc
   assert.ok(sent.text.format.schema.properties.items.items.required.includes('speakerConfidence'));
   assert.equal(sent.store,false);
 });
+
+import {checkedCeoClient,collectCeoPublic,ceoFreeDue,ceoExtractionAudit} from './ceoVideo.mjs';
+
+test('pre-schema request is rejected before any network activity and HTTP errors are redacted',async()=>{
+  const {createLunaClient,lunaUsageCost}=await import('./lunaClient.mjs');
+  let calls=0;
+  const client=checkedCeoClient(createLunaClient({apiKey:'mock',fetcher:async()=>{
+    calls++;return Response.json({error:{param:'text.format.schema',message:'private text'}},{status:400});
+  }}),lunaUsageCost);
+  await assert.rejects(client.generate({contents:'missing format',maxOutputTokens:2500}),/ceo_invalid_request_format/);
+  assert.equal(calls,0);
+  const {s,r,opts}=atLimit();
+  r.script=segments;r.source={method:'youtube_ui'};
+  await runCeoVideoStep({...opts,extractor:createCeoQuoteExtractor({client})});
+  assert.equal(calls,1);assert.equal(r.extractHttpStatus,400);assert.equal(r.responseClass,'response_format');
+  assert.equal(JSON.stringify(s).includes('private text'),false);
+  assert.equal(ceoExtractionAudit(s,cfg).responseClasses.response_format,1);
+});
+
+test('legacy errors require fresh public metadata and complete independent English evidence',async()=>{
+  const {s,r,opts}=atLimit();
+  Object.assign(r,{stage:'extract_failed',failure:'luna_http_error',processedAt:now-1000});
+  const before=JSON.stringify(s.ceoVideoBudget);
+  const t=Array.from({length:30},(_,i)=>({start:i*30,text:'English transcript '+i}));
+  const calls=[];
+  const discovery={recheck:async ids=>{assert.deepEqual(ids,[r.video.id]);return [r.video];}};
+  const captions={script:async()=>{calls.push('script');return {status:'unavailable',reason:'script_rejected'};},
+    direct:async()=>{calls.push('direct');return {status:'ok',segments:t};}};
+  assert.equal(ceoFreeDue(s,cfg,now,discovery),true);
+  await collectCeoPublic({...opts,discovery,captions});
+  assert.deepEqual(calls,['script','direct']);
+  assert.equal(r.stage,'waiting');assert.equal(r.source.method,'direct_caption');
+  assert.equal(r.recovery.priorFailure,'luna_http_error');
+  assert.equal(JSON.stringify(s.ceoVideoBudget),before);assert.equal(s.supadata,null);
+  assert.equal(ceoFreeDue(s,cfg,now,discovery),false);
+  let runs=0;
+  const extractor={extract:async()=>{runs++;return {quotes:[]};}};
+  await runCeoVideoStep({...opts,extractor});await runCeoVideoStep({...opts,extractor});
+  assert.equal(runs,1);assert.equal(r.stage,'no_quotes');assert.equal(r.script,undefined);
+});
+
+test('no retries for a mismatched channel, unknown outcome or unconfirmed speaker',async()=>{
+  const {s,r,opts}=atLimit();
+  Object.assign(r,{stage:'extract_failed',failure:'luna_http_error',processedAt:now-1000});
+  const discovery={recheck:async()=>[{...r.video,channelId:'other'}]};
+  let calls=0;const captions={script:async()=>{calls++;}};
+  await collectCeoPublic({...opts,discovery,captions});
+  assert.equal(ceoExtractionAudit(s,cfg).metadataReview.mismatch,1);
+  assert.equal(calls,0);assert.equal(r.stage,'extract_failed');
+  r.stage='outcome_unknown';assert.equal(ceoFreeDue(s,cfg,now,discovery),false);
+  r.stage='extract_failed';r.video.title='NVIDIA CEO news';
+  assert.equal(ceoExtractionAudit(s,cfg).httpFailuresByReason.no_full_name,1);
+});
+
+test('CEO batch lookup accepts older public videos and uses the real channel',async()=>{
+  const record=v('abcdefghijk','Jensen Huang interview');
+  const api=ceoVideoDiscovery({apiKey:'mock',clock:()=>now+90*86400000,fetcher:async url=>{
+    assert.equal(new URL(url).searchParams.get('id'),record.id);
+    return Response.json({items:[{id:record.id,status:{privacyStatus:'public'},contentDetails:{duration:'PT15M'},
+      snippet:{channelId:record.channelId,title:record.title,publishedAt:new Date(record.publishedAt).toISOString(),liveBroadcastContent:'none'}}]});
+  }});
+  const [updated]=await api.recheck([record.id]);
+  assert.equal(updated.channelId,record.channelId);assert.equal(updated.durationSeconds,900);
+});

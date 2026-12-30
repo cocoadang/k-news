@@ -133,3 +133,15 @@ test('a restricted player cannot be used to request a track',async()=>{
   assert.equal((await c.direct(v)).reason,'watch_restricted');
   assert.equal(calls.length,1);
 });
+
+test('English capture requires a native English track and rejects a Korean-only track',async()=>{
+  const data=segments.map((s,i)=>({...s,text:'English transcript '+i}));
+  const track={languageCode:'en',baseUrl:direct.replace('lang=ko','lang=en')};
+  const create=tracks=>createPublicCaptions({language:'en',fetcher:async(url,init)=>{
+    assert.ok(url.endsWith('&hl=en'));assert.match(init.headers['Accept-Language'],/^en/);
+    return page(html({tracks,content:rows(data)}));
+  }});
+  assert.deepEqual(await create([track]).script(v),{status:'ok',segments:data});
+  assert.equal((await create([korean]).script(v)).reason,'track_unavailable');
+  assert.equal((await create([{...track,baseUrl:track.baseUrl+'&tlang=en'}]).direct(v)).reason,'track_unavailable');
+});

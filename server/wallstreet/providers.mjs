@@ -22,7 +22,7 @@ import {createPublicCaptions} from './publicCaptions.mjs';
 import {createSpeechFallback} from './speechFallback.mjs';
 import {createSupadataProvider,createSupadataFetch} from './supadata.mjs';
 import {isPublisherVideo,publisherTranscript} from './publisherTranscript.mjs';
-import {ceoScriptQueue,ceoVideoDiscovery,createCeoQuoteExtractor} from './ceoVideo.mjs';
+import {checkedCeoClient,ceoScriptQueue,ceoVideoDiscovery,createCeoQuoteExtractor} from './ceoVideo.mjs';
 
 // Same stateless Interactions contract used in the completed supervised text trial.
 export function createGeminiTextSdkClient({GoogleGenAI,apiKey}){
@@ -128,13 +128,12 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
     }
     if(config.ceoVideo?.enabled===true){
       if(env.YOUTUBE_API_KEY&&config.discoveryApproved===true)dependencies.ceoDiscovery??=ceoVideoDiscovery({apiKey:env.YOUTUBE_API_KEY,fetcher});
+      if(config.captionPipeline===true && config.discoveryApproved===true)
+        dependencies.ceoPublicCaptions??=createPublicCaptions({fetcher,language:'en'});
       dependencies.ceoPublisher??={supports:isPublisherVideo,get:video=>publisherTranscript(video,fetcher)};
       if(!dependencies.ceoExtractor&&env.OPENAI_API_KEY&&config.summaryApproved===true&&config.combinedTokenCapVerified===true){
         const luna=createLunaClient({apiKey:env.OPENAI_API_KEY,fetcher});
-        dependencies.ceoExtractor=createCeoQuoteExtractor({client:{
-          countTokens:async args=>({totalTokens:luna.estimateInputTokens(args)}),
-          generate:async args=>{const r=await luna.generate(args);return {text:r.text,spentMicros:lunaUsageCost(r.usage)};},
-        }});
+        dependencies.ceoExtractor=createCeoQuoteExtractor({client:checkedCeoClient(luna,lunaUsageCost)});
       }
     }
     return createTextRuntime({verifyDiscoveredVideo:(video,now,knownRecovery,strictRegular)=>verifyDiscoveredVideo(video,{apiKey:env.YOUTUBE_API_KEY,fetcher,now,knownRecovery,strictRegular}),

@@ -20,7 +20,8 @@ import { publicNewsEvent } from './server/screeningAnalysis';
 import { getMarketCapHeadline, withMarketCapHeadlines } from './server/marketCapHeadlines';
 import { isCompanyNews } from './shared/marketCapCompanies';
 import { createCeoRouter, createCeoRuntime, translatePendingHeadlines, translatePendingXPosts } from './server/ceo/routes';
-import { collectXPosts, firestoreXStore, xPostStatements, xTokenStore, validXToken, X_DEFAULT_CAP_USD } from './server/ceo/xPosts';
+import {refreshTruthAudit,readTruthAudit} from './server/ceo/truthAudit';
+import { publicXChecks, collectXPosts, firestoreXStore, xPostStatements, xTokenStore, validXToken, X_DEFAULT_CAP_USD } from './server/ceo/xPosts';
 import { CeoRuntime } from './server/ceo/runtime';
 import { SystemStatus } from './server/types';
 import { getIsFirestoreAvailable, initFirestore, firestoreRepo,getSeoulWeekString } from './server/firestore';
@@ -352,7 +353,10 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
           return res.json({ success: true, status: 'skipped', reason: claim.reason });
         }
         try {
-          const result = await runtime.refresh();
+          const [result] = await Promise.all([
+            runtime.refresh(),
+            refreshTruthAudit(initFirestore()).catch(()=>console.warn('[POLL] truth_audit_failed')),
+          ]);
           if (xPostsHook && Date.now() - pollStartedAt < 140_000) {
             try {
               const x = await xPostsHook(Math.min(Date.now() + 45_000, pollStartedAt + 170_000));
@@ -659,11 +663,12 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
   // 본인 X 게시물 (X_BEARER_TOKEN 있을 때만, 월 상한 X_MONTHLY_CAP_USD 기본 5달러)
   const xStore = firestoreXStore(() => (getIsFirestoreAvailable() ? initFirestore() : null));
   const xToken = xTokenStore(() => (getIsFirestoreAvailable() ? initFirestore() : null));
-  let xCache: { at: number; items: any[] } | null = null;
+  let xCache: { at: number; items: any[]; checks:ReturnType<typeof publicXChecks> } | null = null;
   const cachedXStatements = async () => {
     if (xCache && Date.now() - xCache.at < 10 * 60_000) return xCache.items;
-    const items = xPostStatements(await xStore.read());
-    xCache = { at: Date.now(), items };
+    const state = await xStore.read();
+    const items = xPostStatements(state);
+    xCache = { at: Date.now(), items, checks:publicXChecks(state) };
     return items;
   };
   xPostsHook = async (deadline: number) => {
@@ -706,6 +711,8 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
     getReportedEvents: cachedEventHeadlines,
     getVideoStatements: cachedCeoVideoStatements,
     getXStatements: cachedXStatements,
+    getTruthAudit: () => readTruthAudit(getIsFirestoreAvailable() ? initFirestore() : null),
+    getXChecks: () => xCache?.checks ?? null,
   }));
 
   // X 연동 관리(관리자): 토큰은 넣기·지우기만, 값은 절대 돌려주지 않음

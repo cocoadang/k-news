@@ -118,3 +118,18 @@ test('a rate-limited public script does not trigger another request to the same 
   assert.equal((await c.direct(v)).reason,'public_rate_limited');
   assert.equal(calls.length,2);
 });
+
+test('window assignment and Korean srv3 spans use the verified video and track', async()=>{
+  const raw='<timedtext format="3"><body>'+segments.map(s=>
+    '<p t="'+s.start*1000+'"><s>주식 &amp; </s><s t="50">경제 '+s.start/20+'</s></p>').join('')+'</body></timedtext>';
+  const c=createPublicCaptions({fetcher:async url=>url===watch?
+    page(html().replace('var ytInitialPlayerResponse','window["ytInitialPlayerResponse"]')):
+    page(raw,'text/xml')});
+  assert.deepEqual(await c.direct(v),{status:'ok',segments});
+});
+test('a restricted player cannot be used to request a track',async()=>{
+  const {c,calls}=source({status:'LOGIN_REQUIRED'});
+  assert.equal((await c.script(v)).reason,'watch_restricted');
+  assert.equal((await c.direct(v)).reason,'watch_restricted');
+  assert.equal(calls.length,1);
+});

@@ -1,3 +1,4 @@
+import {fetchStrategySentiment} from './strategySentiment';
 import { fetchQqqRsi, fetchYahooChart, readRegularQuote } from './qqqRsi';
 
 type DrawdownAverage = { mean: number; start: string; end: string; peak: number };
@@ -5,7 +6,7 @@ type TimedValue = { value: number; asOf: string };
 export type MarketIndicators = {
   ndx: (TimedValue & { recentClosingPeak: number; drawdownAverage?: DrawdownAverage }) | null;
   vix: TimedValue | null;
-  fearGreed: (TimedValue & { label: string; stored?: boolean }) | null;
+  fearGreed: (TimedValue & { label: string; stored?: boolean; provider?: 'CNN' | 'KS Wealth' }) | null;
   rsi: Awaited<ReturnType<typeof fetchQqqRsi>> | null;
 };
 
@@ -101,7 +102,13 @@ export async function fetchMarketIndicators(): Promise<MarketIndicators> {
   const [ndx, vix, fearGreed, rsi] = await Promise.all([
     fetchNasdaq().catch(() => null),
     fetchYahooChart('^VIX', '5d').then(readRegularQuote).catch(() => null),
-    fetchFearGreed(),
+    fetchFearGreed().then(async cnn => {
+      if (cnn && !cnn.stored) return cnn;
+      const other = await fetchStrategySentiment().catch(() => null);
+      if (!cnn || !other) return cnn ?? other;
+      const day = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/New_York'}).format(Date.parse(cnn.asOf));
+      return other.asOf > day ? other : cnn;
+    }),
     fetchQqqRsi(true).catch(() => null),
   ]);
   return { ndx, vix, fearGreed, rsi };

@@ -58,7 +58,7 @@ export function createCeoRuntime(getEvents: () => EventLike[], getFirestore: () 
     pages: CURATED_PAGES,
     // SEC 제출 문서: www.sec.gov만, 정직한 User-Agent(이 요청기에만), 리다이렉트 0, 재시도 0, 기존 3MB·요청 기한 그대로
     secExhibits: CURATED_SEC_EXHIBITS,
-    fetchSecBytes: createFetchBytes({ allowHosts: [SEC_HOST], maxRedirects: 0, headers: { 'User-Agent': SEC_USER_AGENT } }),
+    fetchSecBytes: createFetchBytes({ allowHosts: [SEC_HOST, 'data.sec.gov'], maxRedirects: 0, headers: { 'User-Agent': SEC_USER_AGENT, Accept:'text/html, application/json' } }),
     // 주주서한 PDF: 공식 자료실 호스트만, 최대 35MB·30초
     fetchPdfBytes: createFetchBytes({ allowHosts: discoveryPdfHosts(), maxBytes: 35_000_000, timeoutMs: 30_000 }),
     // CEO 한국어 요약 원장(Firestore, 기본 꺼짐)·Gemini 어댑터(기존 GEMINI_API_KEY). 원장이 없으면 요약 기능 없음
@@ -101,6 +101,8 @@ export function createCeoRouter(deps: {
   getReportedEvents?: () => HeadlineEvent[] | Promise<HeadlineEvent[]>;
   getVideoStatements?: () => any[] | Promise<any[]>;
   /** 본인 X 게시물 (xPosts 저장소) */
+  getTruthAudit?: () => Promise<unknown>;
+  getXChecks?: () => unknown;
   getXStatements?: () => any[] | Promise<any[]>;
   getRuntime?: () => CeoRuntime | null;
   verifyAdmin: Middleware;
@@ -130,13 +132,14 @@ export function createCeoRouter(deps: {
         ...(summary?.summary ? { koSummary: { ...summary, status: 'ready' } } : {}),
       };
     };
-    const [reported, posts, vids] = await Promise.all([
+    const [reported, posts, vids, truth] = await Promise.all([
       // Tesla 공식 출처가 403으로 막혀 있어, 이미 수집한 기사 헤드라인의 '머스크 발언 보도'를 따로 표시(직접 인용 아님)
       deps.getReportedEvents ? Promise.resolve(deps.getReportedEvents()).then(e => reportedCeoStatements(e).map(withKo)).catch(() => []) : [],
       // 본인 X 게시물 (AI 번역이 있으면 함께)
       deps.getXStatements ? Promise.resolve(deps.getXStatements()).then(x => x.map(withKo)).catch(() => []) : [],
       // CEO 발언 영상 자막에서 확인한 인용 (유튜브 요약 런타임이 저장)
       deps.getVideoStatements ? Promise.resolve(deps.getVideoStatements()).catch(() => []) : [],
+      deps.getTruthAudit?.().catch(()=>null) ?? null,
     ]);
     const ids = new Set(snap.dataset.statements.map((x: any) => x.statementId));
     const curated = snap.dataset.persons?.some((person: { personId: string }) => person.personId === 'donald-trump')
@@ -146,7 +149,9 @@ export function createCeoRouter(deps: {
     const extra = [...reported, ...posts, ...vids, ...curated, ...(releases?.statements ?? [])]
       .filter((x: any) => !ids.has(x.statementId) && (ids.add(x.statementId), true));
     const dataset = { ...snap.dataset, ...releases, statements: [...snap.dataset.statements, ...extra] };
-    return { ...snap, dataset: releases ? withVerifiedExecutiveUpdates(withFounderArchive(dataset) as CeoDataset) : dataset };
+    const audit = deps.getXChecks || deps.getTruthAudit
+      ? {socialAudit:{x:deps.getXChecks?.() ?? null, truth}} : {};
+    return { ...snap, ...audit, dataset: releases ? withVerifiedExecutiveUpdates(withFounderArchive(dataset) as CeoDataset) : dataset };
   };
   // Read only on demand; no background Firestore work after request CPU is released.
   const ttl = deps.datasetCacheMs ?? (process.env.NODE_ENV === 'production' ? 120_000 : 0);

@@ -288,9 +288,15 @@ const quoteDate = new Intl.DateTimeFormat('sv-SE', {
 export function fearGreedReading(cnn: MarketIndicators['fearGreed'], live: Live | null, now = Date.now()) {
   const score = num(live?.market?.fearGreed?.score), date = live?.asOf;
   const today = quoteDate.format(now);
-  const strategy = score !== null && score >= 0 && score <= 100 && date && /^\d{4}-\d\d-\d\d$/.test(date) &&
+  const strategy = live?.market?.stale !== true && score !== null && score >= 0 && score <= 100 && date && /^\d{4}-\d\d-\d\d$/.test(date) &&
     new Date(date).toJSON()?.slice(0, 10) === date && date <= today && Date.parse(today) - Date.parse(date) <= 7 * 86400000
     ? { value: score, date, provider: 'KS Wealth', stored: true } : null;
+  if (cnn?.provider === 'KS Wealth') {
+    const day = cnn.asOf;
+    if (!Number.isFinite(cnn.value) || cnn.value < 0 || cnn.value > 100 || !/^\d{4}-\d\d-\d\d$/.test(day) ||
+        new Date(day).toJSON()?.slice(0,10) !== day || day > today || Date.parse(today) - Date.parse(day) > 7*86400000) return strategy;
+    return strategy && strategy.date >= day ? strategy : {value:cnn.value, date:day, provider:'KS Wealth', stored:true};
+  }
   const time = Date.parse(cnn?.asOf ?? '');
   if (!cnn || !Number.isFinite(cnn.value) || cnn.value < 0 || cnn.value > 100 ||
     !Number.isFinite(time) || time > now || now - time > 4 * 86400000) return strategy;

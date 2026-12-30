@@ -21,6 +21,7 @@ async function read(fetcher,url,signal,types,limit,body) {
       Number(response.headers.get('content-length')) > limit) {
     await response.body?.cancel();
     if (response.status === 429) throw new PublicReadError('public_rate_limited');
+    if (response.status === 403) throw new PublicReadError('public_forbidden');
     if (body && response.status === 400) throw new PublicReadError('script_rejected');
     if (response.status === 200 && url.startsWith(ORIGIN+'/api/timedtext?') &&
         response.headers.get('content-length') === '0') throw new PublicReadError('empty_track');
@@ -38,7 +39,8 @@ async function read(fetcher,url,signal,types,limit,body) {
 
 // Parse a literal assignment only. Never evaluate JavaScript from a watch page.
 function initial(page,name) {
-  const hit = new RegExp('\\bvar\\s+' + name + '\\s*=\\s*(?=\\{)').exec(page);
+  const hit = new RegExp('(?:\\b(?:var|let|const)\\s+' + name +
+    '|\\bwindow(?:\\.' + name + '|\\[["\x27]' + name + '["\x27]\\]))\\s*=\\s*(?=\\{)').exec(page);
   if (!hit) return null;
   const start = hit.index + hit[0].length;
   let depth = 0, quoted = false;
@@ -67,7 +69,8 @@ function transcriptRows(content) {
   const segments = [];
   for (const row of list) {
     if (row?.transcriptSectionHeaderRenderer) continue;
-    const item = row?.transcriptSegmentRenderer ?? row?.transcriptSegmentViewModel;
+    const item = row?.transcriptSegmentRenderer ?? row?.transcriptSegmentViewModel ??
+      row?.transcriptSegmentListItemViewModel?.transcriptSegmentViewModel;
     if (!item || !/^\d{1,9}$/.test(String(item.startMs))) return [];
     const snippet = item.snippet ?? item.text;
     const text = snippet?.runs?.map(r=>r.text).join('') ?? snippet?.simpleText ?? snippet?.content;
@@ -95,12 +98,14 @@ function nativeTrack(tracks,videoId) {
 
 async function watch(fetcher,v,signal) {
   const html = await read(fetcher,ORIGIN+'/watch?v='+v.id+'&hl=ko',signal,/^text\/html\b/i,4*MIB);
-  if (!html) return null;
+  if (!html) return {reason:'watch_invalid_response'};
   const player = initial(html,'ytInitialPlayerResponse');
   const d = player?.videoDetails;
-  if (player?.playabilityStatus?.status !== 'OK' || d?.videoId !== v.id || d.channelId !== v.channelId ||
+  if (!player) return {reason:'watch_player_missing'};
+  if (player.playabilityStatus?.status !== 'OK') return {reason:'watch_restricted'};
+  if (d?.videoId !== v.id || d.channelId !== v.channelId ||
       d.isLive || d.isLiveContent || d.isPrivate || d.isUpcoming ||
-      !Number.isFinite(Number(d.lengthSeconds)) || Math.abs(Number(d.lengthSeconds)-v.durationSeconds)>2) return null;
+      !Number.isFinite(Number(d.lengthSeconds)) || Math.abs(Number(d.lengthSeconds)-v.durationSeconds)>2) return {reason:'watch_metadata_mismatch'};
   const track = nativeTrack(player.captions?.playerCaptionsTracklistRenderer?.captionTracks,v.id);
   const version = /"INNERTUBE_CLIENT_VERSION"\s*:\s*"([0-9.]{3,40})"/.exec(html)?.[1];
   let content;
@@ -109,7 +114,10 @@ async function watch(fetcher,v,signal) {
     const id = data?.currentVideoEndpoint?.watchEndpoint?.videoId;
     if (!id || id === v.id) content = panelFrom(data);
   } catch { /* A malformed script panel need not block the verified direct track. */ }
-  return {track,version,content};
+  // Only public client metadata from this watch page. Never send cookies or account identifiers.
+  const lang = /"HL"\s*:\s*"(ko(?:-KR)?|en(?:-US)?)"/.exec(html)?.[1] || 'ko';
+  const region = /"GL"\s*:\s*"([A-Z]{2})"/.exec(html)?.[1];
+  return {track,version,content,lang,region};
 }
 
 async function scriptRows(fetcher,page,signal,videoId) {
@@ -124,7 +132,7 @@ async function scriptRows(fetcher,page,signal,videoId) {
       typeof params !== 'string' || !params.length || params.length > 8192 ||
       (ep.getTranscriptEndpoint.videoId && ep.getTranscriptEndpoint.videoId !== videoId)) return [];
   const raw = await read(fetcher,ORIGIN+SCRIPT_PATH,signal,/^application\/json\b/i,3*MIB,{
-    context:{client:{clientName:'WEB',clientVersion:page.version,hl:'ko'}}, params,
+    context:{client:{clientName:'WEB',clientVersion:page.version,hl:page.lang,gl:page.region}}, params,
   });
   if (!raw) return [];
   const payload = JSON.parse(raw);
@@ -149,6 +157,20 @@ function directRows(raw) {
       return {start:e.tStartMs/1000,text};
     }).filter(s=>s.text);
   }
+  // YouTube's srv3 XML uses milliseconds and one or more <s> spans per line.
+  if (/^\s*(?:<\?xml[^>]*>\s*)?<timedtext\b/.test(raw) && !/<!DOCTYPE/i.test(raw)) {
+    const body = /<body\b[^>]*>([\s\S]*?)<\/body>\s*<\/timedtext>\s*$/.exec(raw)?.[1];
+    if (!body) return [];
+    const out=[];
+    for (const row of body.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/g)) {
+      const t=/\bt="(\d{1,9})"/.exec(row[1])?.[1];
+      const line=row[2].replace(/<s(?:\s[^>]*)?>|<\/s>/g,'');
+      if (!t || line.includes('<')) return [];
+      const text=decodeEntities(line).trim();
+      if(text)out.push({start:Number(t)/1000,text});
+    }
+    return [...body.matchAll(/<p\b/g)].length===(body.match(/<\/p>/g)||[]).length ? out : [];
+  }
   // Standard timed-text XML contains plain, entity-escaped text. Refuse
   // alternate markup and malformed rows instead of publishing partial text.
   if (!/<transcript(?:\s[^>]*)?>/.test(raw) || !/<\/transcript>\s*$/.test(raw) || /<!DOCTYPE/i.test(raw)) return [];
@@ -164,20 +186,20 @@ function directRows(raw) {
 export function createPublicCaptions({fetcher=fetch}={}) {
   // Reuse just the immediately preceding lookup for the second free stage.
   // The cache holds no account state and is never persisted to Firestore.
-  let previous;
+  let previous, blockedUntil=0;
   async function acquire(video,method) {
     if (!/^[\w-]{11}$/.test(video?.id||'') || !/^UC[\w-]{22}$/.test(video?.channelId||'') ||
         !Number.isFinite(video?.durationSeconds) || video.durationSeconds<=180 ||
         video.isShort || video.isRebroadcast || (video.visibility && video.visibility!=='public') ||
         (video.status && video.status!=='completed')) return unavailable('invalid_video');
+    if (Date.now()<blockedUntil) return unavailable('public_rate_limited');
     let signal = AbortSignal.timeout(6000);
     const key = video.channelId+':'+video.id+':'+video.durationSeconds;
     try {
       const cached = method==='direct' && previous?.key===key && Date.now()-previous.at<30000;
       const page = cached ? previous.page : await watch(fetcher,video,signal);
       previous = method==='script' ? {key,page,at:Date.now()} : null;
-      if (cached && page?.limited) return unavailable('public_rate_limited');
-      if (!page) return unavailable('watch_unverified');
+      if (!page || page.reason) return unavailable(page?.reason || 'watch_unverified');
       if (method==='direct' && !page.track) return unavailable('track_unavailable');
       // The watch page and its continuation are separate requests. An otherwise
       // valid script must not inherit an almost-expired page timeout.
@@ -196,8 +218,9 @@ export function createPublicCaptions({fetcher=fetch}={}) {
       return {status:'ok',segments};
     } catch (error) {
       if (error instanceof PublicReadError) {
-        if (error.message==='public_rate_limited' && method==='script')
-          previous = {key,page:{limited:true},at:Date.now()};
+        if (error.message==='public_rate_limited') blockedUntil=Date.now()+60_000;
+        if (method==='script' && error.message==='public_forbidden')
+          previous={key,page:{reason:error.message},at:Date.now()};
         return unavailable(error.message);
       }
       return unavailable(signal.aborted?'public_timeout':'public_unavailable');

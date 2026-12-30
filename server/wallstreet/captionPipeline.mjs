@@ -9,7 +9,7 @@ const delays=[.5,1,3,6,12,24,48,72,96,120,144,168].map(h=>h*H);
 const methods=new Set(['public_script','direct_caption','supadata_native','vidiq','speech']);
 const digest=segments=>createHash('sha256').update(JSON.stringify(segments)).digest('hex');
 // Store only local outcome codes. Never persist watch URLs or provider messages.
-const publicReasons=new Set(['watch_unverified','track_unavailable','script_unavailable',
+const publicReasons=new Set(['watch_unverified','watch_restricted','watch_player_missing','watch_invalid_response','watch_metadata_mismatch','public_forbidden','track_unavailable','script_unavailable',
   'incomplete_korean_captions','public_timeout','invalid_video','public_unavailable',
   'script_rejected','empty_track','public_rate_limited']);
 export const safeCaptionReason=reason=>publicReasons.has(reason)?reason:'public_unavailable';
@@ -120,6 +120,12 @@ export async function collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVide
       a[fn+'Failure']=result?.status==='ok'?'incomplete_korean_captions':safeCaptionReason(result?.reason);
     }
     a.freeChecks=(a.freeChecks||0)+1;
+    // A late scheduled retry must not turn a single 429 into a 24-hour wait.
+    // Retry only the free paths more frequently, closing the loop after two checks.
+    if(a.directFailure==='public_rate_limited' && age>=H && (a.rateRetries||0)<2 && now+SLOT<v.publishedAt+WINDOW){
+      a.rateRetries=(a.rateRetries||0)+1;
+      return retry('public_rate_limited',true);
+    }
     if(age<H)return retry('free_caption_wait');
 
     let reason='caption_retry_scheduled';

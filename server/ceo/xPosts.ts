@@ -31,7 +31,10 @@ export interface XState {
   version: 1;
   months: Record<string, { usd: number }>;
   /** 계정별: 최근 검색 기준 id, 과거 검색 진행 위치 */
-  accounts: Record<string, { newestId?: string; backfillUntil?: string; backfillDone?: boolean; archiveUnavailable?: boolean }>;
+  accounts: Record<string, {
+    page?: { untilId: string; newestId: string };
+    check?: { at:string; status:string; returned?:number; matched?:number; filtered?:number; invalid?:number };
+    newestId?: string; backfillUntil?: string; backfillDone?: boolean; archiveUnavailable?: boolean }>;
   posts: Record<string, XPost>;
   lastRun?: { at: string; status: string; fetched: number; kept: number; usd: number; recentCursorResets?: string[] };
 }
@@ -54,7 +57,7 @@ export function recentSinceId(id:string|undefined, now:number):string|undefined 
 }
 
 /** 검색 1회: 결과 수만큼 과금. 예약(max_results×단가)이 상한을 넘으면 요청하지 않음 */
-async function search(o: { token: string; fetchImpl: typeof fetch; s: XState; now: number; cap: number; archive: boolean; query: string; sinceId?: string; endTime?: string; startTime?: string; max: number }) {
+async function search(o: { token: string; fetchImpl: typeof fetch; s: XState; now: number; cap: number; archive: boolean; query: string; sinceId?: string; untilId?:string; endTime?: string; startTime?: string; max: number }) {
   const reserve = o.max * X_POST_USD;
   if (spentUsd(o.s, o.now) + reserve > o.cap) return { ok: false as const, reason: 'cap' };
   const u = new URL(`https://api.x.com/2/tweets/search/${o.archive ? 'all' : 'recent'}`);
@@ -64,6 +67,7 @@ async function search(o: { token: string; fetchImpl: typeof fetch; s: XState; no
   u.searchParams.set('expansions', 'author_id');
   u.searchParams.set('user.fields', 'username');
   if (o.sinceId) u.searchParams.set('since_id', o.sinceId);
+  if (o.untilId) u.searchParams.set('until_id', o.untilId);
   if (o.endTime) u.searchParams.set('end_time', o.endTime);
   if (o.startTime) u.searchParams.set('start_time', o.startTime);
   const res = await o.fetchImpl(u, { headers: { Authorization: `Bearer ${o.token}` }, signal: AbortSignal.timeout(15000) });
@@ -73,7 +77,9 @@ async function search(o: { token: string; fetchImpl: typeof fetch; s: XState; no
   const body: any = await res.json();
   const data: any[] = Array.isArray(body?.data) ? body.data : [];
   const m = month(o.now); o.s.months[m] = { usd: Math.round(((o.s.months[m]?.usd || 0) + data.length * X_POST_USD) * 1e6) / 1e6 };
-  return { ok: true as const, data, newestId: body?.meta?.newest_id as string | undefined, oldestTime: data.length ? data.map(d => d.created_at).sort()[0] as string : undefined };
+  return { ok: true as const, data, more: !!body?.meta?.next_token,
+    incomplete: !!body?.errors?.length || (!Array.isArray(body?.data) && body?.meta?.result_count!==0) ||
+      (typeof body?.meta?.result_count==='number' && body.meta.result_count!==data.length), oldestTime: data.length ? data.map(d => d.created_at).sort()[0] as string : undefined };
 }
 
 export async function collectXPosts(o: { token?: string; store: XStore; fetchImpl?: typeof fetch; now: () => number; deadline: number; capUsd?: number; accounts?: XAccount[]; archiveBackfill?: boolean }) {
@@ -92,17 +98,50 @@ export async function collectXPosts(o: { token?: string; store: XStore; fetchImp
   };
   const sixYears = new Date(o.now()); sixYears.setUTCFullYear(sixYears.getUTCFullYear() - X_YEARS);
   for (const a of o.accounts || X_ACCOUNTS) {
-    if (o.now() > o.deadline - 5000) break;
     const st = (s.accounts[a.username] ||= {});
+    const at = new Date(o.now()).toISOString();
+    if (o.now() > o.deadline - 5000) {
+      st.check = {at,status:'deadline'}; notes.push(a.username+':deadline'); continue;
+    }
     const query = `from:${a.username} -is:retweet -is:reply${a.keywords ? ' ' + a.keywords : ''}`;
     try {
       // 1) 최근 7일(새 글)
       const sinceId=recentSinceId(st.newestId,o.now());
       if(st.newestId && !sinceId)recentCursorResets.push(a.username);
-      const r = await search({ token: o.token, fetchImpl: f, s, now: o.now(), cap, archive: false, query, sinceId, max: 100 });
-      if (!r.ok) { notes.push(`${a.username}:${r.reason}`); if (r.reason==='http_401'||r.reason==='http_403') break; continue; }
-      fetched += r.data.length; r.data.forEach(d => keep(a, d));
-      if (r.newestId) st.newestId = r.newestId;
+      // Finish a busy interval in later slots, retaining the lower bound until all pages commit.
+      // An exclusive upper bound avoids storing provider tokens or extra requests per slot.
+      if (st.page && !recentSinceId(st.page.untilId,o.now())) {
+        notes.push(a.username+':page_expired'); delete st.page;
+      }
+      const r = await search({ token: o.token, fetchImpl: f, s, now: o.now(), cap, archive: false,
+        query, sinceId, untilId:st.page?.untilId, max: 100 });
+      if (!r.ok) { st.check = {at,status:r.reason}; notes.push(`${a.username}:${r.reason}`); if (r.reason==='http_401'||r.reason==='http_403') break; continue; }
+      fetched += r.data.length;
+      let invalid=0, filtered=0, matched=0;
+      const ids:string[]=[];
+      for (const d of r.data) {
+        if (typeof d?.id!=='string' || !/^\d{1,20}$/.test(d.id) || !Number.isFinite(Date.parse(d.created_at)) ||
+            !String(d.note_tweet?.text || d.text || '').trim() ||
+            (st.page && BigInt(d.id)>=BigInt(st.page.untilId)) || (sinceId && BigInt(d.id)<=BigInt(sinceId))) {
+          invalid++; continue;
+        }
+        ids.push(d.id);
+        keep(a,d);
+        if (s.posts[d.id]) matched++; else filtered++;
+      }
+      ids.sort((a,b)=>a.length-b.length || a.localeCompare(b));
+      const newest = st.page?.newestId || ids.at(-1);
+      const incomplete = invalid || r.incomplete || (r.more && !recentSinceId(ids[0],o.now()));
+      const status = incomplete ? 'incomplete' : r.more ? 'page_pending' : 'ok';
+      st.check = {at,status,returned:r.data.length,matched,filtered,invalid};
+      if (status !== 'ok') notes.push(a.username+':'+status);
+      if (incomplete) continue;
+      if (r.more && newest) {
+        st.page = {newestId:newest,untilId:ids[0]};
+        continue;
+      }
+      if (newest) st.newestId = newest;
+      delete st.page;
       if (!st.backfillUntil) st.backfillUntil = r.oldestTime || new Date(o.now() - 7 * 86400000).toISOString();
       // 2) 과거 기록(상한의 절반을 넘게 쓰지 않을 때만, 계정당 1회 100건)
       if (o.archiveBackfill === true && !st.backfillDone && !st.archiveUnavailable && spentUsd(s, o.now()) < cap / 2 && o.now() < o.deadline - 5000) {
@@ -111,7 +150,7 @@ export async function collectXPosts(o: { token?: string; store: XStore; fetchImp
         else if (b.reason === 'http_403') st.archiveUnavailable = true;
         else notes.push(`${a.username}:archive_${b.reason}`);
       }
-    } catch (e: any) { notes.push(`${a.username}:${String(e?.name || 'error')}`); }
+    } catch (e: any) { st.check = {at,status:'request_error'}; notes.push(`${a.username}:${String(e?.name || 'error')}`); }
   }
   const usd = spentUsd(s, o.now());
   s.lastRun = { at: new Date(o.now()).toISOString(), status: notes.length ? 'partial' : 'ok', fetched, kept, usd, recentCursorResets };
@@ -199,3 +238,15 @@ export function xTokenStore(getDb: () => any) {
 }
 /** 화면에 넣은 토큰 형식 확인(값은 저장 전후 어디에도 출력하지 않음) */
 export const validXToken = (t: unknown): t is string => typeof t === 'string' && /^[A-Za-z0-9%_\-.~+/=]{40,300}$/.test(t.trim());
+
+
+export function publicXChecks(s:XState) {
+  return {
+    at:s.lastRun?.at ?? null, status:s.lastRun?.status ?? 'unknown',
+    accounts:X_ACCOUNTS.map(({username})=>{
+      const st=s.accounts[username];
+      return {username, lastCheck:st?.check ?? null, pagePending:!!st?.page,
+        cursorReset:s.lastRun?.recentCursorResets?.includes(username) ?? false};
+    })
+  };
+}

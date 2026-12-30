@@ -176,3 +176,71 @@ test('admin token format check (value never echoed)', async () => {
   assert.ok(!validXToken('has space ' + 'a'.repeat(60)));
   assert.ok(!validXToken(123));
 });
+
+test('X busy account resumes below the previous page before advancing the cursor',async()=>{
+  const m=memStore(), a=X_ACCOUNTS[1];
+  const [previous,first,second,latest]=[4,3,2,1].map(i=>snowflake(NOW-i*3600000));
+  m.get().accounts[a.username]={newestId:previous};
+  const calls:URL[]=[];
+  const fetchImpl:any=async(u:any)=>{
+    calls.push(new URL(u));
+    const more=calls.length===1;
+    return Response.json({data:(more?[latest,second]:[first]).map(id=>({id,text:'post',created_at:new Date(NOW-1000).toISOString()})),
+      meta:more?{next_token:'not-persisted'}:{}});
+  };
+  const run=()=>collectXPosts({token:'t',store:m.store,fetchImpl,now:()=>NOW,deadline:NOW+60000,accounts:[a]});
+  assert.equal((await run()).status,'x_partial');
+  assert.equal(m.get().accounts[a.username].newestId,previous);
+  assert.equal(m.get().accounts[a.username].page?.untilId,second);
+  assert.equal((await run()).status,'x_ok');
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].searchParams.get('until_id'),second);
+  assert.equal(calls[1].searchParams.get('since_id'),previous);
+  assert.equal(m.get().accounts[a.username].newestId,latest);
+  assert.equal(m.get().accounts[a.username].page,undefined);
+  assert.equal(Object.keys(m.get().posts).length,3);
+  assert.equal(m.get().months['2026-11'].usd,0.015);
+});
+
+test('partial X data does not advance past a malformed row',async()=>{
+  const m=memStore(), a=X_ACCOUNTS[1];
+  const fetchImpl:any=async()=>Response.json({data:[{id:snowflake(NOW-1000),text:'bad'}]});
+  await collectXPosts({token:'t',store:m.store,fetchImpl,now:()=>NOW,deadline:NOW+60000,accounts:[a]});
+  assert.equal(m.get().accounts[a.username].check?.invalid,1);
+  assert.equal(m.get().accounts[a.username].newestId,undefined);
+  assert.equal(m.get().months['2026-11'].usd,0.005);
+});
+
+import {truthAudit} from './truthAudit';
+test('Truth audit deduplicates originals, skips reposts, and never counts unavailable history as zero',()=>{
+  const id=(BigInt(NOW-1000)<<16n).toString();
+  const row={id,url:'https://truthsocial.com/@realDonaldTrump/'+id,created_at:new Date(NOW-1000).toISOString(),content:'test'};
+  const audit=truthAudit([row,row,{...row,url:'https://invalid.test/' }],NOW);
+  assert.equal(audit.unmatched,1);
+  assert.equal(audit.invalid,1);
+  assert.equal(truthAudit([{...row,content:'RT: test'}],NOW).excluded,1);
+  assert.throws(()=>truthAudit([],NOW));
+  assert.throws(()=>truthAudit([row],NOW+31*86400000));
+});
+
+import {teslaFilings,teslaExhibit} from './teslaEdgar';
+test('Tesla 8-K fallback constrains company, accession, date and exhibit paths',()=>{
+  const data={cik:'0001318605',filings:{recent:{form:['8-K','8-K'],filingDate:['2026-10-21','2026-10-21'],
+    accessionNumber:['0001628280-26-066738','0001628280-26-066738'],primaryDocument:['tsla-20261021.htm','../outside.htm']}}};
+  const docs=teslaFilings(JSON.stringify(data),0,NOW);
+  assert.equal(docs.length,1);
+  assert.equal(teslaExhibit(docs[0].url,'<a href="exhibit9914.htm">'),docs[0].url.replace('tsla-20261021','exhibit9914'));
+  assert.equal(teslaExhibit(docs[0].url,'<a href="https://invalid.test/exhibit9914.htm">'),undefined);
+  assert.throws(()=>teslaFilings(JSON.stringify({...data,cik:'0000000000'}),0,NOW));
+});
+
+import {strategySentiment} from '../strategySentiment';
+test('strategy backup validates US date and freshness and preserves a real zero',()=>{
+  const get=(asOf:string,score:number,stale=false)=>strategySentiment({fields:{payload:{
+    stringValue:JSON.stringify({asOf,market:{stale,fearGreed:{score}}})}}},NOW);
+  assert.equal(get('2026-11-06',0)?.value,0);
+  assert.equal(get('2026-11-07',30),null);
+  assert.equal(get('2026-10-20',30),null);
+  assert.equal(get('2026-11-06',30,true),null);
+  assert.equal(get('2026-11-06',101),null);
+});

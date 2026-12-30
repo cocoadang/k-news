@@ -1,3 +1,4 @@
+import {TESLA_INDEX, teslaFilings, teslaExhibit} from './teslaEdgar';
 import { ownInterviewQuotes } from './interviewTurns.mjs';
 /**
  * 공식 출처 원문 어댑터 (CEO 모듈 전용, 읽기만).
@@ -314,7 +315,7 @@ export function discoveredArticle(p: DiscoveryProvider, url: string, html: strin
   if (!discoveryArticleAllowed(p, url)) return null;
   // 이미지 전사 속 흰색 OCR 텍스트는 범용 추출에서 제외하고 기존 SEC 전용 검증기에만 맡깁니다.
   if (p.id === 'tesla-sec' && /font-size\s*:\s*1pt|color\s*:\s*(?:white|#fff(?:fff)?)\b/i.test(html) && /<img\b/i.test(html)) return null;
-  const title = htmlToText((p.authored ? metaValue(html, ['og:title'])?.replace(/^(?:Dario Amodei|Sam Altman|Ray Dalio)\s*[—–-]\s*/, '') : '') || /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1] || metaValue(html, ['og:title']) || (p.id === 'tesla-sec' ? /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] : '') || '');
+  const title = htmlToText((p.authored ? metaValue(html, ['og:title'])?.replace(/^(?:Dario Amodei|Sam Altman|Ray Dalio)\s*[—–-]\s*/, '') : '') || /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1] || metaValue(html, ['og:title']) || (p.id === 'tesla-sec' ? /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] || (filedAt ? 'Tesla 8-K · ' + filedAt : '') : '') || '');
   // Publisher layouts can have >4KB of markup between the heading and date.
   // Bound the visible header text, not the markup bytes, and require one unique date.
   const heading = html.search(/<h1\b/i);
@@ -446,8 +447,15 @@ export async function loadDiscoveredArticles(o: {
     for (const url of [...new Set(indexes)].slice(0, DISCOVERY_LIMITS.indexesPerStream)) {
       if (o.now() >= deadline) break;
       try {
-        const html = await request(url);
-        let parsed = parseDiscoveryIndex(p, html, url);
+        const backup = p.id === 'tesla-sec' && url === p.index && o.fetchSecText;
+        const html = await request(url).catch(err => { if (!backup) throw err; return ''; });
+        const parsed = parseDiscoveryIndex(p, html, url);
+        if (backup && !parsed.articles.length) {
+          const json = await backup(TESLA_INDEX, Math.min(deadline, o.now()+6000));
+          parsed.articles = teslaFilings(json, cutoff.getTime(), now);
+          report.feedUrl = TESLA_INDEX;
+          report.feedName = 'Tesla SEC EDGAR · 8-K (IR 대체)';
+        }
         if (p.mode === 'feed') {
           const feed = await o.parseFeed(html);
           parsed.articles = feed.filter(it => /SpaceX|Elon Musk/i.test(it.title)).filter(it => discoveryArticleAllowed(p, it.link)).map(it => ({ url: it.link, title: it.title, modified: it.pubDate || undefined }));
@@ -491,6 +499,13 @@ export async function loadDiscoveredArticles(o: {
         let html: string;
         if (p.id === 'tesla-sec') { if (!o.fetchSecText) throw new Error('SEC 전용 요청기 없음'); html = await o.fetchSecText(c.url, Math.min(deadline, o.now() + 6000)); }
         else html = await request(c.url);
+        if (p.id === 'tesla-sec' && c.filedAt && Date.parse(c.filedAt) >= cutoff.getTime()) {
+          const url = teslaExhibit(c.url, html);
+          if (url && discoveryArticleAllowed(p,url) && !o.knownUrls?.has(url) &&
+              !stream.checked[url]?.ok && !stream.pending.some(x=>x.url===url)) {
+            stream.pending.unshift({url, filedAt:c.filedAt, modified:c.filedAt});
+          }
+        }
         const a = discoveredArticle(p, c.url, html, now, c.filedAt);
         if (!a) { stream.checked[c.url] = { at: now, modified: c.modified || '', ok: true }; continue; }
         const date = Date.parse(a.publishedAt!); if (date < cutoff.getTime()) { stream.checked[c.url] = { at: now, modified: c.modified || '', ok: true }; continue; }

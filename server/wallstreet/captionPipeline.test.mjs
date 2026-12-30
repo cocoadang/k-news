@@ -152,3 +152,12 @@ test('exhausted daily limits still allow public recovery and retry on the first 
   assert.equal(x.s.supadata.days['2026-12-23'],1);
   assert.equal(x.r.stage,'text_summary');
 });
+test('rate limiting allows only two extra free slots before existing providers',async()=>{
+  const x=setup();
+  x.options.publicCaptions.direct=x.record('direct',{status:'unavailable',reason:'public_rate_limited'});
+  await x.run(1); await x.run(1.5);
+  assert.equal(x.r.capture.nextAt,base+2*H);
+  assert.equal(x.s.supadata,undefined);
+  await x.run(2);
+  assert.equal(x.s.supadata.used,1);
+});

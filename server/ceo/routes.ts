@@ -11,7 +11,7 @@ import type { CeoDataset } from '../../src/ceo/types';
  *   실패 코드: 409 진행 중·펜싱 거절, 429 최소 간격, 413 저장 크기 초과, 502 모든 출처 실패, 503 저장소 없음·불가·권한, 504 기한·저장 시간 초과
  * db 싱글턴을 불러오지 않습니다. 운영에서는 server.ts가 이벤트 목록 함수와 관리자 인증 미들웨어를 주입합니다.
  */
-import { packedCache, sendPacked, publicCdnHeader } from '../httpDelivery';
+import { packedCache, sendPacked } from '../httpDelivery';
 import { headlineKey } from './koHeadlines';
 import { koJobKey } from './koSummary';
 import express from 'express';
@@ -118,10 +118,18 @@ export function createCeoRouter(deps: {
 
   /** 공개 화면용 묶음(공식 발언 + 보도 헤드라인 + X + 영상). koResults는 한 번만 읽음 */
   const assemble = async () => {
-    const snap: any = await getActiveRuntime().snapshot();
+    const runtime = getActiveRuntime();
+    const read = async () => {
+      if (runtime.timelineSnapshot) return runtime.timelineSnapshot();
+      const snap = await runtime.snapshot();
+      try { return {snap, results: snap?.dataset ? await runtime.koResults() : {}}; }
+      catch { return {snap, results:{}}; }
+    };
+    const {snap, results}: {snap:any; results:Awaited<ReturnType<CeoRuntime['koResults']>>} = await read();
     if (!snap?.dataset || !Array.isArray(snap.dataset.statements)) return snap;
-    let results: Awaited<ReturnType<CeoRuntime['koResults']>> = {};
-    try { results = await getActiveRuntime().koResults(); } catch { /* 번역 없이 원문 표시 */ }
+    // Independent reads start together. No translation write or paid call.
+    const safe = <T,>(f: (() => T | Promise<T>) | undefined, fallback: T) =>
+      f ? Promise.resolve().then(f).catch(() => fallback) : Promise.resolve(fallback);
     const withKo = (x: any) => {
       const translation = results[headlineKey(x.quoteText)];
       const key = x.kind === 'social_post' ? koJobKey(x) : null;
@@ -134,11 +142,11 @@ export function createCeoRouter(deps: {
     };
     const [reported, posts, vids, truth] = await Promise.all([
       // Tesla 공식 출처가 403으로 막혀 있어, 이미 수집한 기사 헤드라인의 '머스크 발언 보도'를 따로 표시(직접 인용 아님)
-      deps.getReportedEvents ? Promise.resolve(deps.getReportedEvents()).then(e => reportedCeoStatements(e).map(withKo)).catch(() => []) : [],
+      safe(deps.getReportedEvents, []).then(e => reportedCeoStatements(e).map(withKo)).catch(() => []),
       // 본인 X 게시물 (AI 번역이 있으면 함께)
-      deps.getXStatements ? Promise.resolve(deps.getXStatements()).then(x => x.map(withKo)).catch(() => []) : [],
+      safe(deps.getXStatements, []).then(x => x.map(withKo)).catch(() => []),
       // CEO 발언 영상 자막에서 확인한 인용 (유튜브 요약 런타임이 저장)
-      deps.getVideoStatements ? Promise.resolve(deps.getVideoStatements()).catch(() => []) : [],
+      safe(deps.getVideoStatements, []),
       deps.getTruthAudit?.().catch(()=>null) ?? null,
     ]);
     const ids = new Set(snap.dataset.statements.map((x: any) => x.statementId));
@@ -158,7 +166,7 @@ export function createCeoRouter(deps: {
   const datasetCache = packedCache(assemble, ttl);
   const invalidate = () => datasetCache.invalidate();
   router.get('/api/ceo/dataset', async (req: express.Request, res: express.Response) => {
-    res.setHeader('Cache-Control', ttl > 0 ? publicCdnHeader(60, 300) : 'no-store');
+    res.setHeader('Cache-Control', ttl > 0 ? 'public, max-age=30, s-maxage=60, stale-while-revalidate=60' : 'no-store');
     try {
       const t0 = Date.now(), result = await datasetCache.get();
       res.setHeader('Server-Timing', `ceo;desc="${result.hit ? 'hit' : 'miss'}";dur=${Date.now()-t0}`);

@@ -8,13 +8,14 @@ import { captionRetryJob } from './wallstreet/captionRetryJob.mjs';
 import { videoOutlooks } from './wallstreet/videoOutlooks.mjs';
 import { createMigwajangChannelPortrait } from './wallstreet/channelPortrait.mjs';
 
-export function registerYoutubeRoutes(app: express.Express, verifyAdmin: express.RequestHandler) {
+export function registerYoutubeRoutes(app: express.Express, verifyAdmin: express.RequestHandler, readPublicState?: (db:any) => Promise<any>) {
   const channelPortrait = createMigwajangChannelPortrait({apiKey: process.env.YOUTUBE_API_KEY});
   app.get('/api/youtube/channel-portrait/migwajang', async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({portrait: await channelPortrait()});
   });
   const wallstreetRuntime = createConfiguredWallstreetRuntime({
+    readPublicState,
     getFirestore: () => getIsFirestoreAvailable() ? initFirestore() : null,
   });
   // 유튜브 요약 목록(공개): 저장 상태 전체를 읽는 데 ~1초 → 서버 60초 보관 + CDN 60초(이후 5분 묵은 본 제공하며 갱신)
@@ -29,7 +30,7 @@ export function registerYoutubeRoutes(app: express.Express, verifyAdmin: express
         const { videos } = JSON.parse(packed.json.toString('utf8'));
         projection = { etag: packed.etag, packed: packJson(videoOutlooks(videos)) };
       }
-      res.setHeader('Cache-Control', publicCdnHeader(60, 300));
+      res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=60');
       sendPacked(req, res, projection.packed);
     } catch {
       res.setHeader('Cache-Control', 'no-store');

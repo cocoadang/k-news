@@ -188,17 +188,26 @@ export class CeoRuntime {
   }
 
   /** 원장(결과 캐시·이번 달 예산)을 읽어 붙임. 읽기 실패면 상태 '알 수 없음'·요약 없음(원문 표시) */
-  private async withKo(r: CeoApiResponse): Promise<CeoApiResponse> {
+  private async withKo(r: CeoApiResponse, capture?: (results: Awaited<ReturnType<KoLedger['read']>>['results']) => void): Promise<CeoApiResponse> {
     const ledger = this.opts.koLedger?.();
     if (!ledger) return r;
     let state = null; let err: string | undefined;
     try { state = await ledger.read(); } catch (e: any) { err = `한국어 요약 원장을 읽지 못함: ${short(e)}`; }
+    if (state && capture) capture(state.results);
     const info = koInfo(state, this.now(), err);
     if (!r.dataset) return { ...r, koSummary: info };
     return { ...r, koSummary: info, dataset: { ...r.dataset, statements: r.dataset.statements.map(s => {
       const k = koSummaryFor(s, state);
       return k ? { ...s, koSummary: k } : s;
     }) } };
+  }
+
+  // The public timeline needs translations and the snapshot from the same
+  // ledger version. Keep raw results internal, never in the HTTP response.
+  async timelineSnapshot() {
+    let results: Awaited<ReturnType<KoLedger['read']>>['results'] = {};
+    const snap = await this.withKo(await this.snapshotBase(), value => { results = value; });
+    return { snap, results };
   }
 
   private async snapshotBase(): Promise<CeoApiResponse> {

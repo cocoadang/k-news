@@ -1,3 +1,4 @@
+import { landingRead } from '../landingRead';
 import type { CeoApiResponse } from './types';
 import { filterFounderProfiles } from '../../shared/marketCapFounders';
 
@@ -6,7 +7,7 @@ import { filterFounderProfiles } from '../../shared/marketCapFounders';
  * 예시(가상) 데이터로 자동 대체하지 않습니다 — 실패·미적재·결과 없음은 그대로 화면에 표시합니다.
  */
 export async function fetchCeoDataset(signal?: AbortSignal): Promise<CeoApiResponse> {
-  const res = await fetch('/api/ceo/dataset', { credentials: 'omit', signal, headers: { Accept: 'application/json' } });
+  const res = await landingRead('/api/ceo/dataset', signal);
   const type = res.headers.get('content-type') || '';
   if (!res.ok || !type.includes('application/json')) throw new Error(`조회 실패 (HTTP ${res.status})`);
   const response = (await res.json()) as CeoApiResponse;

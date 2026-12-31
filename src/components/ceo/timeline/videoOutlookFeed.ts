@@ -1,3 +1,4 @@
+import { landingRead } from '../../../landingRead';
 import { useEffect, useState } from 'react';
 import { videoSpeakers } from '../../../../shared/videoSpeakers.mjs';
 import { creatorOutlookEntries, creatorProfiles } from './creatorVideoOutlooks.mjs';
@@ -46,7 +47,7 @@ let loading: Promise<VideoFeed> | undefined;
 function requestFeed() {
   if (lastFeed && Date.now() - lastFeed.at < 60_000) return Promise.resolve(lastFeed.data);
   if (loading) return loading;
-  loading = fetch('/api/youtube/outlooks', { credentials: 'omit' }).then(async response => {
+  loading = landingRead('/api/youtube/outlooks').then(async response => {
     if (!response.ok) throw Error('Video outlooks unavailable');
     const data: VideoFeed = await response.json();
     if (!Array.isArray(data?.rows)) throw Error('Invalid video outlooks');

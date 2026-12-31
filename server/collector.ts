@@ -1,4 +1,5 @@
 import Parser from 'rss-parser';
+import { backupFeed, failureReason, originalArticle, pool } from './rssRecovery';
 import { RawArticle, CompanyProfile } from './types';
 import { db } from './db';
 import { firestoreRepo, getIsFirestoreAvailable, computeNormalizedTitle } from './firestore';
@@ -10,12 +11,29 @@ function requestFeed(url: string, timeout: number) {
   // rss-parser rejects on timeout without cancelling the underlying request.
   // Abort the socket too, including on redirects, before trying the feed again.
   return new Parser({
+    customFields: {item: ['News:Source']},
     timeout, requestOptions: { signal: AbortSignal.timeout(timeout) },
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36 InvestmentIntel/3.0',
       'Accept': 'application/rss+xml, application/xml, text/xml, */*',
     },
   }).parseURL(url);
+}
+
+// Fixed public feeds only, no article writes, translation or notifications.
+// One check for legacy outages where the original log omitted HTTP status.
+let checkingFeeds: Promise<any> | undefined;
+export function checkLegacyOutage() {
+  const probe = async (url:string) => {
+    try {
+      const feed = await requestFeed(url,5000);
+      return {status:'ok', items:feed.items.length};
+    } catch (e) { return {status:failureReason(e)}; }
+  };
+  return checkingFeeds ??= Promise.all([
+    probe('https://news.google.com/rss/search?q=NVIDIA%20earnings%20when%3A2d&hl=en-US&gl=US&ceid=US:en'),
+    probe('https://www.bing.com/news/search?format=rss&setlang=en-US&cc=US&q=NVIDIA')
+  ]).then(([google,backup])=>({at:new Date().toISOString(),google,backup}));
 }
 
 function rssFailure(error: unknown) {
@@ -29,6 +47,7 @@ function rssFailure(error: unknown) {
 }
 
 interface FeedItemTarget {
+  backup?: boolean;
   name: string;
   url: string;
   defaultCredibility: number;
@@ -477,6 +496,11 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
   const seenThisCycle = new Set<string>();
   const processedByLink = new Map<string, Promise<boolean>>();
   const failedFeeds: FeedItemTarget[] = [];
+  const isGoogle = (feed:FeedItemTarget) => feed.url.startsWith('https://news.google.com/');
+  const googleErrors: Record<string,number> = {};
+  const backupErrors: Record<string,number> = {};
+  const record = (counts:Record<string,number>, reason:string) => { counts[reason]=(counts[reason]||0)+1; };
+  let backupAccepted=0, backupFailed=0, backupRead=0;
   const limitedHosts = new Set<string>();
   let retries = 0;
   // Retry reads only. Parsing, deduplication and database writes run once.
@@ -509,21 +533,28 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
     `Initiating news collection across ${feeds.length} primary official feeds & major wire channels.`
   );
 
-  const feedPromises = feeds.map(async (feed) => {
+  const collectFeed = async (feed:FeedItemTarget) => {
+    let phase = 'read';
     try {
       const feedResult = await readFeed(feed.url);
+      phase = 'items';
+      if (feed.backup) backupRead += feedResult.items?.length || 0;
       const items = feedResult.items || [];
       totalFetched += items.length;
 
       for (const item of items) {
         const rawTitle = item?.title;
-        const link = item?.link || item?.guid;
+        const href = item?.link || item?.guid;
+        const link = feed.backup ? originalArticle(href || '') : href;
         if (typeof rawTitle !== 'string' || !rawTitle.trim() || typeof link !== 'string' || !link.trim()) {
           malformed++;
           continue;
         }
 
-        const { cleanTitle, sourceName } = extractSourceFromTitle(rawTitle, feed.name);
+        const publisher = (item as any)['News:Source'];
+        const { cleanTitle, sourceName } = feed.backup
+          ? {cleanTitle:rawTitle.trim(),sourceName:typeof publisher==='string' && publisher.trim() ? publisher.trim().slice(0,100) : new URL(link).hostname}
+          : extractSourceFromTitle(rawTitle, feed.name);
         const snippet = cleanHtmlText(item.contentSnippet || item.content || item.summary || '');
         // A malformed timestamp must neither hide later articles in the feed
         // nor turn an explicitly dated old article into a fresh one.
@@ -532,6 +563,8 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
           ? dates.map(d => typeof d === 'string' ? Date.parse(d) : NaN).find(Number.isFinite)
           : Date.now();
         if (published === undefined) { malformed++; continue; }
+
+        if (feed.backup && (!dates.length || published < Date.now()-72*3600_000 || published > Date.now()+300_000)) continue;
 
         // 1. In-cycle deduplication (prevent duplicate entries across parallel feeds in the same run)
         const normalizedLink = link.split('?')[0].trim().toLowerCase().replace(/\/+$/, '');
@@ -586,6 +619,7 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
         // Match against enabled companies
         const { matchedCompanyIds } = matchCompaniesForArticle(cleanTitle, snippet, enabledCompanies);
 
+        if (feed.backup && (!feed.companyId || !matchedCompanyIds.includes(feed.companyId))) continue;
         // If feed is company-specific, ensure it is matched
         if (feed.companyId && !matchedCompanyIds.includes(feed.companyId)) {
           matchedCompanyIds.push(feed.companyId);
@@ -636,20 +670,51 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
         seenThisCycle.add(normalizedLink);
         if (normalizedTitle.length > 5) seenThisCycle.add(normalizedTitle);
         newRelevantArticles.push(rawArticle);
+        if (feed.backup) backupAccepted++;
       }
     } catch (err: unknown) {
-      failedFeeds.push(feed);
+      const code = phase === 'read' ? failureReason(err) : 'item_processing';
+      if (feed.backup) { backupFailed++; record(backupErrors,code); }
+      else {
+        failedFeeds.push(feed);
+        if (isGoogle(feed)) record(googleErrors,code);
+      }
     }
-  });
+  };
 
-  await Promise.allSettled(feedPromises);
+  // Limit concurrent reads only. Parsing/storage keeps the existing dedup checks.
+  const googleList = feeds.filter(isGoogle);
+  const until = Date.now()+45_000;
+  await Promise.all([
+    Promise.all(feeds.filter(f => !isGoogle(f)).map(collectFeed)),
+    pool(googleList, 3, async feed => {
+      if (limitedHosts.has('news.google.com') || Date.now() >= until) {
+        failedFeeds.push(feed);
+        record(googleErrors,limitedHosts.has('news.google.com')?'paused_429':'deadline');
+        return;
+      }
+      await collectFeed(feed);
+    }),
+  ]);
+  const missing = new Set(failedFeeds.filter(isGoogle).map(f=>f.companyId).filter(Boolean));
+  const backups = enabledCompanies.filter(c=>missing.has(c.id)).map(backupFeed);
+  const backupUntil = Date.now()+25_000;
+  await pool(backups, 2, async feed => {
+    if (limitedHosts.has('www.bing.com') || Date.now() >= backupUntil) {
+      backupFailed++;
+      record(backupErrors,limitedHosts.has('www.bing.com')?'paused_429':'deadline');
+      return;
+    }
+    await collectFeed(feed);
+  });
   const google = (feed: FeedItemTarget) => feed.url.startsWith('https://news.google.com/');
   const googleFeeds = feeds.filter(google).length;
   const googleFailed = failedFeeds.filter(google).length;
   const allFailed = failedFeeds.length === feeds.length && !newRelevantArticles.length;
   db.addLog('Collector', allFailed ? 'error' : failedFeeds.length || malformed ? 'warn' : 'info',
     `[RSS] 피드 실패 ${failedFeeds.length}/${feeds.length}곳 · 잘못된 기사 형식 ${malformed}건 · Google 뉴스 실패 ${googleFailed}/${googleFeeds}곳 · 재시도 ${retries}곳`,
-    {failedFeeds: failedFeeds.map(feed => feed.name).sort().slice(0, 10), malformed});
+    {failedFeeds: failedFeeds.map(feed => feed.name).sort().slice(0, 10), malformed, googleErrors,
+      backup:{total:backups.length, failed:backupFailed, read:backupRead, accepted:backupAccepted, errors:backupErrors}});
   if (allFailed) {
     // Let the scheduler mark this slot failed, without advancing lastPollTime.
     throw new Error(`RSS 피드 전체 수집 실패 (${feeds.length}곳)`);

@@ -84,8 +84,8 @@ export async function createProviders({config,env,fetcher=fetch,loadGemini=()=>i
       return transport.send(recipient,text);
     }}};
 }
-/** @param {{getFirestore?:()=>any,config?:any,env?:any,fetcher?:any,loadGemini?:any,textDependencies?:any}} options */
-export function createConfiguredWallstreetRuntime({getFirestore,config=wallstreetConfig,env=process.env,fetcher=fetch,loadGemini,textDependencies={}}={}) {
+/** @param {{getFirestore?:()=>any,readPublicState?:(db:any)=>Promise<any>,config?:any,env?:any,fetcher?:any,loadGemini?:any,textDependencies?:any}} options */
+export function createConfiguredWallstreetRuntime({getFirestore,readPublicState,config=wallstreetConfig,env=process.env,fetcher=fetch,loadGemini,textDependencies={}}={}) {
   let runtime;
   async function textRuntime(){
     if(config.mode!=='caption_text'||config.projectId!==TEXT_PROJECT||config.paidFallback!==false)throw Error('text_configuration');
@@ -161,7 +161,7 @@ export function createConfiguredWallstreetRuntime({getFirestore,config=wallstree
       const candidates=Object.values(state.text?.reconciliationLedger?.rows||{}).map(row=>({...row,publication:publicationState(row.id,state,published)}));
       return {...summaryLibrary(state),ceoScriptQueue:ceoScriptQueue(state,config),...(reconciliation?{reconciliation,reconciliationCandidates:candidates}:{})};
     },
-    async publicLibrary(){const db=getFirestore();if(!db)throw Error('store_unavailable');return publicSummaryLibrary(await new FirestoreWallstreetStore(db).read(),reviewedVideoSummaries());},
+    async publicLibrary(){const db=getFirestore();if(!db)throw Error('store_unavailable');return publicSummaryLibrary(await (readPublicState ? readPublicState(db) : new FirestoreWallstreetStore(db).read()),reviewedVideoSummaries());},
     async sendChannelTest(videoId){
       if(!config.enabled||!config.deliveryApproved||!env.TELEGRAM_BOT_TOKEN)return {status:'disabled'};
       const db=getFirestore();if(!db)throw Error('store_unavailable');

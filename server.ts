@@ -626,7 +626,16 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
     }
   });
 
-  registerYoutubeRoutes(app, verifyAdminAuth);
+  // Only concurrent public readers share this read-only snapshot. Never use
+  // this for workers, leases, or writes, or retain private state after the read.
+  let readingVideos: Promise<any> | undefined;
+  const readPublicState = (fs:any) => {
+    if (!readingVideos) readingVideos = import('./server/wallstreet/firestoreStore.mjs')
+      .then(({FirestoreWallstreetStore}) => new FirestoreWallstreetStore(fs).read())
+      .finally(() => { readingVideos = undefined; });
+    return readingVideos;
+  };
+  registerYoutubeRoutes(app, verifyAdminAuth, readPublicState);
 
   // CEO 조회와 수집은 같은 런타임을 공유합니다.
   const ceoRuntime = options?.ceoRuntime || createCeoRuntime(
@@ -652,9 +661,8 @@ export function createServerApp(options?: { isTest?: boolean; ceoRuntime?: CeoRu
     if (videoCache && Date.now() - videoCache.at < 10 * 60_000) return videoCache.items;
     const fs = getIsFirestoreAvailable() ? initFirestore() : null;
     if (!fs) return [];
-    const { FirestoreWallstreetStore } = await import('./server/wallstreet/firestoreStore.mjs');
     const { ceoVideoStatements } = await import('./server/wallstreet/ceoVideo.mjs');
-    const items = ceoVideoStatements(await new FirestoreWallstreetStore(fs as any).read());
+    const items = ceoVideoStatements(await readPublicState(fs));
     videoCache = { at: Date.now(), items };
     return items;
   };

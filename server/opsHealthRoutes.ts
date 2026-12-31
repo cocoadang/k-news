@@ -35,7 +35,15 @@ export function createOpsHealthRouter(getRuntime: () => CeoRuntime) {
           recovered:events.filter(e=>e.analysisAutoRetry?.status==='recovered').length};
         opsHealthCache = { at: lastPollTime ? Date.now() : 0, body: buildOpsHealth({ lastPollTime, logs, youtube, ko, config: wallstreetConfig, analysisRecovery, analysisHistory }) };
       }
-      res.set('Cache-Control', 'no-store').json(opsHealthCache.body);
+      const body = opsHealthCache.body;
+      const rss = body.news?.lastRss;
+      const age = Date.now()-Date.parse(rss?.at);
+      if (process.env.K_REVISION && rss?.googleTotal > 0 && rss.googleTotal===rss.googleFailed &&
+          !rss.googleErrors && age>=0 && age<6*3600_000 && !body.news.rssProbe) {
+        const {checkLegacyOutage} = await import('./collector');
+        body.news.rssProbe = await checkLegacyOutage();
+      }
+      res.set('Cache-Control', 'no-store').json(body);
     } catch {
       res.status(500).json({ ok: false, error: 'ops_health_failed' });
     }

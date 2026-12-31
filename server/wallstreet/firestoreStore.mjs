@@ -67,8 +67,11 @@ export class FirestoreWallstreetStore {
     // Consistent snapshot only: never take the worker ownership lock or write state.
     return this.db.runTransaction(async tx=>{
       const head=headOf(await tx.get(this.head));
-      const snaps=[];
-      if(head) for(let i=0;i<head.count;i++) snaps.push(await tx.get(this.chunk(i)));
+      // Keep one consistent snapshot. Read all state chunks in one RPC in
+      // reference order rather than paying a round trip for each chunk.
+      const refs=Array.from({length:head?.count??0},(_,i)=>this.chunk(i));
+      const snaps=refs.length>1 && typeof tx.getAll==='function'
+        ? await tx.getAll(...refs) : await Promise.all(refs.map(ref=>tx.get(ref)));
       return decode(head,snaps);
     }, {readOnly:true});
   }

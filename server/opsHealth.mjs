@@ -154,10 +154,23 @@ function parseCycle(msg) {
   return m ? { seconds: +m[1], articles: +m[2], events: +m[3], telegram: +m[4] } : null;
 }
 
+function rssCounts(values) {
+  const safe = {};
+  for (const [k,v] of Object.entries(values || {})) {
+    if (/^(http_[345]\d\d|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ABORT_ERR|EPIPE|CERT_HAS_EXPIRED|timeout|redirects|invalid_xml|other|item_processing|paused_429|deadline)$/.test(k)
+        && Number.isSafeInteger(v) && v>=0) safe[k]=v;
+  }
+  return safe;
+}
+
 function parseRss(log) {
   const m = /^\[RSS\] 피드 실패 (\d+)\/(\d+)곳 · 잘못된 기사 형식 (\d+)건 · Google 뉴스 실패 (\d+)\/(\d+)곳 · 재시도 (\d+)곳$/.exec(log?.message);
   return m ? { at: log.timestamp, failed: +m[1], total: +m[2], malformed: +m[3],
-    googleFailed: +m[4], googleTotal: +m[5], retries: +m[6] } : null;
+    googleFailed: +m[4], googleTotal: +m[5], retries: +m[6],
+    ...(log.details?.googleErrors ? {googleErrors:rssCounts(log.details.googleErrors)} : {}),
+    ...(log.details?.backup ? {backup:{...Object.fromEntries(['total','failed','read','accepted']
+      .filter(k=>Number.isSafeInteger(log.details.backup[k])).map(k=>[k,log.details.backup[k]])),
+      errors:rssCounts(log.details.backup.errors)}} : {}) } : null;
 }
 
 // The morning report predates the :25 recovery. Keep its original text in

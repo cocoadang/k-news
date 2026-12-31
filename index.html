@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0f172a" />
+    <script>
+      // Start both anonymous reads during HTML parsing, before the React bundle.
+      if (location.pathname === '/' && !new URLSearchParams(location.search).has('video') && typeof AbortSignal.timeout === 'function') {
+        const early = window.kNewsLanding = new Map();
+        for (const path of ['/api/ceo/dataset', '/api/youtube/outlooks']) {
+          early.set(path, fetch(path, {credentials: 'omit', headers: {Accept: 'application/json'}, signal: AbortSignal.timeout(25000)})
+            .catch(() => null));
+        }
+        setTimeout(() => early.clear(), 30000);
+      }
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/app-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/app-180.png" />

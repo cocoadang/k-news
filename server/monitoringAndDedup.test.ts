@@ -2674,6 +2674,34 @@ test('RSS total outage rejects the poll after one retry, while reachable empty f
   assert.equal(writes.mock.callCount(), 0);
 });
 
+test('Google refusal is visible even when the backup recovers a recent matched article',async t=>{
+  const company={...INITIAL_COMPANIES.find(c=>c.id==='tsla')!,enabled:true};
+  t.mock.method(db,'getCompanies',()=>[company]);
+  t.mock.method(db,'isArticleProcessed',()=>false);
+  t.mock.method(db,'addRawArticles',async()=>{});
+  const logs=t.mock.method(db,'addLog',()=>{});
+  let backups=0;
+  t.mock.method(Parser.prototype,'parseURL',async (url:string)=>{
+    if (url.startsWith('https://news.google.com/')) throw Error('Status code 403');
+    if (!url.includes('bing.com')) return {items:[]};
+    backups++;
+    const article={title:'Tesla announces quarterly earnings and revenue',pubDate:new Date().toUTCString(),
+      link:'https://www.bing.com/news/apiclick.aspx?url=https%3A%2F%2Fexample.org%2Farticle','News:Source':'Reuters'};
+    return {items:[article,article,{...article,link:'javascript:bad'},{...article,link:'https://example.org/old',pubDate:'2020-01-01'},
+      {...article,link:'https://example.org/irrelevant',title:'Local restaurant opens on Sunday'}]};
+  });
+  const result=await collectNewArticles();
+  assert.equal(backups,1);
+  assert.equal(result.newRelevantArticles.length,1);
+  const article=result.newRelevantArticles[0];
+  assert.equal(article.link,'https://example.org/article');
+  assert.equal(article.source,'Reuters');
+  assert.equal(article.sourceType,'news_aggregator');
+  const meta:any=logs.mock.calls.find(call=>String(call.arguments[2]).startsWith('[RSS]'))?.arguments[3];
+  assert.ok(meta.googleErrors.http_403>=1);
+  assert.equal(meta.backup.accepted,1);
+});
+
 function screenedSourceFixture() {
   const now = new Date().toISOString();
   const article: RawArticle = {

@@ -9,7 +9,7 @@
  * 이 모듈은 db 싱글턴·Firestore SDK·수집기·스케줄러·Telegram을 불러오지 않습니다(이벤트 목록·저장소는 주입).
  */
 import { koPriority } from './koPriority';
-import { teslaAccessMessage } from './teslaFilings';
+import { teslaAccessMessage, teslaCooldown, reviewedTeslaPages } from './teslaFilings';
 import { pdfToText } from './pdfText';
 import { randomUUID } from 'node:crypto';
 import { CeoApiResponse, CeoPerson, CeoRole, CeoSourceReport, CeoTopic } from '../../src/ceo/types';
@@ -164,15 +164,20 @@ export class CeoRuntime {
       message: `공식 출처 원문을 아직 불러와 저장한 적이 없습니다.${failed}` };
   }
 
-  private compose(store: CeoStateStore, st: StoredState): CeoApiResponse {
+  private compose(store: CeoStateStore, st: StoredState, timeline=false): CeoApiResponse {
     const r = st.head.lastResult!;
     const records = st.payload.records;
     const attempt = st.head.lastAttempt;
+    const statements=visibleStatements(records).map(withTranslation);
+    if(timeline&&!r.dataset.isExample&&r.dataset.roles.some(x=>x.companyId==='tsla'&&x.personId==='elon-musk')){
+      // Also suppress any withdrawn or removed history, even during a later outage.
+      statements.push(...reviewedTeslaPages(r.sources,new Set(records.map(x=>x.articleId))));
+    }
     return {
       status: attempt ? 'partial' : r.status,
       refreshedAt: st.head.committedAt,
       // 한국어 번역은 조회 응답에서만 정적 사전으로 붙임(저장 이력·키·판 번호 변화 없음, 재수집 불필요)
-      dataset: { ...r.dataset, comparisons: [], statements: visibleStatements(records).map(withTranslation) },
+      dataset: { ...r.dataset, comparisons: [], statements },
       sources: r.sources,
       historyDurable: store.durable,
       storeRevision: st.head.revision,
@@ -206,11 +211,11 @@ export class CeoRuntime {
   // ledger version. Keep raw results internal, never in the HTTP response.
   async timelineSnapshot() {
     let results: Awaited<ReturnType<KoLedger['read']>>['results'] = {};
-    const snap = await this.withKo(await this.snapshotBase(), value => { results = value; });
+    const snap = await this.withKo(await this.snapshotBase(true), value => { results = value; });
     return { snap, results };
   }
 
-  private async snapshotBase(): Promise<CeoApiResponse> {
+  private async snapshotBase(timeline=false): Promise<CeoApiResponse> {
     const store = this.opts.getStore();
     if (!store) return this.noStore();
     try {
@@ -226,7 +231,7 @@ export class CeoRuntime {
       }
       // 조각은 판이 바뀔 때만 다시 읽지만 lease·실패 시도 등 head의 최신 값은 반영
       const merged = this.stateCache.head.revision === head.revision ? { ...this.stateCache, head } : this.stateCache;
-      return this.compose(store, merged);
+      return this.compose(store, merged, timeline);
     } catch (e) {
       const err = asStoreError(e);
       this.headCache = null;
@@ -433,6 +438,8 @@ export class CeoRuntime {
       const id = ceoUrlHash(p.url);
       const rep: CeoSourceReport = { feedName: p.title, feedUrl: p.url, ok: false, itemsInFeed: 1, matchedExisting: 0, withBody: 0, kind: 'page' };
       reports.push(rep);
+      const cooldown=teslaCooldown(p.url,base?.head.lastResult,this.now());
+      if(!p.hold && cooldown){rep.held=cooldown;rep.error='HTTP 403';continue;}
       if (p.hold) {
         // 일시 보류: 요청 0, 삭제·성공 아님(이전 확인 기록은 not_rechecked로 유지)
         rep.held = { reason: p.hold.reason, since: p.hold.since }; rep.error = `보류: ${p.hold.reason}`;
@@ -481,6 +488,7 @@ export class CeoRuntime {
     if (this.opts.discovery && this.now() < deadline - 15000) {
       const result = await loadDiscoveredArticles({
         fetchText, parseFeed: this.opts.parseFeed, now: () => this.now(), deadline,
+        previousSources:base?.head.lastResult,
         previous: discovery, existing: visibleStatements(base?.payload.records ?? []),
         knownUrls: new Set(articles.map(a => a.url)),
         fetchSecText: this.opts.fetchSecBytes ? async (url, at) => { admit(); return new TextDecoder().decode(await this.opts.fetchSecBytes!(url, { deadline: at })); } : undefined,

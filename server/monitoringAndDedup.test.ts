@@ -2834,3 +2834,15 @@ test('Google HTTP 200 empty triggers a single bounded alternative per company',a
   assert.ok(meta.googleErrors.empty_feed>=1);
   assert.equal(meta.backup.errors.empty_feed,1);
 });
+
+test('RSS spaces Google starts, rotates company priority and stops queued requests',async()=>{
+  const {googleGate,googleOrder}=await import('./rssRecovery');
+  const feeds=['a','a','b','b','c',undefined].map((companyId,i)=>({companyId,i}));
+  assert.deepEqual(googleOrder(feeds,21600000).map(f=>f.i),[3,4,1,2,0,5]);
+  let at=100,stop=false;
+  const slot=googleGate(3000,()=>stop,()=>at,async ms=>{at+=ms;},()=>0);
+  assert.deepEqual(await Promise.all([slot(),slot(),slot(),slot()]),[null,null,null,'deadline']);
+  assert.equal(at,2500);
+  const pending=googleGate(9000,()=>stop,()=>at,async()=>{stop=true;});
+  assert.deepEqual(await Promise.all([pending(),pending(),pending()]),[null,'paused_429','paused_429']);
+});

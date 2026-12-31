@@ -89,6 +89,8 @@ export const CURATED_SEC_EXHIBITS: CuratedSecExhibit[] = [
       { rawBytes: 84272, rawSha256: '4bb134314e5f1bfe740c6d7fd9531cd88ceca7d4719992c8d705d0a7a33eff08', reviewedAt: '2026-10-20' },
       { rawBytes: 84280, rawSha256: '1364d7141fe410da8e7c668eaa537222766b4eb6e42b59732f10aa3192f0d69c', reviewedAt: '2026-12-21' },
       { rawBytes: 84278, rawSha256: '873d5d1d0722fd4b925f42f15d13f2a0e432d71723289f597300b738b6bdcce3', reviewedAt: '2026-12-29' },
+      // 2027-01-01: matched all three pinned evidence images and verified the transcript parser.
+      { rawBytes: 84277, rawSha256: '367ce59ef00e92b03e53475b63166aaa9b10da5a8157d460753c3bf88508bb57', reviewedAt: '2027-01-01' },
     ],
     pcConfirmed: true, // PC 실원문 통과(2026-10-19): ceo7 TGZ 54451d6a… parseLocalSec 2/2, 원본 SHA·이미지 대조 일치
     images: [
@@ -117,6 +119,8 @@ export const CURATED_SEC_EXHIBITS: CuratedSecExhibit[] = [
       { rawBytes: 1954216, rawSha256: 'c1d903ec55d1a289078da0e8012822163340416ad059f3e6c69a652221584f19', reviewedAt: '2026-10-20' },
       { rawBytes: 1954224, rawSha256: '94a59eae0e040c9c1bd18af8ce0ec22f4dcc84b3e254fa4f33141cb963c00094', reviewedAt: '2026-12-21' },
       { rawBytes: 1954222, rawSha256: 'd44e8fe1f224793d838262fe40b0cf0794e00a11abbfc371dfdad6196f498c8d', reviewedAt: '2026-12-29' },
+      // 2027-01-01: matched all three pinned evidence images and verified the transcript parser.
+      { rawBytes: 1954221, rawSha256: 'b62a020f599052dce3d07ecb467f37b68ae449a6add513ea1ebaf7748020e035', reviewedAt: '2027-01-01' },
     ],
     pcConfirmed: true, // PC 실원문 통과(2026-10-19): ceo7 TGZ 54451d6a… parseLocalSec 2/2, 원본 SHA·이미지 대조 일치
     images: [
@@ -172,6 +176,21 @@ export function secPages(html: string): { file: string; text: string }[] {
   return out;
 }
 
+// Diagnostic only. An unreviewed raw digest still fails even if the only
+// difference is the path of the trailing script injected by the host.
+function trailerOnly(e:CuratedSecExhibit,bytes:Uint8Array){
+  const known:Record<string,string>={
+    'sec-fwp-cfointerview-exb':'9857e8d61ad6a27a47447ffe4fcde621767db178819ada33ff4c99827ab3783b',
+    'sec-eu-interviewtranscript06-exb':'71315429d9f70ccedf42147ce3cec180bf2fc1b44b8de85d3de3444ca69190d1',
+  };
+  if(!known[e.secId])return false;
+  const tail=Buffer.from(bytes.subarray(-512)).toString('latin1');
+  const match=/<script type="text\/javascript" src="\/[A-Za-z0-9_/-]{10,300}"><\/script>(?=<\/BODY>\n<\/HTML>\n<\/TEXT>\n<\/DOCUMENT>\n$)/.exec(tail);
+  if(!match)return false;
+  const pos=bytes.length-tail.length+match.index;
+  return crypto.createHash('sha256').update(bytes.subarray(0,pos)).update(bytes.subarray(pos+match[0].length)).digest('hex')===known[e.secId];
+}
+
 export type SecArticleResult = { ok: true; article: SourceArticle; sha256: string } | { ok: false; reason: string; sha256?: string };
 
 /** 바이트 단계 검증 → 기사(도입·Exhibit B 시작·인용 페이지 텍스트층만). 실패하면 보류 사유 */
@@ -179,6 +198,7 @@ export function secArticle(e: CuratedSecExhibit, bytes: Uint8Array): SecArticleR
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
   const reviewedRaw = [{ rawBytes: e.rawBytes, rawSha256: e.rawSha256 }, ...(e.reviewedRawVariants || [])];
   if (!reviewedRaw.some(v => bytes.byteLength === v.rawBytes && sha256 === v.rawSha256)) {
+    if(trailerOnly(e,bytes))return {ok:false,sha256,reason:'공시 본문 일치, 끝 스크립트 경로 변경 — 원본 재검토 필요, 인용을 만들지 않음'};
     return { ok: false, sha256, reason: `원문 바이트가 사람이 확인한 고정본과 다름(크기 ${bytes.byteLength}/${e.rawBytes}, SHA256 ${sha256.slice(0, 12)}…≠${e.rawSha256.slice(0, 12)}…) — 재검토 필요, 인용을 만들지 않음` };
   }
   let html: string;

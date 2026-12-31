@@ -37,3 +37,43 @@ export async function pool<T>(items: T[], limit:number, work:(item:T)=>Promise<v
     while(cursor<items.length) await work(items[cursor++]);
   }));
 }
+
+// Rotate the first company every six hours. Give each company a first
+// opportunity before spending a second request on a narrower query.
+export function googleOrder<T extends {companyId?:string}>(feeds:T[], now:number) {
+  const groups = new Map<string, T[]>(), macro:T[]=[];
+  for(const feed of feeds){
+    if(!feed.companyId){macro.push(feed);continue;}
+    if(!groups.has(feed.companyId))groups.set(feed.companyId,[]);
+    groups.get(feed.companyId)!.push(feed);
+  }
+  const queues=[...groups.values()];
+  if(!queues.length)return macro;
+  const first=Math.floor(now/21600000)%queues.length;
+  const rotated=[...queues.slice(first),...queues.slice(0,first)];
+  const result:T[]=[];
+  // High-yield search is last in the per-company input, after IR.
+  while(rotated.some(q=>q.length))for(const q of rotated)if(q.length)result.push(q.pop()!);
+  return result.concat(macro);
+}
+
+// Serialize starts, including retries. Network I/O stays outside the gate.
+// A queued slot is never a promise to send after a 429 or the cutoff.
+export function googleGate(until:number, blocked:()=>boolean, now=Date.now,
+  sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms)), jitter=Math.random){
+  let next=0, tail=Promise.resolve();
+  return ()=>{
+    const slot=tail.then(async()=>{
+      if(blocked())return 'paused_429';
+      if(Math.max(now(),next)>=until)return 'deadline';
+      const wait=next-now();
+      if(wait>0)await sleep(wait);
+      if(blocked())return 'paused_429';
+      if(now()>=until)return 'deadline';
+      next=now()+1200+Math.floor(jitter()*300);
+      return null;
+    });
+    tail=slot.then(()=>{});
+    return slot;
+  };
+}

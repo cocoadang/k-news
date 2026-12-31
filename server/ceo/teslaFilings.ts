@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { CURATED_PAGES } from './officialPages';
 import { CEO_SCHEMA_VERSION, type CeoSourceReport, type CeoStatement } from '../../src/ceo/types';
 import { ceoUrlHash } from './urlHash';
 
@@ -51,4 +53,49 @@ export function teslaAccessMessage(sources: CeoSourceReport[]) {
   const indexes = failed.filter(s => s.kind === 'discovery').length;
   const affected = [failed.length - indexes && `원문 ${failed.length - indexes}건`, indexes && `자료 목록 ${indexes}건`].filter(Boolean).join(', ');
   return `테슬라 사이트가 접근을 거부했습니다(HTTP 403). 이번에 확인하지 못한 자료는 ${affected}입니다. 이전에 확인한 발언은 계속 표시합니다.`;
+}
+
+// Only previously denied URLs. A skipped pass retains the original timestamp
+// so that frequent refreshes cannot extend the cooldown indefinitely.
+export function teslaCooldown(url:string, previous:{sources:CeoSourceReport[]; refreshedAt:string}|null|undefined, now:number) {
+  if(!/^https:\/\/(?:www|ir)\.tesla\.com\//.test(url))return;
+  const denied=previous?.sources.find(s=>s.feedUrl===url&&!s.ok&&s.error==='HTTP 403');
+  if(!denied)return;
+  const since=denied.held?.since??previous!.refreshedAt;
+  const age=now-Date.parse(since);
+  if(age>=0&&age<86400000)return {since,reason:'이전 HTTP 403 응답 후 24시간 대기'};
+}
+
+// Independently matched on the public Tesla pages. Only the public timeline
+// may use these dated excerpts. Never promote them into fresh DB records.
+const reviews:Record<string,string>={
+  'tsla-master-plan-2006':'전기차 개발과 함께 배출가스 없는 전력 생산 수단도 제공하겠다고 썼습니다.',
+  'tsla-master-plan-2016':'배터리 저장 장치를 일체형으로 통합한 태양광 지붕을 만들겠다고 썼습니다.',
+  'tsla-model-s-autobahn-2012':'안전성·주행거리·디자인·성능에서 새로운 기준을 세우는 것이 목표였다고 밝혔습니다.',
+  'tsla-model-s-award-2012':'모터트렌드 심사위원들의 만장일치 수상을 모델 S의 경쟁력을 보여 주는 사례로 들었습니다.',
+};
+const checkedAt='2027-01-01T00:16:00+09:00';
+export function reviewedTeslaPages(sources:CeoSourceReport[],known:Set<string>):CeoStatement[]{
+  const results:CeoStatement[]=[];
+  for(const page of CURATED_PAGES){
+    const summary=reviews[page.sourceId], articleId=ceoUrlHash(page.url);
+    if(page.companyId!=='tsla'||page.speakerName!=='Elon Musk'||!summary||page.hold||known.has(articleId)||
+       !sources.some(s=>s.kind==='page'&&s.feedUrl===page.url&&!s.ok&&s.error==='HTTP 403'))continue;
+    const written=page.kind==='authored_post',basis=written?'written':'released';
+    const before=page.date<'2008-10', quote=page.quotes[0];
+    const record={
+      statementId:'archive_'+page.sourceId, personId:'elon-musk',companyId:'tsla',
+      roleTitleAtTime:before?'이사회 멤버':'CEO',roleStatusAtTime:'current',roleDateBasis:basis,
+      ...(before?{roleNoteAtTime:'테슬라 CEO 취임 전'}:{}), topicId:page.topicId,kind:'direct_quote',
+      quoteText:quote,quoteLanguage:'en',summaryKo:summary,curatedSummaryKo:summary,sourceType:page.kind,
+      referenceDate:{value:page.date,basis,precision:'day'},spokenAt:{value:null,precision:'unknown',basisType:'none'},
+      evidence:[{articleId,sourceName:page.orgName+' · 별도 확인본 (2027-01-01)',url:page.url,
+        articleContentHash:createHash('sha256').update(quote).digest('hex'),excerpt:quote,articlePublishedAt:page.date}],
+      provenance:[{label:written?'작성자':'발언자',excerpt:page.attribution||page.bylineExcerpt},{label:'게시일',excerpt:page.dateExcerpt}],
+      verification:{status:'not_rechecked',firstVerifiedAt:checkedAt,lastVerifiedAt:checkedAt},
+      extractor:{name:'reviewedTeslaPages',version:'1',schemaVersion:CEO_SCHEMA_VERSION},isExample:false,
+    } satisfies CeoStatement & {curatedSummaryKo:string};
+    results.push(record);
+  }
+  return results;
 }

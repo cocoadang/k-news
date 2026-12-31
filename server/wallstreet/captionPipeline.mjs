@@ -2,7 +2,7 @@ import {captionMethods, trialBudget, tryTranscriptApi, tryGemini} from './extraC
 import {createHash} from 'node:crypto';
 import {matchProgrammes} from './programmes.mjs';
 import {validateTranscript} from './core.mjs';
-import {reserveSupadata,refundSupadata} from './supadata.mjs';
+import {reserveSupadata,refundSupadata,programmeCapacity,programmeReserve} from './supadata.mjs';
 import {reserveVidiq,refundVidiq} from './vidiqBudget.mjs';
 
 const H=3600000, WINDOW=168*H, SLOT=H/2;
@@ -196,8 +196,20 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
     let reason='caption_retry_scheduled';
     const today=kstDay(now);
     const nativeEligible=!a.nativeClosed&&!r.danteClosed&&!r.supadataAttempts&&c.supadataApproved&&supadata;
-    if(nativeEligible && c.supadataRollingBudget===true && s.supadata?.days?.[today]>=c.supadataDailyLimit){
-      dailyHold=true;
+    const rolling=c.supadataRollingBudget===true;
+    const capacity=rolling?programmeCapacity(s.supadata,c,now):null;
+    // Prefer the unbilled end-to-end path for long videos under pressure.
+    // Keep public checks first and let a blocked project fall through.
+    const preferFree=rolling && capacity && (capacity.used>=c.supadataCycleLimit*.8 || !capacity.programmeAvailable)
+      && !continuing && !a.geminiAt && geminiVideo?.run && geminiVideo?.summarize
+      && v.durationSeconds>720 && v.durationSeconds<=5400 && room(72000);
+    if(preferFree){
+      const result=await tryGemini({s,r,now,save,geminiVideo});
+      if(accept('gemini_video',result))return save();
+      if(result?.status==='pending')return retry('gemini_clip_pending',true);
+    }
+    if(nativeEligible && rolling && !capacity?.programmeAvailable){
+      dailyHold=!!capacity?.nextProgrammeAt && Date.parse(capacity.nextProgrammeAt)<=now+24*H;
       reason='supadata_quota_or_account';
     }else if(nativeEligible){
       if(!room(40000))return retry('caption_worker_deadline',true);
@@ -205,7 +217,7 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
       try{
         before=await supadata.balance();
         // Keep seven credits for the shared CEO and publisher queue.
-        reserved=before.remaining>7 && reserveSupadata(s,before,now,{...c,supadataCycleLimit:c.supadataCycleLimit-7});
+        reserved=before.remaining>programmeReserve+(capacity?.today||0) && reserveSupadata(s,before,now,{...c,supadataCycleLimit:c.supadataCycleLimit-programmeReserve});
       }catch{/* unverified account must never consume credits */}
       if(!reserved)reason='supadata_quota_or_account';
       else{
@@ -266,7 +278,7 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
     }
     const earlyLong=early && geminiVideo?.summarize && v.durationSeconds>720 && v.durationSeconds<=5400;
     if(age<3*H && !earlyLong)return retry(reason);
-    if(!continuing && geminiVideo && !a.geminiAt && room(72000)){
+    if(!preferFree && !continuing && geminiVideo && !a.geminiAt && room(72000)){
       const result=await tryGemini({s,r,now,save,geminiVideo});
       if(accept('gemini_video',result))return save();
       if(result?.status==='pending')return retry('gemini_clip_pending',true);

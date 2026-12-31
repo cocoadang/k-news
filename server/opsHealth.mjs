@@ -1,4 +1,5 @@
 // 운영 점검용 공개 요약(/api/ops/health). 비밀값·IP·로그 원문 없이 숫자/상태만 내보낸다. 순수 함수(테스트 가능).
+import { programmeCapacity } from './wallstreet/supadata.mjs';
 import { packWallstreetState, STATE_STORAGE_LIMIT } from './wallstreet/firestoreStore.mjs';
 import { ceoScriptQueue, ceoExtractionAudit } from './wallstreet/ceoVideo.mjs';
 import { reviewedVideoIds } from './wallstreet/reviewedVideoLibrary.mjs';
@@ -311,6 +312,7 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     const b = youtube.budgets || {};
     const textDay = b['text:' + iso.slice(0, 10)] || 0, textMonth = b['text:' + iso.slice(0, 7)] || 0;
     const sd = youtube.supadata || null;
+    const capacity=sd?.mode==='rolling'?programmeCapacity(sd,config,now):null;
     const month=today.slice(0,7), cfg=config.ceoVideo, budget=youtube.ceoVideoBudget;
     const ceoMonth = budget?.months?.[month] || 0;
     const clips=Object.values(youtube.ceoVideos||{});
@@ -340,7 +342,7 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
         uiTranscriptPendingOver6h: uiPending.filter(r => now - r.firstSeen > 6 * H).length,
       },
       summaryBudget: { todayMicros: textDay, dailyLimitMicros: config.dailySummaryMicros ?? null, monthMicros: textMonth, monthlyLimitMicros: config.monthlySummaryMicros ?? null, monthPct: pct(textMonth, config.monthlySummaryMicros) },
-      supadata: sd ? { used: sd.used ?? 0, cycleLimit: config.supadataCycleLimit ?? null, usedPct: pct(sd.used ?? 0, config.supadataCycleLimit), today: sd.days?.[today] ?? 0, dailyLimit: config.supadataDailyLimit ?? null, cycleEnd: sd.end ?? null, ...(sd.mode==='rolling' ? {budgetMode:'rolling',windowDays:31} : {}) } : null,
+      supadata: sd ? { used: capacity?.used ?? sd.used ?? 0, cycleLimit: config.supadataCycleLimit ?? null, usedPct: pct(capacity?.used ?? sd.used ?? 0, config.supadataCycleLimit), today: sd.days?.[today] ?? 0, dailyLimit: config.supadataDailyLimit ?? null, cycleEnd: sd.end ?? null, ...(sd.mode==='rolling' ? {budgetMode:'rolling',windowDays:31,...(capacity??{programmeAvailable:null})} : {}) } : null,
       ceoVideo: {
         extractionAudit:ceoExtractionAudit(youtube,config),
         month:ceoMonth,monthlyLimit:cfg?.monthlyVideos??null,captionLimitReached:ceoMonth>=cfg?.monthlyVideos,
@@ -362,6 +364,7 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     if (yt.discovery?.lastCollectionAt && now - yt.discovery.lastCollectionAt > 6.5 * H)
       issues.push('마지막 유튜브 영상 수집 후 6시간 30분 초과');
     if (yt.summaryBudget.monthPct >= 80) issues.push(`유튜브 요약 예산 ${yt.summaryBudget.monthPct}% 사용`);
+    if(sd?.mode==='rolling'&&!capacity)issues.push('Supadata 사용 원장 확인 필요');
     if (yt.supadata?.usedPct >= 80) issues.push(`Supadata 사용량 ${yt.supadata.usedPct}%`);
     const windowEnd = config.supadataRollingBudget!==true && Number.isFinite(config.supadataCycleEnd) ? config.supadataCycleEnd : null;
     if (windowEnd !== null) { yt.supadataWindowEnd = windowEnd; if (now >= windowEnd) issues.push(`Supadata 결제 주기 설정 만료(${kstDay(windowEnd)}) — KNEWS_SUPADATA_WINDOW_START/END 갱신 필요`); }

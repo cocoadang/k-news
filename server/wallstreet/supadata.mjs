@@ -93,6 +93,44 @@ export function createSupadataProvider({apiKey,organizationId,approved=false,fet
   };
 }
 
+export const programmeReserve=7;
+const dayMs=86400000;
+const kstDay=ms=>new Date(ms+9*3600000).toISOString().slice(0,10);
+
+// Use the same KST boundary on reads and writes. Local availability is an
+// upper bound only: it can never replace a verified provider balance.
+export function rollingWindow(b,now){
+  const day=kstDay(now), first=kstDay(now-30*dayMs);
+  if(b && (!b.days||typeof b.days!=='object'||Array.isArray(b.days)))return null;
+  let used=0,total=0;
+  const days={};
+  for(const [date,n] of Object.entries(b?.days??{})){
+    if(!/^\d{4}-\d\d-\d\d$/.test(date)||date>day||new Date(date).toJSON()?.slice(0,10)!==date||
+        !Number.isSafeInteger(n)||n<0)return null;
+    total+=n;
+    if(date>=first){days[date]=n;used+=n;}
+  }
+  if(!Number.isSafeInteger(total)||(b?.used!=null && b.used!==total))return null;
+  return {mode:'rolling',days,used};
+}
+export function programmeCapacity(b,c,now){
+  const window=rollingWindow(b,now);
+  const limit=c.supadataCycleLimit,daily=c.supadataDailyLimit;
+  if(!window || !Number.isSafeInteger(limit)||limit<1||limit>98||
+    !Number.isSafeInteger(daily)||daily<1||daily>limit)return null;
+  const {days,used}=window, today=days[kstDay(now)]||0;
+  const remaining=Math.max(0,limit-used), room=Math.max(0,remaining-programmeReserve);
+  let projected=used, next=today>=daily?Date.parse(kstDay(now)+'T00:00:00+09:00')+dayMs:now;
+  for(const date of Object.keys(days).sort()){
+    if(projected<limit-programmeReserve)break;
+    projected-=days[date];
+    next=Math.max(next,Date.parse(date+'T00:00:00+09:00')+31*dayMs);
+  }
+  return {used,today,remaining,reserved:Math.min(remaining,programmeReserve),
+    programmeAvailable:Math.min(room,Math.max(0,daily-today)),
+    nextProgrammeAt:next>now && projected<limit-programmeReserve?new Date(next).toISOString():null};
+}
+
 // Must run under the runtime's durable Firestore ownership lock before the request.
 // Billing-cycle dates are explicit verified settings; expiry holds instead of assuming a reset.
 export function reserveSupadata(state,balance,now,c){
@@ -101,10 +139,9 @@ export function reserveSupadata(state,balance,now,c){
     !Number.isSafeInteger(c.supadataDailyLimit)||c.supadataDailyLimit<1||c.supadataDailyLimit>c.supadataCycleLimit)throw Error('supadata_free_budget_unverified');
   const day=new Date(now+9*3600000).toISOString().slice(0,10);
   if(c.supadataRollingBudget===true){
-    const firstDay=new Date(now+9*3600000-30*86400000).toISOString().slice(0,10);
-    const days=Object.fromEntries(Object.entries(state.supadata?.days||{}).filter(([date])=>date>=firstDay));
-    const used=Object.values(days).reduce((sum,count)=>sum+count,0);
-    const today=days[day]||0;
+    const current=rollingWindow(state.supadata,now);
+    if(!current)return false;
+    const {days,used}=current, today=days[day]||0;
     // Reserve against fresh provider credits, leaving room for same-day calls whose charges may not be visible yet.
     const budget=state.supadata={mode:'rolling',used,days};
     if(used>=c.supadataCycleLimit||today>=c.supadataDailyLimit||balance.remaining<=today)return false;

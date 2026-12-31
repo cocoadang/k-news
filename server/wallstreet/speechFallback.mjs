@@ -1,7 +1,7 @@
 import {setTimeout as delay} from 'node:timers/promises';
 import {validateTranscript} from './core.mjs';
 import {matchProgrammes} from './programmes.mjs';
-import {createSupadataProvider} from './supadata.mjs';
+import {createSupadataProvider,programmeReserve,rollingWindow} from './supadata.mjs';
 
 const DAY = 86_400_000;
 const kstDay = ms => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
@@ -29,13 +29,13 @@ function rolling(budget, day, first) {
 // after a timeout, an empty transcript or an asynchronous handoff.
 function plan(s, c, now, duration) {
   const day = kstDay(now), first = kstDay(now - 30 * DAY);
-  const shared = rolling(s.supadata, day, first), speech = rolling(s.speechBudget, day, first);
+  const shared = rollingWindow(s.supadata, now), speech = rolling(s.speechBudget, day, first);
   const cost = 2 * Math.ceil(duration / 60);
   if (!shared || !speech || c.speech.dailyJobs !== 1 || speech.days[day] ||
       !Number.isSafeInteger(c.speech.rollingCredits) || speech.used + cost > Math.min(40,c.speech.rollingCredits) ||
-      !Number.isSafeInteger(c.supadataCycleLimit) || shared.used + cost + 7 > Math.min(90,c.supadataCycleLimit) ||
+      !Number.isSafeInteger(c.supadataCycleLimit) || shared.used + cost + programmeReserve > Math.min(90,c.supadataCycleLimit) ||
       !Number.isSafeInteger(c.supadataDailyLimit) || (shared.days[day] || 0) >= Math.min(6,c.supadataDailyLimit)) return null;
-  const minBalance = cost + (shared.days[day] || 0) + 7;
+  const minBalance = cost + (shared.days[day] || 0) + programmeReserve;
   // The daily submission gate is shared. Recording the whole cost in
   // shared.days also closes today's native gate once its threshold is met.
   for (const b of [shared, speech]) {

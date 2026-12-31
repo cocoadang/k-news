@@ -406,3 +406,15 @@ test('missing enabled video state or unreadable news history cannot return healt
     assert.ok(h.issues.some(x=>x.includes('유튜브 수집 상태')));
   }
 });
+
+test('KST rolling allowance ages out even with no new paid reservations',()=>{
+  const youtube={videos:{},budgets:{},supadata:{mode:'rolling',used:85,days:{'2026-10-01':2,'2026-10-02':3,'2026-10-03':80}}};
+  const read=at=>buildOpsHealth({now:at,youtube,config}).youtube.supadata;
+  const today=read(now);
+  assert.deepEqual([today.used,today.remaining,today.programmeAvailable,today.reserved],[83,7,0,7]);
+  assert.equal(today.nextProgrammeAt,'2026-11-01T15:00:00.000Z');
+  assert.equal(read(Date.parse(today.nextProgrammeAt)).programmeAvailable,3);
+  assert.equal(youtube.supadata.used,85);
+  youtube.supadata.used=80;
+  assert.equal(read(now).programmeAvailable,null);
+});

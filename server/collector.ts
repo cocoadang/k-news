@@ -1,6 +1,6 @@
 import {articleKey} from './articleIdentity';
 import Parser from 'rss-parser';
-import { backupFeed, failureReason, originalArticle, pool } from './rssRecovery';
+import { backupFeed, failureReason, originalArticle, pool, googleGate, googleOrder } from './rssRecovery';
 import { RawArticle, CompanyProfile } from './types';
 import { db } from './db';
 import { firestoreRepo, getIsFirestoreAvailable, computeNormalizedTitle } from './firestore';
@@ -504,6 +504,8 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
   const emptyGoogle=new Set<string>();
   let backupAccepted=0, backupFailed=0, backupRead=0;
   const limitedHosts = new Set<string>();
+  const until=Date.now()+45_000;
+  const googleSlot=googleGate(until,()=>limitedHosts.has('news.google.com'));
   let retries = 0;
   // Retry reads only. Parsing, deduplication and database writes run once.
   // A rate limit also stops outstanding retries to the same host this cycle.
@@ -516,7 +518,7 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
       if (failure === 'limited') limitedHosts.add(host);
       if (failure !== 'transient') throw first;
       await new Promise(resolve => setTimeout(resolve, 250 + Math.random() * 250));
-      if (limitedHosts.has(host)) throw first;
+      if (limitedHosts.has(host) || (host==='news.google.com' && await googleSlot())) throw first;
       retries++;
       try {
         return await requestFeed(url, 3_000);
@@ -689,14 +691,14 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
   };
 
   // Limit concurrent reads only. Parsing/storage keeps the existing dedup checks.
-  const googleList = feeds.filter(isGoogle);
-  const until = Date.now()+45_000;
+  const googleList = googleOrder(feeds.filter(isGoogle), Date.now());
   await Promise.all([
     Promise.all(feeds.filter(f => !isGoogle(f)).map(collectFeed)),
-    pool(googleList, 3, async feed => {
-      if (limitedHosts.has('news.google.com') || Date.now() >= until) {
+    pool(googleList, 2, async feed => {
+      const reason=await googleSlot();
+      if (reason) {
         failedFeeds.push(feed);
-        record(googleErrors,limitedHosts.has('news.google.com')?'paused_429':'deadline');
+        record(googleErrors,reason);
         return;
       }
       await collectFeed(feed);

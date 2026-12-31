@@ -91,6 +91,24 @@ function makeWorld(opts: { backend?: MemoryStateBackend; clock?: { t: number }; 
 }
 
 async function main() {
+  await test('Tesla public excerpts stay distinct from a live recheck and never resurrect removed records',async()=>{
+    const {teslaCooldown,reviewedTeslaPages}=await import('./teslaFilings');
+    const {CURATED_PAGES}=await import('./officialPages');
+    const now=Date.parse('2027-01-01T00:00:00Z');
+    const sources=CURATED_PAGES.filter(p=>p.companyId==='tsla').map(p=>({
+      kind:'page' as const,feedName:p.title,feedUrl:p.url,ok:false,error:'HTTP 403',itemsInFeed:1,matchedExisting:0,withBody:0,
+    }));
+    const rows=reviewedTeslaPages(sources,new Set());
+    assert.equal(rows.length,4);
+    assert.ok(rows.every(s=>s.verification?.status==='not_rechecked' && s.spokenAt.value===null));
+    assert.equal(rows.find(s=>s.referenceDate?.value==='2006-08-02')?.roleTitleAtTime,'이사회 멤버');
+    assert.equal(reviewedTeslaPages(sources,new Set(rows.map(s=>s.evidence[0].articleId))).length,0);
+    assert.equal(reviewedTeslaPages(sources.map(r=>({...r,error:'HTTP 410'})),new Set()).length,0);
+    const previous={refreshedAt:new Date(now).toISOString(),sources};
+    const held=teslaCooldown(sources[0].feedUrl,previous,now+3600000);
+    assert.equal(held?.since,previous.refreshedAt);
+    assert.equal(teslaCooldown(sources[0].feedUrl,{refreshedAt:new Date(now+3600000).toISOString(),sources:[{...sources[0],held}]},now+86400000),undefined);
+  });
   // ---------------------------------------------------------------- 기본 부품
   await test('B1 기사 ID = 기존 computeUrlHash와 같은 규칙 (복제본 동일성)', async () => {
     const { computeUrlHash } = await import('../firestore');

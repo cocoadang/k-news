@@ -466,3 +466,32 @@ test('extra clock excludes normal half-hour slots, future, stale and malformed t
   assert.equal(extraSlot(new Date(START).toISOString(),START),undefined);
   assert.equal(extraSlot('invalid',t),undefined);
 });
+
+test('high rolling usage routes long episodes to free Gemini before any credit lookup',async()=>{
+  for(const used of [72,83]){
+    const v=episode(), x=harness([v]);
+    x.deps.publicCaptions={script:async()=>unavailable,direct:async()=>unavailable};
+    x.deps.transcriptApi={limit:91,get:async()=>{throw Error('unexpected trial charge');}};
+    let calls=0;
+    x.deps.geminiVideo={run:async({r})=>{
+      calls++;r.capture.geminiProgress={parts:[]};return {status:'pending'};
+    },summarize:async()=>{throw Error('partial');}};
+    await x.regular();
+    x.state.supadata={mode:'rolling',used,days:{'2026-12-20':used}};
+    x.at(.5);await x.retry();
+    assert.equal(calls,1);
+    assert.equal(x.state.videos[v.id].hold,'gemini_clip_pending');
+    assert.deepEqual(x.calls.billable,[]);
+    assert.equal(x.state.supadata.used,used);
+    assert.equal(x.state.transcriptApi?.ids?.length||0,0);
+  }
+});
+
+test('protected credits skip balance requests and preserve the next provider',async()=>{
+  const x=harness();
+  x.deps.publicCaptions={script:async()=>unavailable,direct:async()=>unavailable};
+  await x.regular();
+  x.state.supadata={mode:'rolling',used:83,days:{'2026-12-20':83}};
+  x.at(3);await x.retry();
+  assert.deepEqual(x.calls.billable,['vidiq.balance']);
+});

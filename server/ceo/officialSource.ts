@@ -1,3 +1,4 @@
+import {teslaCooldown} from './teslaFilings';
 import {TESLA_INDEX, teslaFilings, teslaExhibit} from './teslaEdgar';
 import { ownInterviewQuotes } from './interviewTurns.mjs';
 /**
@@ -413,6 +414,7 @@ export async function loadDiscoveredArticles(o: {
   /** pdf-list 출처: PDF 바이트를 읽어 텍스트로 (허용 호스트만) */
   fetchPdfText?: (url: string, deadline: number) => Promise<string>;
   parseFeed: OfficialSourceDeps['parseFeed']; now: () => number; deadline: number;
+  previousSources?: {sources:FeedReport[]; refreshedAt:string}|null;
   previous?: DiscoveryState; existing: CeoStatement[]; knownUrls?: Set<string>; providers?: DiscoveryProvider[];
 }): Promise<{ articles: SourceArticle[]; reports: FeedReport[]; state: DiscoveryState; removed: string[] }> {
   const now = o.now(); const five = new Date(now); five.setUTCHours(0, 0, 0, 0); five.setUTCFullYear(five.getUTCFullYear() - DISCOVERY_YEARS); // 출처별 범위(p.years)는 아래 반복문에서
@@ -439,6 +441,11 @@ export async function loadDiscoveredArticles(o: {
     const years = p.years ?? DISCOVERY_YEARS;
     const cutoff = new Date(now); cutoff.setUTCHours(0, 0, 0, 0); cutoff.setUTCFullYear(cutoff.getUTCFullYear() - years);
     const report: FeedReport = { feedName: `${p.name} · 최근 ${years}년`, feedUrl: p.index, ok: true, itemsInFeed: 0, matchedExisting: 0, withBody: 0, kind: 'discovery' }; reports.push(report);
+    const cooldown=p.id==='tesla' && teslaCooldown(p.index,o.previousSources,now);
+    if(cooldown){
+      report.ok=false;report.held=cooldown;report.error='HTTP 403';report.itemsInFeed=stream.pending.length;
+      continue;
+    }
     const request = (url: string) => o.fetchText(url, { deadline: Math.min(deadline, o.now() + 6000) });
     // Verified historical sources use the same bounded queue and request cache.
     for (const url of p.seedUrls || []) if (discoveryArticleAllowed(p,url) && !stream.checked[url] && !stream.pending.some(x=>x.url===url)) stream.pending.push({url});
@@ -448,7 +455,9 @@ export async function loadDiscoveredArticles(o: {
       if (o.now() >= deadline) break;
       try {
         const backup = p.id === 'tesla-sec' && url === p.index && o.fetchSecText;
-        const html = await request(url).catch(err => { if (!backup) throw err; return ''; });
+        const useEdgar=backup && (teslaCooldown('https://ir.tesla.com/press',o.previousSources,now) ||
+          reports.some(r=>r.feedUrl==='https://ir.tesla.com/press' && r.error==='HTTP 403'));
+        const html = useEdgar ? '' : await request(url).catch(err => { if (!backup) throw err; return ''; });
         const parsed = parseDiscoveryIndex(p, html, url);
         if (backup && !parsed.articles.length) {
           const json = await backup(TESLA_INDEX, Math.min(deadline, o.now()+6000));
@@ -482,7 +491,8 @@ export async function loadDiscoveredArticles(o: {
     let read = 0;
     // Give each verified interview source one turn within the unchanged company quota.
     const maxReads = p.seedUrls?.some(u => !stream.checked[u]?.ok) ? 1 : DISCOVERY_LIMITS.articlesPerCompany;
-    while (stream.pending.length && read < maxReads && (usedByCompany.get(p.companyId) || 0) < DISCOVERY_LIMITS.articlesPerCompany * (p.companyId === 'tsla' ? 2 : 1) && o.now() < deadline) {
+    const denied=p.id==='tesla' && indexFailed && report.error==='HTTP 403';
+    while (!denied && stream.pending.length && read < maxReads && (usedByCompany.get(p.companyId) || 0) < DISCOVERY_LIMITS.articlesPerCompany * (p.companyId === 'tsla' ? 2 : 1) && o.now() < deadline) {
       const c = stream.pending.shift()!; read++; usedByCompany.set(p.companyId, (usedByCompany.get(p.companyId) || 0) + 1);
       if (o.knownUrls?.has(c.url)) continue;
       try {

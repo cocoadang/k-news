@@ -331,7 +331,7 @@ test('signed video-only recovery keeps the clock, prior trial charge and all oth
     firstSeen:START,recipient:PUBLIC_CHANNEL_ID,capture:{nextAt:START+3*HOUR,transcriptAt:START+HOUR/2,
       scriptFailure:'watch_restricted',directFailure:'watch_restricted'}};
   const ids=[];
-  x.deps.geminiVideo={run:async({r,save,now})=>{ids.push(r.video.id);r.capture.geminiAt=now;await save();return captions;}};
+  x.deps.geminiVideo={summarize:async()=>({status:'ok',message:'검증된 웹 요약'}),run:async({r,save,now})=>{ids.push(r.video.id);r.capture.geminiAt=now;await save();return captions;}};
   x.at(1);
   const run=dispatchId=>createTextRuntime(x.deps).run({retryOnly:true,dispatchId});
   assert.equal((await run(450)).published,1);
@@ -344,4 +344,53 @@ test('signed video-only recovery keeps the clock, prior trial charge and all oth
   assert.equal(x.state.text.lastCaptionRetrySlot,undefined);
   assert.equal(x.calls.telegram,0);
   assert.deepEqual(x.calls.billable,[]);
+});
+
+test('resume Gemini next slot without summarizing partial results or taking extra credits',async()=>{
+  for(const recovered of [false,true]){
+    const v=episode(),x=harness([v]);
+    x.deps.config.vidiqApproved=x.deps.config.supadataApproved=false;
+    x.deps.publicCaptions={script:async()=>unavailable,direct:async()=>unavailable};
+    let calls=0,freeSummaries=0;
+    x.deps.geminiVideo={summarize:async()=>{freeSummaries++;return {status:'ok',message:'검증된 무료 요약'};},run:async({r})=>{
+      if(++calls===1){r.capture.geminiProgress={parts:[segments.slice(0,10)]};return {status:'pending'};}
+      assert.equal(r.capture.geminiProgress.parts.length,1);
+      return captions;
+    }};
+    await x.regular();x.at(3);await x.retry();
+    const r=x.state.videos[v.id];
+    assert.equal(r.hold,'gemini_clip_pending');
+    assert.equal(r.capture.nextAt,START+3.5*HOUR);
+    assert.equal(r.transcript,undefined);assert.deepEqual(x.calls.summary,[]);
+    if(recovered)x.deps.publicCaptions.script=async()=>captions;
+    x.at(3.5);await x.retry();
+    const done=x.state.videos[v.id];
+    assert.equal(done.source.method,recovered?'public_script':'gemini_video');
+    assert.equal(done.capture.geminiProgress,undefined);
+    assert.deepEqual(x.calls.summary,recovered?[v.id]:[]);
+    assert.equal(freeSummaries,recovered?0:1);
+    assert.deepEqual(x.calls.billable,[]);
+    assert.equal(calls,recovered?1:2);
+  }
+});
+
+test('long recovery waits for free checks across restarts and never falls through to paid summary',async()=>{
+  const v=episode(),x=harness([v]);
+  x.deps.config.vidiqApproved=x.deps.config.supadataApproved=false;
+  x.deps.publicCaptions={script:async()=>unavailable,direct:async()=>unavailable};
+  x.deps.geminiVideo={run:async()=>captions,summarize:async({r})=>{
+    if(!r.freeBrief){r.freeBrief={checked:false};return {status:'pending'};}
+    return {status:'ok',message:'검증된 웹 요약'};
+  }};
+  await x.regular();x.at(3);await x.retry();
+  assert.equal(x.state.videos[v.id].stage,'text_summary');
+  const provider=x.deps.geminiVideo;
+  delete x.deps.geminiVideo;x.at(3.5);await x.retry();
+  assert.equal(x.state.videos[v.id].parts,undefined);
+  x.deps.geminiVideo=provider;x.at(4);await x.retry();
+  assert.equal(x.state.videos[v.id].stage,'sent');
+  assert.equal(x.state.videos[v.id].freeBrief,undefined);
+  assert.deepEqual(x.calls.summary,[]);
+  assert.deepEqual(x.calls.billable,[]);
+  assert.equal(x.calls.telegram,0);
 });

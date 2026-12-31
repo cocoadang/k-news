@@ -16,7 +16,7 @@ const holds = new Set([
   'caption_pending', 'metadata_not_verified', 'free_caption_wait', 'caption_retry_scheduled',
   'caption_worker_deadline', 'native_job_pending', 'supadata_quota_or_account', 'native_caption_unavailable',
   'vidiq_quota_or_account', 'vidiq_caption_processing', 'vidiq_caption_unavailable', 'speech_job_pending',
-  'gemini_video_unavailable', 'speech_budget_or_limit', 'speech_unavailable', 'caption_window_elapsed', 'text_budget',
+  'gemini_summary_pending', 'gemini_summary_review', 'gemini_summary_expired', 'gemini_clip_pending', 'gemini_video_unavailable', 'speech_budget_or_limit', 'speech_unavailable', 'caption_window_elapsed', 'text_budget',
   'summary_failed_or_uncertain', 'summary_outcome_unknown', 'caption_not_obtained_within_48h',
 ]);
 const epoch = t => Number.isSafeInteger(t) && t > 0 && t < 8.64e15 - 9 * H ? t : null;
@@ -30,7 +30,7 @@ export function monitorCaptionQueue(youtube, config, now) {
   const counts = {done: 0, active: 0, failed: 0, uiTranscriptPending: 0, uiTranscriptPendingOver6h: 0};
   const captionPipeline = {
     enabled: true, windowHours: 168, lastCaptionRetryAt: epoch(youtube.text?.lastCaptionRetryAt), nextAt: null,
-    automaticPending: 0, uiImported: 0, nativePending: 0, speechPending: 0, nativeCount: 0, vidiqCount: 0, transcriptApiCount: 0, geminiVideoCount: 0, geminiFailures:{},
+    automaticPending: 0, uiImported: 0, nativePending: 0, speechPending: 0, nativeCount: 0, vidiqCount: 0, transcriptApiCount: 0, geminiVideoCount: 0, geminiPending: 0, geminiSummaryPending: 0, geminiCompletedClips: 0, geminiFailures:{},
     trialBudget: trialBudget(youtube.transcriptApi,config.transcriptTrialLimit),
     lastPublicFailures: {script:{},direct:{}}, freeChecks:0, manualReviewIds:[], uiRecoveryIds:[],
     reviewedCount: 0, publicFailures: {script:{},direct:{}},
@@ -91,7 +91,12 @@ export function monitorCaptionQueue(youtube, config, now) {
     }
     captionPipeline.nativeCount += count(r.capture?.nativeCount);
     if (r.capture?.transcriptAt) captionPipeline.transcriptApiCount++;
-    if (r.capture?.geminiAt) captionPipeline.geminiVideoCount++;
+    if (r.capture?.geminiAt || r.capture?.geminiProgress) captionPipeline.geminiVideoCount++;
+    if (stage==='text_summary' && r.freeBrief) captionPipeline.geminiSummaryPending++;
+    if (stage==='text_waiting' && r.capture?.geminiProgress) {
+      captionPipeline.geminiPending++;
+      captionPipeline.geminiCompletedClips+=count(r.capture.geminiProgress.parts?.length);
+    }
     const cause=r.capture?.geminiFailure;
     if (['identity','billing_check','billing_not_free','key_access','key_mismatch','quota','busy','transport','rejected','invalid_output'].includes(cause)) add(captionPipeline.geminiFailures,[cause]);
     captionPipeline.vidiqCount += count(r.capture?.vidiqCount);

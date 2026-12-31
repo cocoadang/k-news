@@ -60,7 +60,7 @@ export function captionDue(r,now,backfill=false){
 }
 
 export function queueOrder(a,b,now=0){
-  const rank=r=>r.speech?.status==='pending'||r.capture?.jobId?0:r.stage==='text_summary'?1:
+  const rank=r=>r.speech?.status==='pending'||r.capture?.jobId?0:r.stage==='text_summary'||r.capture?.geminiProgress?1:
     Number.isFinite(r.firstSeen)&&now-r.firstSeen>=6*H?2:3;
   return rank(a)-rank(b) || (a.capture?.lastAt||0)-(b.capture?.lastAt||0) ||
     (b.video?.publishedAt||0)-(a.video?.publishedAt||0);
@@ -119,7 +119,7 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
     r.source={method,pipeline:1,verifiedAt:now,videoId:v.id,channelId:v.channelId,
       durationSeconds:v.durationSeconds,sha256:digest(t)};
     r.stage='text_summary';a.lastAt=now;
-    delete r.hold;delete a.nextAt;delete a.jobId;delete r.captionFailure;
+    delete a.geminiProgress;delete r.hold;delete a.nextAt;delete a.jobId;delete r.captionFailure;
     return true;
   };
 
@@ -128,7 +128,7 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
   if(videoOnly){
     if(!room(72000))return;
     const result=await tryGemini({s,r,now,save,geminiVideo});
-    if(accept('gemini_video',result))r.webOnly=true;
+    if(accept('gemini_video',result)||result?.status==='pending')r.webOnly=true;
     return save();
   }
   if(a.jobId){
@@ -164,6 +164,18 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
       const result=await tryTranscriptApi({s,r,now,save,transcriptApi});
       if(accept('transcript_api',result))return save();
       return retry('free_caption_wait');
+    }
+    // Continue a validated series after public checks without spending other
+    // credits on the same work. If the free service is blocked, preserve the
+    // normal fallback schedule. Never start two clips in one worker.
+    const continuing=!!a.geminiProgress && !!geminiVideo?.run;
+    if(continuing){
+      if(!room(72000))return retry('caption_worker_deadline',true);
+      const result=await tryGemini({s,r,now,save,geminiVideo});
+      if(accept('gemini_video',result))return save();
+      if(result?.status==='pending')return retry('gemini_clip_pending',true);
+      if(a.geminiProgress && s.freeVideoBudget?.calls?.some(x=>now-x.at<90000))
+        return retry('gemini_clip_pending',true);
     }
     const trial=trialBudget(s.transcriptApi,transcriptApi?.limit);
     // At the first retry give renewable quotas first refusal. Keep the original
@@ -249,9 +261,10 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
       if(accept('transcript_api',result))return save();
     }
     if(age<3*H)return retry(reason);
-    if(geminiVideo && !a.geminiAt && room(72000)){
+    if(!continuing && geminiVideo && !a.geminiAt && room(72000)){
       const result=await tryGemini({s,r,now,save,geminiVideo});
       if(accept('gemini_video',result))return save();
+      if(result?.status==='pending')return retry('gemini_clip_pending',true);
       if(result)reason='gemini_video_unavailable';
     }
     if(age<6*H||!speech||!c.speech?.enabled||r.speech)return retry(reason);

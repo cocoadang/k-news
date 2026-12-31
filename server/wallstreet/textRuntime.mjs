@@ -161,6 +161,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
            old.parts || old.publication || old.telegramParts))throw Error('import_provenance');
         const transcript=copied?parseCopiedTranscript(text,verifiedVideo):parseUiTranscript(text.replace(/\r\n/g,'\n'),verifiedVideo);
         if(usesUiCaptions&&(transcript.length<20||transcript[0].start>90||transcript.at(-1).start<verifiedVideo.durationSeconds-90))throw Error('incomplete_transcript');
+        delete old?.capture?.geminiProgress;
         s.videos[videoId]={video:verifiedVideo,programmes,recipient:c.recipient,stage:'text_summary',transcript,
           ...(copied?{webOnly:true,...(old.capture?{capture:old.capture}:{})}:{}),
           source:{...(copied?{method:'youtube_ui',videoId}:provenance),importedAt:now,sha256:hash(text)},firstSeen:old?.firstSeen||now};
@@ -379,6 +380,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           if(unified){
             if(r.stage==='text_waiting'){
               if(Number.isFinite(r.video.publishedAt)&&now-r.video.publishedAt>7*86400000){
+                delete r.capture?.geminiProgress;
                 r.stage='text_caption_expired';r.hold='caption_window_elapsed';continue;
               }
               if(!captionDue(r,now,backfill)||captures>=4||deadlineAt-clock()<40000)continue;
@@ -462,7 +464,29 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           if(r.source?.pipeline&&!verifiedCaptionSource(r))continue;
           if(usesUiCaptions&&r.source?.method!=='youtube_ui'&&!verifiedDanteSource(r)&&!verifiedCaptionSource(r))continue;
           const automaticRetry=summaryRetryEligible(r,c,now);
-          if(r.stage==='text_summary'||automaticRetry){
+          // Long Gemini recoveries never fall through to a paid summarizer.
+          // The draft, counter-evidence and audit each use a later free slot.
+          if(r.source?.method==='gemini_video' && r.video.durationSeconds>720 && (r.stage==='text_summary'||automaticRetry)){
+            if(!verifiedCaptionSource(r)||!r.transcript?.length||!geminiVideo?.summarize||
+               c.summaryApproved!==true||c.combinedTokenCapVerified!==true||automaticRetry||
+               deadlineAt-clock()<72000 || (retryOnly&&summaries>=3))continue;
+            if(now-r.firstSeen>7*86400000){
+              delete r.freeBrief;r.stage='text_review_required';r.hold='gemini_summary_expired';await save();continue;
+            }
+            const before=s.freeVideoBudget?.calls?.at(-1)?.at;
+            const result=await geminiVideo.summarize({s,r,now,save});
+            if(s.freeVideoBudget?.calls?.at(-1)?.at!==before)summaries++;
+            if(result.status==='pending'){
+              r.hold='gemini_summary_pending';await save();continue;
+            }
+            delete r.freeBrief;
+            if(result.status!=='ok'){
+              r.stage='text_review_required';r.hold='gemini_summary_review';await save();continue;
+            }
+            r.webOnly=true;
+            r.parts=splitMessage(result.message).map(text=>({text,hash:hash(text),status:'pending'}));
+            r.stage='text_delivery';newlyPublished++;
+          }else if(r.stage==='text_summary'||automaticRetry){
             // Count attempted generations, including failures. Each one still
             // reserves its full ceiling against both budgets before any call.
             if(retryOnly&&(summaries>=3||deadlineAt-clock()<90000))continue;

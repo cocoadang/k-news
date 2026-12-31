@@ -21,6 +21,9 @@ export const wallstreetConfig=Object.freeze({enabled,intervalMs:null,activatedAt
   automaticSummaryRetries:false,
   automaticSummaryRetryOnce:true,
   captionPipeline:enabled,
+  // One bounded recovery of the Dec 31 queue, only from a signed manual dispatch.
+  captionBackfill:Object.freeze({until:Date.parse('2026-12-31T23:59:59+09:00'),
+    ids:Object.freeze(["zvZqO9eoW4c","NunwdnC4ZPw","UbAxHFhMPIU","FNt9AcBoOw4","oBm9hqyO7Ck","bVQFczmpVOU","BIQteRNG-NY","uAZCZwilt1o","CpeLKIy3dPA","6H6DnoRbNEA"])}),
   speech:Object.freeze({enabled,rollingCredits:40,dailyJobs:1}),
   fastLaneEnabled:process.env.KNEWS_YOUTUBE_FAST_LANE_ENABLED==='true',
   fastPilotEndsAt:parseFastPilotDeadline(process.env.KNEWS_YOUTUBE_FAST_PILOT_ENDS_AT_MS),

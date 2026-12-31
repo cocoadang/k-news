@@ -138,7 +138,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         return {status:'imported'};
       });
     },
-    async run({manualRunId,fastLane=false,retryOnly=false,scheduledSlotAt}={}){if(fastLane&&(c.fastLaneEnabled!==true||manualRunId))return {status:'fast_lane_disabled'};if(fastLane&&!canStartFastPilot(c.fastPilotEndsAt,clock()))return {status:'fast_pilot_window_closed'};if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
+    async run({manualRunId,fastLane=false,retryOnly=false,scheduledSlotAt,dispatchId}={}){if(fastLane&&(c.fastLaneEnabled!==true||manualRunId))return {status:'fast_lane_disabled'};if(fastLane&&!canStartFastPilot(c.fastPilotEndsAt,clock()))return {status:'fast_pilot_window_closed'};if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
       const unified=c.captionPipeline===true&&!fastLane;
       if(retryOnly&&(!unified||manualRunId))return {status:'caption_retry_disabled'};
       return store.exclusive(async(s,save,{recoveredLock=false}={})=>{const now=clock();s.text ||= {coverage:{}};s.text.coverage ||= {};
@@ -152,11 +152,21 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           manualRunId||fastLane))return {status:'scheduled_slot_expired'};
         const effectiveSlotAt=scheduledSlotAt??now;
         const retrySlot=Math.floor(effectiveSlotAt/1800000);
-        if(retryOnly&&Number.isFinite(s.text.lastCaptionRetrySlot)&&s.text.lastCaptionRetrySlot>=retrySlot)return {status:'caption_retry_duplicate'};
+        // Only a signed GitHub workflow can supply a dispatch number. The
+        // short-lived allowlist cannot claim or clear a scheduler slot.
+        const backfill=retryOnly&&scheduledSlotAt===undefined&&Number.isSafeInteger(dispatchId)&&dispatchId>0&&
+          now<c.captionBackfill?.until&&Array.isArray(c.captionBackfill.ids);
+        if(backfill && dispatchId<=(s.text.lastBackfillDispatch??0))return {status:'caption_retry_duplicate'};
+        if(!backfill&&retryOnly&&Number.isFinite(s.text.lastCaptionRetrySlot)&&s.text.lastCaptionRetrySlot>=retrySlot)return {status:'caption_retry_duplicate'};
         const active=r=>r.recipient===c.recipient&&r.video?.id&&!c.excludedVideoIds?.includes(r.video.id)&&
           !reviewedVideoIds.includes(r.video.id)&&!r.programmes?.some(p=>c.disabledProgrammes?.includes(p));
-        const dueForRetry=r=>active(r)&&(captionDue(r,now)||r.stage==='text_summary'||summaryRetryEligible(r,c,now));
-        if(retryOnly){
+        const dueForRetry=r=>active(r)&&(!backfill||c.captionBackfill.ids.includes(r.video.id))&&
+          (captionDue(r,now,backfill)||r.stage==='text_summary'||summaryRetryEligible(r,c,now));
+        if(backfill){
+          if(!recoveredLock&&!Object.values(s.videos).some(dueForRetry))return {status:'caption_retry_idle'};
+          s.text.lastBackfillDispatch=dispatchId;
+          await save();
+        }else if(retryOnly){
           const pollPending=c.ceoVideo?.enabled&&supadata&&hasPendingCeoCaptionJob(s);
           const ceoDue=ceoPublicCaptions&&ceoFreeDue(s,c,now,ceoDiscovery);
           if(!recoveredLock&&!pollPending&&!ceoDue&&!Object.values(s.videos).some(dueForRetry))return {status:'caption_retry_idle'};
@@ -340,10 +350,10 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
               if(Number.isFinite(r.video.publishedAt)&&now-r.video.publishedAt>7*86400000){
                 r.stage='text_caption_expired';r.hold='caption_window_elapsed';continue;
               }
-              if(!captionDue(r,now)||captures>=4||deadlineAt-clock()<40000)continue;
+              if(!captionDue(r,now,backfill)||captures>=4||deadlineAt-clock()<40000)continue;
               if(!verifyDiscoveredVideo||!summarizer||!c.summaryApproved||!c.combinedTokenCapVerified)continue;
               captures++;
-              await collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVideo,publicCaptions,transcriptApi,supadata,captions,geminiVideo,speech,deadlineAt});
+              await collectCaptions({r,s,c,now,clock,save,backfill,verifyDiscoveredVideo,publicCaptions,transcriptApi,supadata,captions,geminiVideo,speech,deadlineAt});
               if(r.stage!=='text_summary')continue;
             }
           }else{
@@ -422,7 +432,9 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           if(usesUiCaptions&&r.source?.method!=='youtube_ui'&&!verifiedDanteSource(r)&&!verifiedCaptionSource(r))continue;
           const automaticRetry=summaryRetryEligible(r,c,now);
           if(r.stage==='text_summary'||automaticRetry){
-            if(retryOnly&&(summaries>=1||deadlineAt-clock()<90000))continue;
+            // Count attempted generations, including failures. Each one still
+            // reserves its full ceiling against both budgets before any call.
+            if(retryOnly&&(summaries>=3||deadlineAt-clock()<90000))continue;
             if(c.summaryApproved!==true||!summarizer||c.combinedTokenCapVerified!==true){r.hold='text_summary_approval_or_verified_cap_required';continue;}
             for(const k of ['summaryReservationMicros','dailySummaryMicros','monthlySummaryMicros'])if(!Number.isSafeInteger(c[k])||c[k]<=0)throw Error('text_budget_required');
             const videoLimit=summaryReservation(c,r.transcript);
@@ -437,6 +449,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
                 account(result?.validationJournal);
                 const message=c.summaryProtocol==='evidence_ids_v1'?renderGroundedBrief(r.video,result):renderBrief(r.video,r.transcript,result);
                 r.summaryCandidate=result;
+                if(backfill)r.webOnly=true;
                 r.parts=splitMessage(message).map(text=>({text,hash:hash(text),status:'pending'}));r.stage='text_delivery';
               }catch(error){account(error?.candidate);if(error?.candidate)r.summaryCandidate=error.candidate;else delete r.summaryCandidate;r.summaryFailure=/^[a-z_]{1,60}$/.test(error?.message||'')?error.message:'unclassified';r.summaryFailedAt=now;r.summaryFixVersion=SUMMARY_FIX_VERSION;r.stage='text_review_required';r.hold='summary_failed_or_uncertain';}
               if(r.summaryAutoRetry)r.summaryAutoRetry.status=r.stage==='text_delivery'?'recovered':'review_required';
@@ -487,7 +500,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
           }if(r.telegramParts.every(p=>p.status==='sent')){for(const p of r.parts)p.status='sent';r.stage='sent';await save();}
         }
         if(retryOnly){
-          if(ceoPublicCaptions && deadlineAt-clock()>50000 && !recoveredLock){
+          if(!backfill && ceoPublicCaptions && deadlineAt-clock()>50000 && !recoveredLock){
             await collectCeoPublic({s,c,now,save,discovery:ceoDiscovery,captions:ceoPublicCaptions,transcriptApi});
           }
           await save();

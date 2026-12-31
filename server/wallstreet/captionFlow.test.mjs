@@ -184,7 +184,7 @@ test('uncertain Supadata and vidIQ calls are never replayed after restart; free 
   assert.equal(publicSummaryLibrary(x.state).videos[0].id,v.id);
 });
 
-test('one retry slot caps due caption work at four and generation at one, even after restart',async()=>{
+test('one retry slot caps due caption work at four and generation at three, even after restart',async()=>{
   const videos=Array.from({length:6},(_,i)=>episode('economyreader',i));
   const x=harness(videos);
   for (const v of videos) x.state.videos[v.id]={video:v,programmes:['economyreader'],stage:'text_waiting',
@@ -195,13 +195,54 @@ test('one retry slot caps due caption work at four and generation at one, even a
   assert.equal(x.calls.ceo,0);
   assert.equal(x.calls.telegram,0);
   assert.equal(x.calls.script.length,4);
-  assert.equal(x.calls.summary.length,1);
+  assert.equal(x.calls.summary.length,3);
   assert.equal(Object.values(x.state.videos).filter(r=>r.transcript).length,4);
   for(let k=2;k<=7;k++){x.at(k/2);await x.retry();}
   assert.equal(x.calls.script.length,6);
   assert.equal(x.calls.summary.length,6);
   assert.equal(new Set(x.calls.summary).size,6);
   assert.equal(publicSummaryLibrary(x.state).videos.length,6);
+});
+
+test('manual queue drains across signed dispatches without advancing the scheduler or spending twice',async()=>{
+  const videos=Array.from({length:6},(_,i)=>episode('economyreader',i));
+  const x=harness(videos);
+  const ids=videos.slice(0,5).map(v=>v.id);
+  x.deps.config.captionBackfill={until:START+12*HOUR,ids};
+  for(const v of videos)x.state.videos[v.id]={video:v,programmes:['economyreader'],stage:'text_waiting',
+    firstSeen:START,recipient:PUBLIC_CHANNEL_ID,capture:{nextAt:START+6*HOUR}};
+  x.deps.publicCaptions={script:async()=>unavailable,direct:async()=>unavailable};
+  const pulls=[];
+  x.deps.transcriptApi={limit:91,get:async v=>{pulls.push(v.id);return captions;}};
+  x.at(1);
+  const run=dispatchId=>createTextRuntime(x.deps).run({retryOnly:true,dispatchId});
+  assert.equal((await x.retry()).status,'caption_retry_idle');
+  const first=await run(71);
+  assert.equal(first.captures,4);
+  assert.equal(first.published,3);
+  assert.equal((await run(71)).status,'caption_retry_duplicate');
+  assert.equal((await run(72)).published,2);
+  assert.equal((await run(73)).status,'caption_retry_idle');
+  assert.deepEqual(pulls,ids);
+  assert.equal(x.state.text.lastCaptionRetrySlot,undefined);
+  assert.equal(x.calls.telegram,0);
+  assert.equal(x.calls.ceo,0);
+  assert.equal(x.calls.discovery,0);
+  assert.deepEqual(x.calls.billable,[]);
+  assert.ok(ids.every(id=>x.state.videos[id].webOnly));
+  assert.equal(x.state.videos[videos[5].id].stage,'text_waiting');
+});
+
+test('retry stops at the smaller remaining budget and does not begin a short-deadline call',async()=>{
+  for(const guard of ['dailySummaryMicros','monthlySummaryMicros','deadline']){
+    const videos=Array.from({length:3},(_,i)=>episode('economyreader',i)),x=harness(videos);
+    for(const v of videos)x.state.videos[v.id]={video:v,programmes:['economyreader'],stage:'text_waiting',firstSeen:START,recipient:PUBLIC_CHANNEL_ID};
+    if(guard==='deadline')x.deps.summarizer.summarize=async({video})=>{x.calls.summary.push(video.id);x.at(.52);return result;};
+    else x.deps.config[guard]=150;
+    x.at(.5);await x.retry();
+    assert.equal(x.calls.summary.length,1,guard);
+    assert.deepEqual(Object.values(x.state.budgets),[100,100]);
+  }
 });
 
 test('six-hour normal run reconciles after first morning pass, holds ambiguous IDs and deduplicates published rows',async()=>{

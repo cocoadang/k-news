@@ -15,6 +15,12 @@ test('only the manually dispatched signed production retry workflow can claim a 
   const check=async changes=>validRetryClock('Bearer '+await new SignJWT({...claims,...changes})
     .setProtectedHeader({alg:'RS256'}).sign(privateKey),publicKey);
   assert.equal(await check({}),true);
+  const signed=async p=>'Bearer '+await new SignJWT({...claims,run_id:'54213765000',...p})
+    .setProtectedHeader({alg:'RS256'}).sign(privateKey);
+  const ids=[];
+  await validRetryClock(await signed({repository_id:'2'}),publicKey,id=>ids.push(id));
+  await validRetryClock(await signed({}),publicKey,id=>ids.push(id));
+  assert.deepEqual(ids,[54213765000]);
   assert.equal(await check({event_name:'schedule'}),false);
   for(const change of [{event_name:'pull_request'},{repository_id:'2'},{repository_owner_id:'3'},
     {repository:'other/k-news'},{ref:'refs/heads/other'},{workflow_ref:'other'},{job_workflow_ref:'other'},

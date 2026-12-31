@@ -41,10 +41,12 @@ export function effectiveCaptionNextAt(r){
   return a.lastAt+60000<finalSlot?finalSlot:null;
 }
 
-export function captionDue(r,now){
+export function captionDue(r,now,backfill=false){
   if(r.stage!=='text_waiting'||r.parts||r.publication||r.transcript||r.source||r.telegramParts||
     !Number.isFinite(r.firstSeen)||r.firstSeen>now||!Number.isFinite(r.video?.publishedAt)||
     r.video.publishedAt>now||now-r.video.publishedAt>WINDOW)return false;
+  if(backfill)return now-r.firstSeen>=SLOT && !r.capture?.backfillAt &&
+    !r.capture?.transcriptAt && !r.capture?.jobId && r.speech?.status!=='pending';
   if(!r.capture?.nextAt)return true;
   const next=effectiveCaptionNextAt(r);
   return next!==null&&now+60000>=next;
@@ -58,15 +60,22 @@ export function queueOrder(a,b){
 
 // The slot's actual start time varies by a few seconds. Anchor retries to first detection.
 // A provider can run at most once per video unless non-billing was positively verified.
-export async function collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVideo,publicCaptions,transcriptApi,supadata,captions,geminiVideo,speech,deadlineAt}){
-  if(!captionDue(r,now)||c.excludedVideoIds?.includes(r.video.id)||
+export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verifyDiscoveredVideo,publicCaptions,transcriptApi,supadata,captions,geminiVideo,speech,deadlineAt}){
+  if(!captionDue(r,now,backfill)||c.excludedVideoIds?.includes(r.video.id)||
      r.programmes?.some(id=>c.disabledProgrammes?.includes(id)))return;
   const a=r.capture??={};
+  if(backfill){
+    if(!transcriptApi||s.transcriptApi?.pauseUntil>now||s.transcriptApi?.ids?.length>=transcriptApi.limit)return;
+    // One early check only. Preserve pending jobs and the normal retry schedule.
+    a.backfillAt=now;
+    await save();
+  }
   const age=now-r.firstSeen+60000;
   const room=ms=>deadlineAt-clock()>ms;
   let dailyHold=false;
   const retry=async(reason,soon=false)=>{
     a.lastAt=now;
+    if(backfill){ r.hold=reason; await save(); return; }
     const next=delays.find(d=>d>age);
     // Poll accepted jobs in the following slot even if the previous clock arrived late.
     a.nextAt=soon?(Math.floor(now/SLOT)+1)*SLOT:next?r.firstSeen+next:now+24*H;
@@ -127,6 +136,7 @@ export async function collectCaptions({r,s,c,now,clock,save,verifyDiscoveredVide
       const result=await tryTranscriptApi({s,r,now,save,transcriptApi});
       if(accept('transcript_api',result))return save();
     }
+    if(backfill)return retry('free_caption_wait');
     // A late scheduled retry must not turn a single 429 into a 24-hour wait.
     // Retry only the free paths more frequently, closing the loop after two checks.
     if(a.directFailure==='public_rate_limited' && age>=H && (a.rateRetries||0)<2 && now+SLOT<v.publishedAt+WINDOW){

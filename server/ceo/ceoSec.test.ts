@@ -7,7 +7,7 @@
 import assert from 'node:assert';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { CURATED_SEC_EXHIBITS, CuratedSecExhibit, extractSecQuotes, PC_TODO, SEC_USER_AGENT, secArticle, secReady } from './secExhibits';
+import { CURATED_SEC_EXHIBITS, CuratedSecExhibit, extractSecQuotes, trailerDigest, PC_TODO, SEC_USER_AGENT, secArticle, secReady } from './secExhibits';
 import { CURATED_PAGES, CuratedPage, extractPageQuotes, pageArticle } from './officialPages';
 import { CURATED_TRANSCRIPTS } from './transcripts';
 import { htmlToText } from './htmlText';
@@ -247,6 +247,18 @@ async function main() {
     assert.strictEqual(a.images.length + b.images.length, 7);
     assert.ok(a.topicId === b.topicId, 'same topic group (no stance-change claim)');
     assert.ok(!JSON.stringify(CURATED_SEC_EXHIBITS).includes(PC_TODO));
+  });
+
+  await test('Only the precise SEC trailer is recognized for diagnostics, without authorizing a new digest',()=>{
+    const end='</BODY>\n</HTML>\n</TEXT>\n</DOCUMENT>\n';
+    const source=(path:string)=>'<script type="text/javascript"  src="/'+path+'"></script>';
+    const one=bytesOf('body'+source('test/123456789')+end);
+    const two=bytesOf('body'+source('test/321654987')+end);
+    assert.strictEqual(trailerDigest(one),sha(bytesOf('body'+end)));
+    assert.strictEqual(trailerDigest(two),trailerDigest(one));
+    assert.notStrictEqual(trailerDigest(bytesOf('Body'+source('test/321654987')+end)),trailerDigest(one));
+    assert.strictEqual(trailerDigest(bytesOf('body'+source('test/123456789')+end+'more')),undefined);
+    assert.strictEqual(secArticle(CURATED_SEC_EXHIBITS[0],two).ok,false);
   });
 
   await test('S10 reviewedRawVariants 합성 회귀: 원본 통과, 추가 허용본 통과, 크기·해시 다른 항목 혼합 거부, 허용되지 않은 1바이트 변조 거부, 허용 해시여도 화자·날짜·Exhibit 검증 계속 작동', async () => {

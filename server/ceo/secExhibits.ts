@@ -183,12 +183,15 @@ function trailerOnly(e:CuratedSecExhibit,bytes:Uint8Array){
     'sec-fwp-cfointerview-exb':'9857e8d61ad6a27a47447ffe4fcde621767db178819ada33ff4c99827ab3783b',
     'sec-eu-interviewtranscript06-exb':'71315429d9f70ccedf42147ce3cec180bf2fc1b44b8de85d3de3444ca69190d1',
   };
-  if(!known[e.secId])return false;
+  return !!known[e.secId] && trailerDigest(bytes)===known[e.secId];
+}
+
+export function trailerDigest(bytes:Uint8Array){
   const tail=Buffer.from(bytes.subarray(-512)).toString('latin1');
-  const match=/<script type="text\/javascript" src="\/[A-Za-z0-9_/-]{10,300}"><\/script>(?=<\/BODY>\n<\/HTML>\n<\/TEXT>\n<\/DOCUMENT>\n$)/.exec(tail);
-  if(!match)return false;
+  const match=/<script type="text\/javascript" {1,2}src="\/[A-Za-z0-9_/-]{10,300}"><\/script>(?=<\/BODY>\n<\/HTML>\n<\/TEXT>\n<\/DOCUMENT>\n$)/.exec(tail);
+  if(!match)return undefined;
   const pos=bytes.length-tail.length+match.index;
-  return crypto.createHash('sha256').update(bytes.subarray(0,pos)).update(bytes.subarray(pos+match[0].length)).digest('hex')===known[e.secId];
+  return crypto.createHash('sha256').update(bytes.subarray(0,pos)).update(bytes.subarray(pos+match[0].length)).digest('hex');
 }
 
 export type SecArticleResult = { ok: true; article: SourceArticle; sha256: string } | { ok: false; reason: string; sha256?: string };

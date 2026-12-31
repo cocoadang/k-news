@@ -92,12 +92,20 @@ export function serveBuiltApp(app: express.Express, distPath: string) {
 
 export interface PackedJson { at: number; json: Buffer; br: Buffer; gz: Buffer; etag: string }
 
-/** JSON을 한 번 직렬화하고 br·gzip 압축본까지 미리 만들어 둠 */
+/** Prepare only encodings requested by clients. */
 export function packJson(body: unknown, at = Date.now()): PackedJson {
   const json = Buffer.from(JSON.stringify(body));
   // A weak validator covers equivalent JSON across identity/br/gzip encodings.
   const etag = `W/"${createHash('sha256').update(json).digest('base64url')}"`;
-  return { at, json, etag, br: brotliCompressSync(json, { params: { [constants.BROTLI_PARAM_QUALITY]: 5, [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT } }), gz: gzipSync(json, { level: 6 }) };
+  // A conditional GET or a projection only needs the validator or raw JSON.
+  // Do not block either one on compression for two different clients.
+  let br: Buffer | undefined, gz: Buffer | undefined;
+  return { at, json, etag,
+    get br() { return br ??= brotliCompressSync(json, { params: {
+      [constants.BROTLI_PARAM_QUALITY]: 5, [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_TEXT,
+    } }); },
+    get gz() { return gz ??= gzipSync(json, { level: 6 }); },
+  };
 }
 
 /** 미리 압축한 JSON 보내기(요청마다 수 MB 직렬화·압축을 반복하지 않음) */
@@ -125,7 +133,18 @@ export function sendPacked(req: express.Request, res: express.Response, p: Packe
 export function packedCache(build: () => Promise<unknown>, ttlMs: number, now: () => number = Date.now) {
   let cur: PackedJson | null = null;
   let building: Promise<PackedJson> | null = null;
-  const rebuild = () => (building ||= build().then(body => (cur = packJson(body, now()))).finally(() => { building = null; }));
+  let generation = 0;
+  const rebuild = () => {
+    if (building) return building;
+    const started = generation;
+    const pending = build().then(body => {
+      const next = packJson(body, now());
+      // An invalidation during a read must not restore the previous snapshot.
+      if (started === generation) cur = next;
+      return next;
+    }).finally(() => { if (building === pending) building = null; });
+    return building = pending;
+  };
   return {
     async get(): Promise<{ packed: PackedJson; hit: boolean }> {
       const age = cur ? now() - cur.at : Infinity;
@@ -136,7 +155,7 @@ export function packedCache(build: () => Promise<unknown>, ttlMs: number, now: (
     },
     /** 관리자 작업 직후: 캐시를 버리고 바로 새로 만듦 */
     async fresh(): Promise<PackedJson> { if (building) await building.catch(() => null); cur = null; return rebuild(); },
-    invalidate() { cur = null; },
+    invalidate() { generation++; cur = null; building = null; },
   };
 }
 

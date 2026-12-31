@@ -1,3 +1,4 @@
+import {publicRead} from '../publicRead';
 import { shortProfileName } from './shortProfileName';
 import {useEffect,useMemo,useState} from 'react';
 import {DetailDialog} from './DetailDialog';
@@ -44,6 +45,19 @@ const programmeProfiles: Readonly<Record<string, string>> = {
   crypto: 'sampro',
   ...Object.fromEntries(INVESTING_CHANNELS.map(channel => [channel.id, channel.id])),
 };
+const readVideos = publicRead(async signal => {
+  return fetch('/api/youtube/summaries',{credentials:'omit',signal}).then(async r=>{
+      if(!r.ok)throw Error('read_failed');
+      const body = await r.json();
+      const rows: unknown = body?.videos;
+      if(!Array.isArray(rows)||!rows.every(isPublished))throw Error('invalid_response');
+      const published: Video[] = rows;
+      if(new Set(published.map(v=>v.id)).size!==published.length)throw Error('invalid_response');
+      lastPublished={videos:published,verifiedAt:Date.now()};
+      return published;
+    });
+},30_000);
+
 export function YoutubeMenu({ linkedVideoId, onCloseLinkedVideo }: {
   linkedVideoId: string | null;
   onCloseLinkedVideo: () => void;
@@ -64,22 +78,13 @@ export function YoutubeMenu({ linkedVideoId, onCloseLinkedVideo }: {
     }
   };
   useEffect(()=>{
-    const controller=new AbortController();
     let active=true;
-    const timeout=window.setTimeout(()=>controller.abort(),10000);
-    fetch('/api/youtube/summaries',{credentials:'omit',signal:controller.signal}).then(async r=>{
-      if(!r.ok)throw Error('read_failed');
-      const body = await r.json();
-      const rows: unknown = body?.videos;
-      if(!Array.isArray(rows)||!rows.every(isPublished))throw Error('invalid_response');
-      const published: Video[] = rows;
-      if(new Set(published.map(v=>v.id)).size!==published.length)throw Error('invalid_response');
-      if(!active || controller.signal.aborted)return;
-      lastPublished={videos:published,verifiedAt:Date.now()};
+    readVideos().then(published=>{
+      if(!active)return;
       setVideos(published);
       setStatus('ready');
-    }).catch(()=>{if(active)setStatus('error');}).finally(()=>window.clearTimeout(timeout));
-    return ()=>{active=false;window.clearTimeout(timeout);controller.abort();};
+    }).catch(()=>{if(active)setStatus('error');});
+    return ()=>{active=false;};
   },[]);
   const activeVideoId = linkedVideoId ?? selected;
   const video = videos.find(row => row.id === activeVideoId);

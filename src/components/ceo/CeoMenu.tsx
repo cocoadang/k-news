@@ -1,12 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import type { CeoApiResponse } from '../../ceo/types';
 import { fetchCeoDataset } from '../../ceo/dataSource';
+import { publicRead } from '../../publicRead';
 import { CeoTimeline } from './timeline/CeoTimelineCandidate';
 import { useVideoOutlooks } from './timeline/videoOutlookFeed';
 import { useLang } from '../../i18n';
 
 type PublicCeoView = Pick<CeoApiResponse, 'dataset' | 'status'>;
 let lastPublicDataset: { view: PublicCeoView; fetchedAt: number } | undefined;
+const readDataset = publicRead(async signal => {
+  const { dataset, status } = await fetchCeoDataset(signal);
+  const view = { dataset, status };
+  lastPublicDataset = dataset && status !== 'not_loaded' ? { view, fetchedAt: Date.now() } : undefined;
+  return view;
+}, 30_000, view => !!view.dataset && view.status !== 'not_loaded');
 
 export function useCeoPublicView() {
   const [view, setView] = useState<PublicCeoView | null>(() => lastPublicDataset
@@ -18,10 +25,8 @@ export function useCeoPublicView() {
     const request = ++seq.current;
     setFailed(false);
     try {
-      const { dataset, status } = await fetchCeoDataset();
+      const publicView = await readDataset();
       if (request !== seq.current) return;
-      const publicView = { dataset, status };
-      if (dataset && status !== 'not_loaded') lastPublicDataset = { view: publicView, fetchedAt: Date.now() };
       setView(publicView);
     } catch {
       if (request === seq.current) setFailed(true);

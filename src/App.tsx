@@ -1,4 +1,5 @@
 import { startVisiblePolling } from './screenPolling';
+import { publicRead } from './publicRead';
 import React, { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef, type MouseEvent } from 'react';
 import { Header } from './components/Header';
 import { FilterBar } from './components/FilterBar';
@@ -166,17 +167,18 @@ export default function App() {
   }, [mainView, searchAnchor]);
 
   const fetchEvents = useCallback(async () => {
-    const data = await fetchPublicList<NewsEvent>('/api/events');
+    const data = await readNews().catch(() => null);
     if (data) setEvents(data);
   }, []);
 
   useEffect(() => {
     let mounted = true;
-    void fetchPublicList<CompanyProfile>('/api/companies').then(companies => {
+    if (mainView !== 'news') return;
+    void readCompanies().catch(() => null).then(companies => {
       if (mounted && companies) setCompanies(companies);
     });
     return () => { mounted = false; };
-  }, []);
+  }, [mainView]);
 
   useEffect(() => {
     if (mainView !== 'news') return;
@@ -246,9 +248,12 @@ export default function App() {
   );
 }
 
-async function fetchPublicList<T>(url: '/api/events' | '/api/companies'): Promise<T[] | null> {
+const readNews = publicRead(signal => fetchPublicList<NewsEvent>('/api/events', signal), 15_000, value => Array.isArray(value));
+const readCompanies = publicRead(signal => fetchPublicList<CompanyProfile>('/api/companies', signal), 60_000, value => Array.isArray(value));
+
+async function fetchPublicList<T>(url: '/api/events' | '/api/companies', signal: AbortSignal): Promise<T[] | null> {
   try {
-    const res = await fetch(url, { credentials: 'omit' });
+    const res = await fetch(url, { credentials: 'omit', signal });
     if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) return null;
     const json: unknown = await res.json();
     return Array.isArray(json) ? json as T[] : null;

@@ -218,3 +218,18 @@ test('system health returns a non-cacheable 503 when every provider fails', asyn
   assert.equal(status, 503);
   assert.equal(headers['cache-control'], 'no-store');
 });
+
+test('a superseded read cannot refill the cache after invalidation',async()=>{
+  let finish!: (value:unknown)=>void;
+  let calls=0;
+  const cache=packedCache(async()=>++calls===1?new Promise(resolve=>{finish=resolve;}):['current'],10000);
+  const old=cache.get();
+  cache.invalidate();
+  const current=(await cache.get()).packed;
+  finish(['old']);
+  await old;
+  assert.equal((await cache.get()).packed,current);
+  assert.equal(current.br,current.br);
+  assert.equal(current.gz,current.gz);
+  assert.equal(calls,2);
+});

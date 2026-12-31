@@ -24,7 +24,10 @@ jobs:
           from http.client import HTTPSConnection
           from urllib.parse import quote, urlsplit
 
-          endpoint = "https://news.dsoom.com/api/jobs/caption-retry"
+          # Keep the signed audience stable, but connect directly to the same
+          # Cloud Run service. The public site's proxy times out after 60 s.
+          audience = "https://news.dsoom.com/api/jobs/caption-retry"
+          endpoint = "https://spacex-intelligence-news-monitor-5he2zcaska-el.a.run.app/api/jobs/caption-retry"
 
           def request_json(url, method, token, timeout):
               parts = urlsplit(url)
@@ -44,7 +47,7 @@ jobs:
 
           try:
               oidc = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
-              oidc += ("&" if "?" in oidc else "?") + "audience=" + quote(endpoint, safe="")
+              oidc += ("&" if "?" in oidc else "?") + "audience=" + quote(audience, safe="")
               jwt = request_json(oidc, "GET", os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"], 20)["value"]
               result = request_json(endpoint, "POST", jwt, 210)
               status = result["status"]

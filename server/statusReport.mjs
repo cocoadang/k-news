@@ -30,7 +30,7 @@ export function monitorCaptionQueue(youtube, config, now) {
   const counts = {done: 0, active: 0, failed: 0, uiTranscriptPending: 0, uiTranscriptPendingOver6h: 0};
   const captionPipeline = {
     enabled: true, windowHours: 168, lastCaptionRetryAt: epoch(youtube.text?.lastCaptionRetryAt), nextAt: null,
-    automaticPending: 0, uiImported: 0, nativePending: 0, speechPending: 0, nativeCount: 0, vidiqCount: 0, transcriptApiCount: 0, geminiVideoCount: 0,
+    automaticPending: 0, uiImported: 0, nativePending: 0, speechPending: 0, nativeCount: 0, vidiqCount: 0, transcriptApiCount: 0, geminiVideoCount: 0, geminiFailures:{},
     trialBudget: trialBudget(youtube.transcriptApi,config.transcriptTrialLimit),
     lastPublicFailures: {script:{},direct:{}}, freeChecks:0, manualReviewIds:[], uiRecoveryIds:[],
     reviewedCount: 0, publicFailures: {script:{},direct:{}},
@@ -92,6 +92,8 @@ export function monitorCaptionQueue(youtube, config, now) {
     captionPipeline.nativeCount += count(r.capture?.nativeCount);
     if (r.capture?.transcriptAt) captionPipeline.transcriptApiCount++;
     if (r.capture?.geminiAt) captionPipeline.geminiVideoCount++;
+    const cause=r.capture?.geminiFailure;
+    if (['identity','billing_check','billing_not_free','key_access','key_mismatch','quota','busy','transport','rejected','invalid_output'].includes(cause)) add(captionPipeline.geminiFailures,[cause]);
     captionPipeline.vidiqCount += count(r.capture?.vidiqCount);
     const hold = done ? null : holds.has(r.hold) ? r.hold : automated ? 'caption_pending' : null;
     recent.push({id, programmes, publishedAt: epoch(r.video?.publishedAt), firstSeen: r.firstSeen,

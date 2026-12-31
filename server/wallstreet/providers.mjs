@@ -1,3 +1,4 @@
+import {managedFreeVideo} from './managedFreeVideo.mjs';
 import {captionMethods,createTranscriptApi,createGeminiCaptions} from './extraCaptions.mjs';
 import {summaryLibrary,publicSummaryLibrary} from './library.mjs';
 import {projectReconciliation,publicationState} from './reconciliationLedger.mjs';
@@ -94,7 +95,7 @@ export function createConfiguredWallstreetRuntime({getFirestore,readPublicState,
     const paced=config.captionPipeline?createSupadataFetch(fetcher,1050):fetcher;
     if(config.captionPipeline){
       dependencies.transcriptApi??=createTranscriptApi(env,fetcher);
-      dependencies.geminiVideo??=createGeminiCaptions(env,fetcher);
+      dependencies.geminiVideo??=managedFreeVideo(env,fetcher)??createGeminiCaptions(env,fetcher);
       dependencies.publicCaptions??=createPublicCaptions({fetcher});
       if(config.speech?.enabled&&config.supadataApproved===true&&env.SUPADATA_API_KEY){
         dependencies.speech??=createSpeechFallback({apiKey:env.SUPADATA_API_KEY,organizationId:config.supadataOrganizationId,approved:true,fetcher:paced});
@@ -154,7 +155,7 @@ export function createConfiguredWallstreetRuntime({getFirestore,readPublicState,
         ...Object.fromEntries(PROGRAMMES.filter(p=>usesYouTubeUiCaptions(p.id)).map(p=>[p.id,
           p.id==='kimdante'&&config.kimDanteNativeCaptions===true&&config.supadataApproved===true&&env.SUPADATA_API_KEY&&env.YOUTUBE_API_KEY
             ?'supadata_native_or_youtube_ui_import':'youtube_ui_import']))},automaticCaptionsReady:Boolean(config.captionPipeline&&env.YOUTUBE_API_KEY?.trim()),
-      ...(config.captionPipeline?{captionRetryMinutes:30,transcriptApiConfigured:!!createTranscriptApi(env),geminiVideoConfigured:!!createGeminiCaptions(env),supadataReady:Boolean(config.supadataApproved&&env.SUPADATA_API_KEY?.trim()),vidiqReady:Boolean(config.vidiqApproved&&env.VIDIQ_API_KEY?.trim())}:{})}),
+      ...(config.captionPipeline?{captionRetryMinutes:30,transcriptApiConfigured:!!createTranscriptApi(env),geminiVideoConfigured:!!(managedFreeVideo(env)??createGeminiCaptions(env)),supadataReady:Boolean(config.supadataApproved&&env.SUPADATA_API_KEY?.trim()),vidiqReady:Boolean(config.vidiqApproved&&env.VIDIQ_API_KEY?.trim())}:{})}),
     async library(){const db=getFirestore();if(!db)throw Error("store_unavailable");const state=await new FirestoreWallstreetStore(db).read();
       const published=new Set(publicSummaryLibrary(state,reviewedVideoSummaries()).videos.map(v=>v.id));
       const reconciliation=projectReconciliation(state,published);
@@ -189,5 +190,3 @@ export function createConfiguredWallstreetRuntime({getFirestore,readPublicState,
     }
   };
 }
-
-

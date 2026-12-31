@@ -12,6 +12,8 @@ export function createOpsHealthRouter(getRuntime: () => CeoRuntime) {
       if (!opsHealthCache || Date.now() - opsHealthCache.at > 10 * 60_000) {
         const { buildOpsHealth, readAnalysisWindows } = await import('./opsHealth.mjs');
         const { wallstreetConfig } = await import('./wallstreet/config.mjs');
+        const { freeVideoStatus } = await import('./wallstreet/managedFreeVideo.mjs');
+        const videoCheck = freeVideoStatus();
         let logs: any[] = [];
         try { logs = await firestoreRepo.getLogs(200); } catch { logs = []; }
         if (!logs.length) logs = db.getLogs(200);
@@ -33,7 +35,9 @@ export function createOpsHealthRouter(getRuntime: () => CeoRuntime) {
           pending:events.filter(e=>(e.analysisStatus==='failed'&&mayResumeAnalysis(e))||e.analysisAutoRetry?.status==='ready').length,
           reviewRequired:events.filter(e=>(e.analysisStatus==='failed'&&!mayResumeAnalysis(e))||['inflight','review_required'].includes(e.analysisAutoRetry?.status||'')).length,
           recovered:events.filter(e=>e.analysisAutoRetry?.status==='recovered').length};
+        const freeVideo = await videoCheck;
         opsHealthCache = { at: lastPollTime ? Date.now() : 0, body: buildOpsHealth({ lastPollTime, logs, youtube, ko, config: wallstreetConfig, analysisRecovery, analysisHistory }) };
+        if (opsHealthCache.body.youtube?.captionPipeline) opsHealthCache.body.youtube.captionPipeline.freeVideo = freeVideo;
       }
       const body = opsHealthCache.body;
       const rss = body.news?.lastRss;

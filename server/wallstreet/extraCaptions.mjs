@@ -128,6 +128,7 @@ export function createGeminiCaptions(env,fetcher=fetch) {
 
 export async function tryGemini({s,r,now,save,geminiVideo}) {
   if (!geminiVideo||r.capture.geminiAt||!validId(r.video.id)) return;
+  if(geminiVideo.run)return geminiVideo.run({s,r,now,save});
   let plan;
   try {plan=geminiVideo.plan(r.video,now);} catch {return;}
   // Consume a quota snapshot exactly once, including ambiguous calls.

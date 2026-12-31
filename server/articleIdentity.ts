@@ -18,7 +18,7 @@ function canonical(raw:string):string{
     const u=new URL(raw.trim());
     u.hash='';
     for(const key of Array.from(u.searchParams.keys()))
-      if(/^(utm_.+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid)$/i.test(key))u.searchParams.delete(key);
+      if(/^(utm|utm_.+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid)$/i.test(key))u.searchParams.delete(key);
     u.searchParams.sort();
     return u.origin+u.pathname.replace(/\/+$/,'')+u.search;
   }catch{return raw.trim();}

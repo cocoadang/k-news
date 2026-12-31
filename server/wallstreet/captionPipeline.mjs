@@ -127,22 +127,29 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
     r.speech.status='closed';delete r.speech.jobId;
   }
   if(r.speech?.status!=='pending'){
-    // Neither source has a per-request credit cost. Keep attempting these even
-    // after a quota failure or ambiguous external request.
-    for(const [method,fn] of [['public_script','script'],['direct_caption','direct']]){
-      let result;
-      try{result=await publicCaptions?.[fn](v);}catch{/* transient free source failure */}
-      if(accept(method,result))return save();
-      a[fn+'Failure']=result?.status==='ok'?'incomplete_korean_captions':safeCaptionReason(result?.reason);
+    // Both paths share a verified watch page. Only back off repeated access
+    // denials, never ordinary missing captions, pending jobs or other providers.
+    if(!(a.watchRetryAt>now) || now+6*H>=v.publishedAt+WINDOW){
+      delete a.watchRetryAt;
+      for(const [method,fn] of [['public_script','script'],['direct_caption','direct']]){
+        let result;
+        try{result=await publicCaptions?.[fn](v);}catch{/* transient free source failure */}
+        if(accept(method,result))return save();
+        a[fn+'Failure']=result?.status==='ok'?'incomplete_korean_captions':safeCaptionReason(result?.reason);
+      }
+      a.freeChecks=(a.freeChecks||0)+1;
+      if(a.scriptFailure==='watch_restricted' && a.directFailure==='watch_restricted'){
+        a.watchDenials=(a.watchDenials||0)+1;
+        if(a.watchDenials>=2)a.watchRetryAt=now+3*H;
+      }else delete a.watchDenials;
     }
-    a.freeChecks=(a.freeChecks||0)+1;
     // Manual recovery is restricted to the existing explicit ID allowlist.
     if(backfill){
       if(!room(23000))return retry('caption_worker_deadline',true);
       const result=await tryTranscriptApi({s,r,now,save,transcriptApi});
       if(accept('transcript_api',result))return save();
+      return retry('free_caption_wait');
     }
-    if(backfill)return retry('free_caption_wait');
     const trial=trialBudget(s.transcriptApi,transcriptApi?.limit);
     // At the first retry give renewable quotas first refusal. Keep the original
     // delays on installations without the trial provider.

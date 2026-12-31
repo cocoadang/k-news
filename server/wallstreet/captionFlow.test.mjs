@@ -302,3 +302,24 @@ test('new candidate group is checkpointed with incomplete coverage before public
  assert.deepEqual(x.state.text.reconciliation.channels[v.channelId].candidates.map(v=>v.id),[v.id]);
  assert.equal(x.state.text.reconciliation.publishedComplete,true);
 });
+
+test('operator recovery accepts complete visible Korean timestamps for a waiting ID only and never sends',async()=>{
+  const v=episode(),x=harness([v]);
+  x.deps.publicCaptions.script=x.deps.publicCaptions.direct=async()=>({status:'unavailable',reason:'watch_restricted'});
+  await x.regular();
+  const runtime=createTextRuntime(x.deps);
+  const request={kind:'youtube_ui_copy',videoId:v.id,provenance:{method:'youtube_ui',videoId:v.id},
+    text:segments.map((s,i)=>i+':00'+(i%2?' ':'\n')+s.text).join('\n')};
+  await assert.rejects(()=>runtime.importTranscript({...request,video:v}),/import_provenance/);
+  await assert.rejects(()=>runtime.importTranscript({...request,text:request.text.slice(0,50)}));
+  await assert.rejects(()=>runtime.importTranscript({...request,text:request.text+'\n20:00'}));
+  assert.equal((await runtime.importTranscript(request)).status,'imported');
+  assert.equal((await runtime.importTranscript(request)).status,'already_recorded');
+  assert.deepEqual(x.state.videos[v.id].transcript,segments);
+  assert.equal(x.state.videos[v.id].capture.directFailure,'watch_restricted');
+  x.at(.5);await x.retry();
+  assert.deepEqual(x.calls.summary,[v.id]);
+  assert.equal(x.calls.telegram,0);
+  assert.deepEqual(x.calls.billable,[]);
+  assert.equal(x.state.videos[v.id].stage,'sent');
+});

@@ -281,3 +281,14 @@ test('renewable providers save the trial and low reserves favour older videos',a
   assert.ok(queueOrder(a,b,base+6*H)<0);
   assert.ok(queueOrder(a,{...b,stage:'text_summary'},base+6*H)>0);
 });
+
+test('repeated restricted watch pages back off independently of provider and summary schedules',async()=>{
+  const x=setup(),denied={status:'unavailable',reason:'watch_restricted'};
+  x.options.publicCaptions={script:x.record('script',denied),direct:x.record('direct',denied)};
+  for(const slot of [0,.5,1,3])await x.run(slot);
+  assert.deepEqual(x.log,['script','direct','script','direct','native','vidiq']);
+  x.options.publicCaptions.script=x.record('ok',good);
+  await x.run(6);
+  assert.equal(x.r.source.method,'public_script');
+  assert.ok(!x.log.includes('speech'));
+});

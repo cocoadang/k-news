@@ -32,7 +32,7 @@ export function monitorCaptionQueue(youtube, config, now) {
     enabled: true, windowHours: 168, lastCaptionRetryAt: epoch(youtube.text?.lastCaptionRetryAt), nextAt: null,
     automaticPending: 0, uiImported: 0, nativePending: 0, speechPending: 0, nativeCount: 0, vidiqCount: 0, transcriptApiCount: 0, geminiVideoCount: 0,
     trialBudget: trialBudget(youtube.transcriptApi,config.transcriptTrialLimit),
-    lastPublicFailures: {script:{},direct:{}}, freeChecks:0, manualReviewIds:[],
+    lastPublicFailures: {script:{},direct:{}}, freeChecks:0, manualReviewIds:[], uiRecoveryIds:[],
     reviewedCount: 0, publicFailures: {script:{},direct:{}},
     methods: Object.fromEntries(methods.map(k => [k, 0])), overdue: 0, overdueByProgramme: {}, failedByProgramme: {},
   };
@@ -81,6 +81,10 @@ export function monitorCaptionQueue(youtube, config, now) {
     }
     if (automated) {
       captionPipeline.automaticPending++;
+      if (id && stage==='text_waiting' && !r.capture?.jobId && r.speech?.status!=='pending' &&
+          programmes.some(usesYouTubeUiCaptions) && (now-r.firstSeen>=6*H ||
+            (r.capture?.scriptFailure==='watch_restricted' && r.capture?.directFailure==='watch_restricted')) &&
+          captionPipeline.uiRecoveryIds.length<50) captionPipeline.uiRecoveryIds.push(id);
       if (r.capture?.jobId) captionPipeline.nativePending++;
       if (r.speech?.status === 'pending') captionPipeline.speechPending++;
       if (nextAt && (!captionPipeline.nextAt || nextAt < captionPipeline.nextAt)) captionPipeline.nextAt = nextAt;

@@ -66,6 +66,31 @@ export function renderBrief(v,t,r){
     lines.push(`• [방송 발언·전망 포함] “${x.quote.trim()}”`,`https://www.youtube.com/watch?v=${v.id}&t=${Math.floor(s.start)}s`);
   }return lines.join('\n');
 }
+// Operator copies the visible timed lines from Show transcript. This parser
+// has no network access. Only import against a server-discovered video.
+export function parseCopiedTranscript(text,video){
+  if(typeof text!=='string'||text.length>500000)throw Error('invalid_transcript');
+  const segments=[];
+  let pending;
+  for(const line of text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)){
+    const m=/^(\d{1,3}):([0-5]\d)(?::([0-5]\d))?(?:\s+(.+))?$/.exec(line);
+    if(m){
+      if(pending!==undefined)throw Error('missing_caption_line');
+      pending=m[3]!==undefined?+m[1]*3600 + +m[2]*60 + +m[3]:+m[1]*60 + +m[2];
+      if(!m[4])continue;
+    }
+    if(pending===undefined)throw Error('missing_caption_time');
+    segments.push({start:pending,text:m?.[4]??line});
+    pending=undefined;
+  }
+  validateTranscript(segments,video);
+  if(pending!==undefined || segments.length<20 || segments[0].start>90 ||
+     segments.at(-1).start<video.durationSeconds-90 ||
+     segments.some((s,i)=>i&&s.start-segments[i-1].start>180) ||
+     segments.filter(s=>/[가-힣]/.test(s.text)).length<segments.length*.7)throw Error('incomplete_transcript');
+  return segments;
+}
+
 export function parseUiTranscript(text,video){
   if(!text.startsWith('YouTube transcript')||!text.includes(`Video ID: ${video.id}\n`))throw Error('transcript_identity');
   const segments=[];for(const line of text.split(/\r?\n/)){const m=line.match(/^\[(\d+):(\d{2})(?::(\d{2}))?\]\s*(.+)$/);if(m)segments.push({start:m[3]?+m[1]*3600 + +m[2]*60 + +m[3]:+m[1]*60 + +m[2],text:m[4]});}
@@ -130,10 +155,15 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         const eligibleExpired=usesUiCaptions&&old?.stage==='text_caption_expired'&&!old.transcript&&['caption_not_obtained_within_48h','caption_window_elapsed'].includes(old.hold);
         const interruptedNative=old&&((isKimDante(old)&&old.danteClosed)||old.capture)&&old.stage==='text_review_required'&&old.hold==='caption_outcome_unknown_no_retry'&&!old.transcript;
         if(old&&old.stage!=='text_waiting'&&!eligibleExpired&&!interruptedNative)return {status:'already_recorded'};
-        const transcript=parseUiTranscript(text.replace(/\r\n/g,'\n'),verifiedVideo);
+        const copied=kind==='youtube_ui_copy';
+        if(copied && (video || !detectedUiProgramme || !usesUiCaptions || old.video.id!==videoId ||
+           old.capture?.jobId || old.speech?.status==='pending' || old.transcript || old.source ||
+           old.parts || old.publication || old.telegramParts))throw Error('import_provenance');
+        const transcript=copied?parseCopiedTranscript(text,verifiedVideo):parseUiTranscript(text.replace(/\r\n/g,'\n'),verifiedVideo);
         if(usesUiCaptions&&(transcript.length<20||transcript[0].start>90||transcript.at(-1).start<verifiedVideo.durationSeconds-90))throw Error('incomplete_transcript');
         s.videos[videoId]={video:verifiedVideo,programmes,recipient:c.recipient,stage:'text_summary',transcript,
-          source:{...provenance,importedAt:now,sha256:hash(text)},firstSeen:old?.firstSeen||now};
+          ...(copied?{webOnly:true,...(old.capture?{capture:old.capture}:{})}:{}),
+          source:{...(copied?{method:'youtube_ui',videoId}:provenance),importedAt:now,sha256:hash(text)},firstSeen:old?.firstSeen||now};
         await save();
         return {status:'imported'};
       });

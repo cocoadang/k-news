@@ -170,6 +170,8 @@ test('RSS health identifies whole-feed and Google outages, and clears them on a 
   logs.at(-1).details.googleErrors = {http_429:1,paused_429:6,private_url:1};
   logs.at(-1).details.backup = {read:12,accepted:4,errors:{invalid_xml:1,other:'private_url'}};
   assert.deepEqual(health().news.lastRss.googleErrors,{http_429:1,paused_429:6});
+  assert.equal(health().news.lastRss.googleAttempted,2);
+  assert.equal(health().news.lastRss.googleSkipped,6);
   assert.deepEqual(health().news.lastRss.backup,{read:12,accepted:4,errors:{invalid_xml:1}});
   assert.doesNotMatch(JSON.stringify(health()), /private_url/);
 });

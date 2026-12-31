@@ -164,11 +164,17 @@ function rssCounts(values) {
   return safe;
 }
 
+function googleBreakdown(total,details){
+  const googleErrors=rssCounts(details);
+  const googleSkipped=(googleErrors.paused_429||0)+(googleErrors.deadline||0);
+  return {googleErrors,...(googleSkipped<=total?{googleAttempted:total-googleSkipped,googleSkipped}:{})};
+}
+
 function parseRss(log) {
   const m = /^\[RSS\] 피드 실패 (\d+)\/(\d+)곳 · 잘못된 기사 형식 (\d+)건 · Google 뉴스 실패 (\d+)\/(\d+)곳 · 재시도 (\d+)곳$/.exec(log?.message);
   return m ? { at: log.timestamp, failed: +m[1], total: +m[2], malformed: +m[3],
     googleFailed: +m[4], googleTotal: +m[5], retries: +m[6],
-    ...(log.details?.googleErrors ? {googleErrors:rssCounts(log.details.googleErrors)} : {}),
+    ...(log.details?.googleErrors ? googleBreakdown(+m[5],log.details.googleErrors) : {}),
     ...(log.details?.backup ? {backup:{...Object.fromEntries(['total','failed','read','accepted']
       .filter(k=>Number.isSafeInteger(log.details.backup[k])).map(k=>[k,log.details.backup[k]])),
       errors:rssCounts(log.details.backup.errors)}} : {}) } : null;

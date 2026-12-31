@@ -2646,11 +2646,14 @@ test('RSS retries only temporary read failures once and cancels same-host retrie
   const result = await collectNewArticles();
   assert.equal(result.newRelevantArticles.length, 1);
   assert.equal(writes.mock.callCount(), 1);
-  assert.ok(google > 1);
+  assert.equal(google, 2, '429 must also suppress the queued third Google request');
   for (const [url, timeouts] of attempts) {
     assert.deepStrictEqual(timeouts, url.startsWith('https://www.sec.gov/') ? [8000, 3000] : [8000]);
   }
-  assert.ok(log.mock.calls.some(call => String(call.arguments[2]).includes(`Google 뉴스 실패 ${google}/${google}곳 · 재시도 1곳`)));
+  const rss=log.mock.calls.find(call=>String(call.arguments[2]).startsWith('[RSS]'))!.arguments;
+  assert.match(String(rss[2]),/Google 뉴스 실패 3\/3곳 · 재시도 1곳/);
+  assert.deepEqual((rss[3] as any).googleErrors,{http_503:1,http_429:1,paused_429:1});
+  assert.equal((rss[3] as any).backup.total,1);
 });
 
 test('RSS total outage rejects the poll after one retry, while reachable empty feeds succeed', async t => {

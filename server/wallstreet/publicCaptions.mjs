@@ -21,7 +21,7 @@ async function read(fetcher,url,signal,types,limit,body) {
       Number(response.headers.get('content-length')) > limit) {
     await response.body?.cancel();
     if (response.status === 429) throw new PublicReadError('public_rate_limited');
-    if (response.status === 403) throw new PublicReadError('public_forbidden');
+    if (response.status === 403) throw new PublicReadError(body?'script_forbidden':'public_forbidden');
     if (body && response.status === 400) throw new PublicReadError('script_rejected');
     if (response.status === 200 && url.startsWith(ORIGIN+'/api/timedtext?') &&
         response.headers.get('content-length') === '0') throw new PublicReadError('empty_track');
@@ -63,25 +63,28 @@ function panelFrom(content) {
 }
 
 function transcriptRows(content) {
-  const list = content?.transcriptRenderer?.content?.transcriptSearchPanelRenderer?.body
-    ?.transcriptSegmentListRenderer?.initialSegments;
+  const renderer = content?.transcriptRenderer;
+  const body = renderer?.content?.transcriptSearchPanelRenderer?.body ?? renderer?.body;
+  const list = body?.transcriptSegmentListRenderer?.initialSegments ??
+    body?.transcriptSegmentListRenderer?.contents ?? renderer?.content?.transcriptSegmentListRenderer?.initialSegments;
   if (!Array.isArray(list)) return [];
   const segments = [];
   for (const row of list) {
-    if (row?.transcriptSectionHeaderRenderer) continue;
+    if (row?.transcriptSectionHeaderRenderer || row?.transcriptSectionHeaderViewModel) continue;
     const item = row?.transcriptSegmentRenderer ?? row?.transcriptSegmentViewModel ??
       row?.transcriptSegmentListItemViewModel?.transcriptSegmentViewModel;
     if (!item || !/^\d{1,9}$/.test(String(item.startMs))) return [];
-    const snippet = item.snippet ?? item.text;
-    const text = snippet?.runs?.map(r=>r.text).join('') ?? snippet?.simpleText ?? snippet?.content;
+    const snippet = item.snippet ?? item.text ?? item.segment;
+    const text = typeof snippet==='string'?snippet:snippet?.runs?.map(r=>r.text).join('') ?? snippet?.simpleText ?? snippet?.content;
     if (typeof text !== 'string' || !text.trim()) return [];
     segments.push({start:Number(item.startMs)/1000,text:text.trim()});
   }
   return segments;
 }
 
-function nativeTrack(tracks,videoId,language) {
-  if (!Array.isArray(tracks)) return null;
+function nativeTracks(tracks,videoId,language) {
+  if (!Array.isArray(tracks)) return [];
+  let manual, automatic;
   const valid = tracks.filter(t=>(language==='en'?/^en(?:-[A-Za-z]{2})?$/i:/^ko(?:-KR)?$/i).test(t?.languageCode) &&
     typeof t.baseUrl==='string' && t.baseUrl.length <= 8192);
   for (const t of valid.sort((a,b)=>Number(a.kind==='asr')-Number(b.kind==='asr'))) {
@@ -91,9 +94,10 @@ function nativeTrack(tracks,videoId,language) {
         u.searchParams.getAll('v').length !== 1 || u.searchParams.get('v') !== videoId ||
         u.searchParams.getAll('lang').length !== 1 || u.searchParams.get('lang') !== t.languageCode ||
         u.searchParams.has('tlang')) continue;
-    return u.href;
+    if (t.kind==='asr') automatic??=u.href;
+    else manual??=u.href;
   }
-  return null;
+  return [...new Set([manual,automatic].filter(Boolean))];
 }
 
 async function watch(fetcher,v,signal,language) {
@@ -106,7 +110,7 @@ async function watch(fetcher,v,signal,language) {
   if (d?.videoId !== v.id || d.channelId !== v.channelId ||
       d.isLive || d.isLiveContent || d.isPrivate || d.isUpcoming ||
       !Number.isFinite(Number(d.lengthSeconds)) || Math.abs(Number(d.lengthSeconds)-v.durationSeconds)>2) return {reason:'watch_metadata_mismatch'};
-  const track = nativeTrack(player.captions?.playerCaptionsTracklistRenderer?.captionTracks,v.id,language);
+  const tracks = nativeTracks(player.captions?.playerCaptionsTracklistRenderer?.captionTracks,v.id,language);
   const version = /"INNERTUBE_CLIENT_VERSION"\s*:\s*"([0-9.]{3,40})"/.exec(html)?.[1];
   let content;
   try {
@@ -117,7 +121,7 @@ async function watch(fetcher,v,signal,language) {
   // Only public client metadata from this watch page. Never send cookies or account identifiers.
   const lang = /"HL"\s*:\s*"(ko(?:-KR)?|en(?:-US)?)"/.exec(html)?.[1] || language;
   const region = /"GL"\s*:\s*"([A-Z]{2})"/.exec(html)?.[1];
-  return {track,version,content,lang,region};
+  return {tracks,version,content,lang,region};
 }
 
 async function scriptRows(fetcher,page,signal,videoId) {
@@ -125,7 +129,8 @@ async function scriptRows(fetcher,page,signal,videoId) {
   if (embedded.length) return embedded;
   // Follow the exact public "Show transcript" continuation exposed by this
   // page. No account, API key, cookies, or alternate player client.
-  const ep = page.content?.continuationItemRenderer?.continuationEndpoint;
+  const continuation = page.content?.continuationItemRenderer?.continuationEndpoint;
+  const ep = continuation?.commandExecutorCommand?.commands?.find(c=>c?.getTranscriptEndpoint) ?? continuation;
   const cmd = ep?.commandMetadata?.webCommandMetadata;
   const params = ep?.getTranscriptEndpoint?.params;
   if (cmd?.apiUrl !== SCRIPT_PATH || cmd.sendPost !== true || !page.version ||
@@ -137,11 +142,12 @@ async function scriptRows(fetcher,page,signal,videoId) {
   if (!raw) return [];
   const payload = JSON.parse(raw);
   if (payload.videoId && payload.videoId !== videoId) return [];
-  for (const a of payload.actions ?? []) {
-    const update = a?.updateEngagementPanelAction;
+  for (const a of [...(payload.actions ?? []), ...(payload.onResponseReceivedEndpoints ?? [])]) {
+    const update = a?.updateEngagementPanelAction ?? a?.showEngagementPanelEndpoint;
     if (!update || (update.targetId && update.targetId !== PANEL)) continue;
     const rows = transcriptRows(update.content);
     if (rows.length) return rows;
+    if (update.content) throw new PublicReadError('script_format');
   }
   return [];
 }
@@ -183,6 +189,13 @@ function directRows(raw) {
   return rows.length===(raw.match(/<text\b/g)||[]).length ? rows : [];
 }
 
+function complete(segments,video,language) {
+  const pattern=language==='ko'?/[가-힣]/:/[a-z]{2}/i;
+  return segments.length>=20 && segments[0].start<=90 && segments.at(-1).start>=video.durationSeconds-90 &&
+    !segments.some((s,i)=>i>0 && s.start-segments[i-1].start>180) &&
+    segments.filter(s=>pattern.test(s.text)).length>=segments.length*0.7;
+}
+
 export function createPublicCaptions({fetcher=fetch,language='ko'}={}) {
   if(!['ko','en'].includes(language))throw Error('unsupported_caption_language');
   const request=language==='ko'?fetcher:(url,init)=>fetcher(url,{...init,
@@ -203,23 +216,36 @@ export function createPublicCaptions({fetcher=fetch,language='ko'}={}) {
       const page = cached ? previous.page : await watch(request,video,signal,language);
       previous = method==='script' ? {key,page,at:Date.now()} : null;
       if (!page || page.reason) return unavailable(page?.reason || 'watch_unverified');
-      if ((method==='direct' || language==='en') && !page.track) return unavailable('track_unavailable');
+      if ((method==='direct' || language==='en') && !page.tracks.length) return unavailable('track_unavailable');
       // The watch page and its continuation are separate requests. An otherwise
       // valid script must not inherit an almost-expired page timeout.
       signal = AbortSignal.timeout(6000);
       let segments;
       if (method==='script') segments = await scriptRows(request,page,signal,video.id);
       else {
-        const raw = await read(request,page.track,signal,/^(?:text\/(?:xml|plain)|application\/(?:xml|json))\b/i,3*MIB);
-        if (raw==='') return unavailable('empty_track');
-        segments = directRows(raw);
+        // Only URLs supplied by this verified watch page. A panel denial does
+        // not invalidate a public track. Never retry a rate limit or track denial.
+        let reason='track_unavailable';
+        for (const track of page.tracks) {
+          try {
+            const raw = await read(request,track,signal,/^(?:text\/(?:xml|plain)|application\/(?:xml|json))\b/i,3*MIB);
+            if (raw==='') {reason='empty_track';continue;}
+            segments=directRows(raw);
+            if (!segments.length) {reason=raw?'track_format':'track_unavailable';continue;}
+            validateTranscript(segments,video);
+            if (complete(segments,video,language)) return {status:'ok',segments};
+            reason=language==='ko'?'incomplete_korean_captions':'incomplete_english_captions';
+          } catch(error) {
+            if(error instanceof PublicReadError && error.message==='empty_track'){reason='empty_track';continue;}
+            if(error instanceof SyntaxError){reason='track_format';continue;}
+            throw error;
+          }
+        }
+        return unavailable(reason);
       }
       if (!segments.length) return unavailable(method==='script'?'script_unavailable':'track_unavailable');
       validateTranscript(segments,video);
-      if (segments.length<20 || segments[0].start>90 || segments.at(-1).start<video.durationSeconds-90 ||
-          (language==='ko' ? !segments.some(s=>/[가-힣]/.test(s.text))
-            : segments.some((s,i)=>i>0 && s.start-segments[i-1].start>180) ||
-              segments.filter(s=>/[a-z]{2}/i.test(s.text)).length<segments.length*0.7)) {
+      if (!complete(segments,video,language)) {
         return unavailable(language==='ko'?'incomplete_korean_captions':'incomplete_english_captions');
       }
       return {status:'ok',segments};

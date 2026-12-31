@@ -306,7 +306,7 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         let metadataHeld=0;
         const allRows=Object.values(s.videos);
         let captures=0,summaries=0,newlyPublished=0;
-        if(unified)allRows.sort(queueOrder);
+        if(unified)allRows.sort((a,b)=>queueOrder(a,b,now));
         // The scheduled job already reconciles seven days of public uploads.
         // Give other programmes first access to their existing caption/summary budgets.
         const danteEnabled=!unified&&!fastLane&&!manualRunId&&c.kimDanteNativeCaptions===true&&c.supadataApproved===true&&

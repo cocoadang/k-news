@@ -1,4 +1,4 @@
-import {captionMethods, tryTranscriptApi, tryGemini} from './extraCaptions.mjs';
+import {captionMethods, trialBudget, tryTranscriptApi, tryGemini} from './extraCaptions.mjs';
 import {createHash} from 'node:crypto';
 import {matchProgrammes} from './programmes.mjs';
 import {validateTranscript} from './core.mjs';
@@ -12,7 +12,7 @@ const digest=segments=>createHash('sha256').update(JSON.stringify(segments)).dig
 // Store only local outcome codes. Never persist watch URLs or provider messages.
 const publicReasons=new Set(['watch_unverified','watch_restricted','watch_player_missing','watch_invalid_response','watch_metadata_mismatch','public_forbidden','track_unavailable','script_unavailable',
   'incomplete_korean_captions','public_timeout','invalid_video','public_unavailable',
-  'script_rejected','empty_track','public_rate_limited']);
+  'script_rejected','script_forbidden','script_format','track_format','empty_track','public_rate_limited']);
 export const safeCaptionReason=reason=>publicReasons.has(reason)?reason:'public_unavailable';
 const kstDay=ms=>new Date(ms+9*H).toISOString().slice(0,10);
 
@@ -56,8 +56,9 @@ export function captionDue(r,now,backfill=false){
   return next!==null&&now+60000>=next;
 }
 
-export function queueOrder(a,b){
-  const rank=r=>r.speech?.status==='pending'||r.capture?.jobId?0:r.stage==='text_summary'?1:2;
+export function queueOrder(a,b,now=0){
+  const rank=r=>r.speech?.status==='pending'||r.capture?.jobId?0:r.stage==='text_summary'?1:
+    Number.isFinite(r.firstSeen)&&now-r.firstSeen>=6*H?2:3;
   return rank(a)-rank(b) || (a.capture?.lastAt||0)-(b.capture?.lastAt||0) ||
     (b.video?.publishedAt||0)-(a.video?.publishedAt||0);
 }
@@ -135,20 +136,24 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
       a[fn+'Failure']=result?.status==='ok'?'incomplete_korean_captions':safeCaptionReason(result?.reason);
     }
     a.freeChecks=(a.freeChecks||0)+1;
-    // Allow a free retry at 30 minutes before spending scarce fallback credits.
-    if(age>=SLOT && transcriptApi && !a.transcriptAt){
+    // Manual recovery is restricted to the existing explicit ID allowlist.
+    if(backfill){
       if(!room(23000))return retry('caption_worker_deadline',true);
       const result=await tryTranscriptApi({s,r,now,save,transcriptApi});
       if(accept('transcript_api',result))return save();
     }
     if(backfill)return retry('free_caption_wait');
+    const trial=trialBudget(s.transcriptApi,transcriptApi?.limit);
+    // At the first retry give renewable quotas first refusal. Keep the original
+    // delays on installations without the trial provider.
+    const early=!!trial && age>=SLOT;
     // A late scheduled retry must not turn a single 429 into a 24-hour wait.
     // Retry only the free paths more frequently, closing the loop after two checks.
-    if(a.directFailure==='public_rate_limited' && age>=H && (a.rateRetries||0)<2 && now+SLOT<v.publishedAt+WINDOW){
+    if(!early && a.directFailure==='public_rate_limited' && age>=H && (a.rateRetries||0)<2 && now+SLOT<v.publishedAt+WINDOW){
       a.rateRetries=(a.rateRetries||0)+1;
       return retry('public_rate_limited',true);
     }
-    if(age<H)return retry('free_caption_wait');
+    if(!early && age<H)return retry('free_caption_wait');
 
     let reason='caption_retry_scheduled';
     const today=kstDay(now);
@@ -185,7 +190,7 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
         await save();
       }
     }
-    if(age<3*H)return retry(reason);
+    if(!early && age<3*H)return retry(reason);
     const vidiqEligible=!a.vidiqClosed&&!r.vidiqAttempts&&c.vidiqApproved&&captions;
     if(vidiqEligible && Date.parse(s.vidiq?.cycle)>now && s.vidiq?.days?.[today]>=5){
       dailyHold=true;
@@ -214,6 +219,14 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
         await save();
       }
     }
+    // Hold the final credits for videos still missing after several free checks.
+    const minimumAge=trial?.mode==='critical'?6*H:trial?.mode==='low'?3*H:SLOT;
+    if(trial?.remaining>0 && age>=minimumAge && !a.transcriptAt && !(s.transcriptApi?.pauseUntil>now)){
+      if(!room(23000))return retry('caption_worker_deadline',true);
+      const result=await tryTranscriptApi({s,r,now,save,transcriptApi});
+      if(accept('transcript_api',result))return save();
+    }
+    if(age<3*H)return retry(reason);
     if(geminiVideo && !a.geminiAt && room(72000)){
       const result=await tryGemini({s,r,now,save,geminiVideo});
       if(accept('gemini_video',result))return save();

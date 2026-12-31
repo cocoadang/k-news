@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {captionDue, collectCaptions, effectiveCaptionNextAt, verifiedCaptionSource} from './captionPipeline.mjs';
+import {queueOrder, captionDue, collectCaptions, effectiveCaptionNextAt, verifiedCaptionSource} from './captionPipeline.mjs';
 import {INVESTING_CHANNELS} from './programmes.mjs';
 import {createHash} from 'node:crypto';
 import {createTranscriptApi, createGeminiCaptions} from './extraCaptions.mjs';
@@ -164,7 +164,7 @@ test('rate limiting allows only two extra free slots before existing providers',
   assert.equal(x.s.supadata.used,1);
 });
 
-const apiEnv={TRANSCRIPT_API_KEY:'fake',TRANSCRIPT_API_FREE_LIMIT:'1'};
+const apiEnv={TRANSCRIPT_API_KEY:'fake',TRANSCRIPT_API_FREE_LIMIT:'91'};
 const fixture=(patch={})=>({video_id:'testVideo01',language:'asr-ko',transcript:good.segments,...patch});
 test('the first complete free transcript short-circuits all later providers, including on 429 from YouTube',async()=>{
   const x=setup();
@@ -182,7 +182,7 @@ test('the first complete free transcript short-circuits all later providers, inc
     return Response.json(fixture());
   });
   for(const h of [0,.5,1,3,6])await x.run(h);
-  assert.deepEqual(x.log,['script','direct','script','direct','api']);
+  assert.deepEqual(x.log,['script','direct','script','direct','native','vidiq','api']);
   assert.equal(x.r.source.method,'transcript_api');
   assert.ok(verifiedCaptionSource(x.r));
   assert.deepEqual(x.s.transcriptApi.ids,[x.r.video.id]);
@@ -199,7 +199,7 @@ test('wrong video, language, incomplete or ambiguous responses cannot publish or
     });
     x.options.geminiVideo={plan:()=>({checkedAt:base}),get:x.record('video',unavailable)};
     for(const h of [.5,1,3,6])await x.run(h);
-    assert.deepEqual(x.log,['script','direct','api','script','direct','native','script','direct','vidiq','video','script','direct','speech']);
+    assert.deepEqual(x.log,['script','direct','native','vidiq','api','script','direct','script','direct','video','script','direct','speech']);
     assert.equal(x.r.source.method,'speech');
     assert.equal(x.s.transcriptApi.ids.length,1);
     assert.doesNotMatch(JSON.stringify(x.snapshots),/secret error/);
@@ -210,7 +210,7 @@ test('free allowance shared across videos, failed checkpoint and account hold do
   assert.equal(createTranscriptApi({}),undefined);
   assert.equal(createTranscriptApi({...apiEnv,TRANSCRIPT_API_FREE_LIMIT:'92'}),undefined);
   const x=setup();
-  x.s.transcriptApi={ids:['anotherId01']};
+  x.s.transcriptApi={ids:Array.from({length:91},(_,i)=>'used'+i)};
   x.options.transcriptApi=createTranscriptApi(apiEnv,async()=>{x.log.push('api');return new Response(null,{status:402});});
   await x.run(.5);
   assert.ok(!x.log.includes('api'));
@@ -222,6 +222,7 @@ test('free allowance shared across videos, failed checkpoint and account hold do
   assert.ok(x.log.includes('native')&&x.log.includes('vidiq'));
   const y=setup();
   y.options.transcriptApi=x.options.transcriptApi;
+  y.options.supadata=undefined;y.options.captions=undefined;
   y.options.save=async()=>{throw Error('lock lost');};
   await assert.rejects(()=>y.run(.5),/lock lost/);
   assert.equal(x.log.filter(v=>v==='api').length,1);
@@ -254,4 +255,29 @@ test('direct video requires fresh exclusive free quota, matching ID and complete
     assert.equal(x.r.source.method,scenario==='ok'?'gemini_video':'speech');
     assert.ok(verifiedCaptionSource(x.r));
   }
+});
+
+test('renewable providers save the trial and low reserves favour older videos',async()=>{
+  for (const method of ['native','vidiq']){
+    const x=setup();
+    x.options.transcriptApi={limit:91,get:x.record('api',good)};
+    x.options[method==='native'?'supadata':'captions'].get=x.record(method,good);
+    await x.run(.5);
+    assert.equal(x.r.stage,'text_summary');
+    assert.equal(x.log.at(-1),method);
+    assert.ok(!x.log.includes('api'));
+  }
+  for (const [remaining,at] of [[21,.5],[20,3],[10,6],[0,Infinity]]){
+    const x=setup();
+    x.s.transcriptApi={ids:Array.from({length:91-remaining},(_,i)=>'used'+i)};
+    x.options.transcriptApi={limit:91,get:x.record('api',good)};
+    for(const slot of [.5,1,3,6]){
+      await x.run(slot);
+      assert.equal(x.log.includes('api'),slot>=at);
+    }
+    assert.equal(x.r.source.method,remaining?'transcript_api':'speech');
+  }
+  const a={firstSeen:base,capture:{lastAt:base+5*H}},b={firstSeen:base+6*H};
+  assert.ok(queueOrder(a,b,base+6*H)<0);
+  assert.ok(queueOrder(a,{...b,stage:'text_summary'},base+6*H)>0);
 });

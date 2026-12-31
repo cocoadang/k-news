@@ -58,6 +58,15 @@ export function createTranscriptApi(env, fetcher=fetch) {
   };
 }
 
+// Reservations include uncertain attempts. Never infer a refill from a new month.
+export function trialBudget(state,limit) {
+  const ids=state?.ids??[];
+  if(!Number.isSafeInteger(limit)||limit<1||limit>91||!Array.isArray(ids))return null;
+  const remaining=Math.max(0,limit-ids.length);
+  return {limit,reserved:ids.length,remaining,
+    mode:remaining===0?'exhausted':remaining<=10?'critical':remaining<=20?'low':'normal'};
+}
+
 export async function tryTranscriptApi({s,r,now,save,transcriptApi,language='ko'}) {
   if (!Number.isSafeInteger(transcriptApi?.limit)||transcriptApi.limit<1||transcriptApi.limit>91||!validId(r.video.id)||r.capture?.transcriptAt) return;
   const ledger=s.transcriptApi??={ids:[]};

@@ -145,3 +145,26 @@ test('English capture requires a native English track and rejects a Korean-only 
   assert.equal((await create([korean]).script(v)).reason,'track_unavailable');
   assert.equal((await create([{...track,baseUrl:track.baseUrl+'&tlang=en'}]).direct(v)).reason,'track_unavailable');
 });
+
+test('a panel-only 403 preserves the verified original and automatic tracks',async()=>{
+  const asr=direct+'&kind=asr';
+  const {c,calls}=source({tracks:[korean,{...korean,kind:'asr',baseUrl:asr}]},url=>{
+    if(url===origin+endpoint)return new Response(null,{status:403});
+    if(url===direct)return page('','text/xml');
+    return Response.json({events:segments.map(s=>({tStartMs:s.start*1000,segs:[{utf8:s.text}]}))});
+  });
+  assert.equal((await c.script(v)).reason,'script_forbidden');
+  assert.deepEqual(await c.direct(v),{status:'ok',segments});
+  assert.deepEqual(calls.map(x=>x.url),[watch,origin+endpoint,direct,asr]);
+});
+test('supports a nested transcript command and a list of timed view models',async()=>{
+  const original=continuation().continuationItemRenderer.continuationEndpoint;
+  const content={continuationItemRenderer:{continuationEndpoint:{commandExecutorCommand:{commands:[original]}}}};
+  const body={transcriptSegmentListRenderer:{contents:segments.map(s=>({
+    transcriptSegmentViewModel:{startMs:s.start*1000,segment:{content:s.text}}
+  }))}};
+  const {c}=source({content},()=>Response.json({onResponseReceivedEndpoints:[
+    {updateEngagementPanelAction:{targetId:panel,content:{transcriptRenderer:{body}}}}
+  ]}));
+  assert.deepEqual(await c.script(v),{status:'ok',segments});
+});

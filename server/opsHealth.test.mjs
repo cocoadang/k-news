@@ -389,5 +389,11 @@ test('live caption status supersedes old warnings and reports actual retry time,
   assert.equal(p.nextAt,Math.ceil((now+H)/(H/2))*(H/2));
   youtube.videos.x.stage='sent';
   assert.deepEqual(health().youtube.captionPipeline.publicFailures,{script:{},direct:{}});
+  cfg.transcriptTrialLimit=91;
+  youtube.transcriptApi={ids:Array(71).fill('private_token')};
+  const after=health().youtube.captionPipeline;
+  assert.deepEqual(after.lastPublicFailures,p.publicFailures);
+  assert.deepEqual(after.trialBudget,{limit:91,reserved:71,remaining:20,mode:'low'});
+  assert.doesNotMatch(JSON.stringify(after),/private_token/);
   assert.equal(health().youtube.captionPipeline.overdue,0);
 });

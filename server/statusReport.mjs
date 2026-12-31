@@ -1,7 +1,7 @@
 import {PROGRAMMES, usesYouTubeUiCaptions} from './wallstreet/programmes.mjs';
 import {reviewedVideoIds} from './wallstreet/reviewedVideoLibrary.mjs';
 import {effectiveCaptionNextAt, safeCaptionReason} from './wallstreet/captionPipeline.mjs';
-import {captionMethods as methods} from './wallstreet/extraCaptions.mjs';
+import {trialBudget, captionMethods as methods} from './wallstreet/extraCaptions.mjs';
 // 매일 아침 수집 뒤 관리자(TELEGRAM_CHAT_ID)에게만 보내는 상태 보고. 이상이 있을 때만 발송(statusHasIssue). 순수 함수(테스트 가능).
 const reviewedIds = new Set(reviewedVideoIds);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -31,11 +31,20 @@ export function monitorCaptionQueue(youtube, config, now) {
   const captionPipeline = {
     enabled: true, windowHours: 168, lastCaptionRetryAt: epoch(youtube.text?.lastCaptionRetryAt), nextAt: null,
     automaticPending: 0, uiImported: 0, nativePending: 0, speechPending: 0, nativeCount: 0, vidiqCount: 0, transcriptApiCount: 0, geminiVideoCount: 0,
+    trialBudget: trialBudget(youtube.transcriptApi,config.transcriptTrialLimit),
+    lastPublicFailures: {script:{},direct:{}}, freeChecks:0, manualReviewIds:[],
     reviewedCount: 0, publicFailures: {script:{},direct:{}},
     methods: Object.fromEntries(methods.map(k => [k, 0])), overdue: 0, overdueByProgramme: {}, failedByProgramme: {},
   };
   const add = (map, ids) => { for (const id of ids) map[id] = (map[id] || 0) + 1; };
   for (const r of Object.values(youtube.videos || {})) {
+    // Retain unresolved expired IDs for a bounded manual review window.
+    if (r?.stage==='text_caption_expired' && Number.isFinite(r.firstSeen) &&
+        r.firstSeen>=now-30*24*H && r.firstSeen<=now && /^[\w-]{11}$/.test(r.video?.id||'') &&
+        !reviewedIds.has(r.video.id) && !config.excludedVideoIds?.includes(r.video.id) &&
+        Array.isArray(r.programmes) && r.programmes.some(p=>programmeNames.has(p)) &&
+        !r.programmes.some(p=>config.disabledProgrammes?.includes(p)) &&
+        captionPipeline.manualReviewIds.length<50) captionPipeline.manualReviewIds.push(r.video.id);
     if (!Number.isFinite(r?.firstSeen) || r.firstSeen > now || r.firstSeen < now - 168 * H) continue;
     const programmes = [...new Set(Array.isArray(r.programmes) ? r.programmes.filter(p => programmeNames.has(p)) : [])];
     if (!programmes.length || programmes.some(p => config.disabledProgrammes?.includes(p)) ||
@@ -63,12 +72,15 @@ export function monitorCaptionQueue(youtube, config, now) {
     const automated = active && collecting.includes(stage) && !method;
     if (reviewedPublished && !published.includes(r.stage)) captionPipeline.reviewedCount++;
     const nextAt = automated && stage === 'text_waiting' ? epoch(effectiveCaptionNextAt(r)) : null;
+    captionPipeline.freeChecks += count(r.capture?.freeChecks);
+    for (const key of ['script','direct']) {
+      const code = r.capture?.[key + 'Failure'];
+      if (!code) continue;
+      add(captionPipeline.lastPublicFailures[key], [safeCaptionReason(code)]);
+      if (automated) add(captionPipeline.publicFailures[key], [safeCaptionReason(code)]);
+    }
     if (automated) {
       captionPipeline.automaticPending++;
-      for (const key of ['script','direct']) {
-        const code = r.capture?.[key + 'Failure'];
-        if (code) add(captionPipeline.publicFailures[key], [safeCaptionReason(code)]);
-      }
       if (r.capture?.jobId) captionPipeline.nativePending++;
       if (r.speech?.status === 'pending') captionPipeline.speechPending++;
       if (nextAt && (!captionPipeline.nextAt || nextAt < captionPipeline.nextAt)) captionPipeline.nextAt = nextAt;

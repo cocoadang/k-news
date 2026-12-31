@@ -65,11 +65,22 @@ export async function youtubeMetadata(fetcher,apiKey,resource,params,timeoutMs=2
  return data;
 }
 
-export async function verifyDiscoveredVideo(video,{apiKey,fetcher=fetch,now=Date.now(),knownRecovery=false,strictRegular=false}={}){
+export async function verifyDiscoveredVideo(video,{apiKey,fetcher=fetch,now=Date.now(),knownRecovery=false,strictRegular=false,allowEndedArchive=false}={}){
  if(!apiKey||!video||!/^[\w-]{11}$/.test(video.id)||!PROGRAMMES.some(p=>p.channelId===video.channelId))return null;
  const data=await youtubeMetadata(fetcher,apiKey,'videos',{part:VIDEO_PARTS,id:video.id});
  const item=data.items.find(x=>x.id===video.id);
- return item?completedVideo(item,video.channelId,now,now-(knownRecovery?30:7)*86400000,knownRecovery||strictRegular):null;
+ if(!item)return null;
+ const cutoff=now-(knownRecovery?30:7)*86400000;
+ const regular=completedVideo(item,video.channelId,now,cutoff,knownRecovery||strictRegular);
+ if(regular||!allowEndedArchive||!strictRegular||knownRecovery)return regular;
+ // A requested public archive can only be verified after the actual end.
+ // Keep the regular discovery filters (including title and age) unchanged.
+ const start=Date.parse(item.liveStreamingDetails?.actualStartTime);
+ const end=Date.parse(item.liveStreamingDetails?.actualEndTime);
+ if(!(start>=cutoff && end>start && end<=now))return null;
+ const archive=completedVideo(item,video.channelId,now,cutoff,false);
+ if(!archive||Math.abs(archive.durationSeconds-(end-start)/1000)>90)return null;
+ return {...archive,archiveEndedAt:end};
 }
 // Official metadata only. No captions, content generation, retry or fallback.
 export function uploadsDiscovery({apiKey,approved=false,activatedAt,clock=Date.now,fetcher=fetch,maxAgeMs=172800000,regularOnly=false}={}){

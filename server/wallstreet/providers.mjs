@@ -139,7 +139,7 @@ export function createConfiguredWallstreetRuntime({getFirestore,readPublicState,
         dependencies.ceoExtractor=createCeoQuoteExtractor({client:checkedCeoClient(luna,lunaUsageCost)});
       }
     }
-    return createTextRuntime({verifyDiscoveredVideo:(video,now,knownRecovery,strictRegular)=>verifyDiscoveredVideo(video,{apiKey:env.YOUTUBE_API_KEY,fetcher,now,knownRecovery,strictRegular}),
+    return createTextRuntime({verifyDiscoveredVideo:(video,now,knownRecovery,strictRegular,allowEndedArchive)=>verifyDiscoveredVideo(video,{apiKey:env.YOUTUBE_API_KEY,fetcher,now,knownRecovery,strictRegular,allowEndedArchive}),
       ...dependencies,store:new FirestoreWallstreetStore(db),config});
   }
   const fastConfigured=()=>config.enabled===true&&config.fastLaneEnabled===true&&config.mode==='caption_text'&&config.model==='gpt-6-luna'&&(config.discoverySource||'official_rss')==='official_rss';

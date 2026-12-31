@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {uploadsDiscovery} from './uploadsDiscovery.mjs';
+import {uploadsDiscovery,verifyDiscoveredVideo} from './uploadsDiscovery.mjs';
 const channel='UChlv4GSd7OQl3js-jkLOnFA',now=Date.parse('2026-10-29T09:00:00Z'),id='npCgb7sMj_0';
 const video=(patch={})=>({id,snippet:{channelId:channel,title:'크립토 PLUS',description:'광고',publishedAt:'2026-10-29T01:00:00Z',liveBroadcastContent:'none'},contentDetails:{duration:'PT45M'},status:{privacyStatus:'public'},...patch});
 const config={approved:true,apiKey:'SYNTHETIC_TEST_KEY_1',activatedAt:now-86400000,clock:()=>now};
@@ -21,6 +21,22 @@ test('metadata rejects active live, scheduled, short and foreign channel results
  const variants=[video({liveStreamingDetails:{actualStartTime:'2026-10-29T00:00:00Z'}}),video({liveStreamingDetails:{scheduledStartTime:'2026-10-30T00:00:00Z'}}),video({contentDetails:{duration:'PT60S'}}),video({snippet:{...video().snippet,channelId:'other'}})];
  const d=uploadsDiscovery({...config,fetcher:async url=>Response.json(url.pathname.endsWith('/channels')?{items:[{id:channel,contentDetails:{relatedPlaylists:{uploads:'UUhlv4GSd7OQl3js-jkLOnFA'}}}]}:url.pathname.endsWith('/playlistItems')?{items:[{contentDetails:{videoId:id}}]}:{items:variants})});assert.equal((await d.list(channel)).length,0);
 });
+test('manual archive verification requires the correct channel, public footage, real end and matching duration',async()=>{
+ const live={actualStartTime:'2026-10-29T01:00:00Z',actualEndTime:'2026-10-29T01:45:00Z'};
+ const ended=video({liveStreamingDetails:live});
+ const verify=(item,allowEndedArchive=true)=>verifyDiscoveredVideo({id,channelId:channel},{
+   ...config,now,strictRegular:true,allowEndedArchive,fetcher:async()=>Response.json({items:[item]})});
+ assert.equal(await verify(ended,false),null);
+ assert.equal((await verify(ended)).archiveEndedAt,Date.parse(live.actualEndTime));
+ for(const item of [
+  {...ended,status:{privacyStatus:'private'}},
+  {...ended,snippet:{...ended.snippet,channelId:'wrong'}},
+  {...ended,snippet:{...ended.snippet,liveBroadcastContent:'live'}},
+  {...ended,contentDetails:{duration:'PT20M'}},
+  ...[undefined,'bad','2026-10-29T00:50:00Z','2026-10-29T10:00:00Z'].map(actualEndTime=>({...ended,liveStreamingDetails:{...live,actualEndTime}}))
+ ])assert.equal(await verify(item),null);
+});
+
 test('maximum three playlist pages leaves coverage incomplete rather than claiming no gaps',async()=>{
  let pages=0,calls=0;const d=uploadsDiscovery({...config,fetcher:async url=>{calls++;return Response.json(url.pathname.endsWith('/channels')?{items:[{id:channel,contentDetails:{relatedPlaylists:{uploads:'UUhlv4GSd7OQl3js-jkLOnFA'}}}]}:{items:[],nextPageToken:'page'+(++pages)});}});
  const rows=await d.list(channel);assert.equal(pages,3);assert.equal(calls,4);assert.equal(rows.coverageComplete,false);

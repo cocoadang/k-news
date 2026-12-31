@@ -41,11 +41,15 @@ export function effectiveCaptionNextAt(r){
   return a.lastAt+60000<finalSlot?finalSlot:null;
 }
 
+// Explicitly requested Dec 30 archive. Do not relax regular discovery.
+const requestedArchive=r=>r.video?.id==='CpeLKIy3dPA'&&r.programmes?.length===1&&r.programmes[0]==='jeoningu';
+
 export function captionDue(r,now,backfill=false){
   if(r.stage!=='text_waiting'||r.parts||r.publication||r.transcript||r.source||r.telegramParts||
     !Number.isFinite(r.firstSeen)||r.firstSeen>now||!Number.isFinite(r.video?.publishedAt)||
     r.video.publishedAt>now||now-r.video.publishedAt>WINDOW)return false;
-  if(backfill)return now-r.firstSeen>=SLOT && !r.capture?.backfillAt &&
+  if(backfill)return now-r.firstSeen>=SLOT &&
+    (!r.capture?.backfillAt || (requestedArchive(r)&&r.hold==='metadata_not_verified'&&!r.capture?.archiveCheckedAt)) &&
     !r.capture?.transcriptAt && !r.capture?.jobId && r.speech?.status!=='pending';
   if(!r.capture?.nextAt)return true;
   const next=effectiveCaptionNextAt(r);
@@ -68,6 +72,7 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
     if(!transcriptApi||s.transcriptApi?.pauseUntil>now||s.transcriptApi?.ids?.length>=transcriptApi.limit)return;
     // One early check only. Preserve pending jobs and the normal retry schedule.
     a.backfillAt=now;
+    if(requestedArchive(r))a.archiveCheckedAt=now;
     await save();
   }
   const age=now-r.firstSeen+60000;
@@ -92,7 +97,7 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
     await save();
   };
   let v;
-  try { v=await verifyDiscoveredVideo(r.video,now,false,true); } catch { /* no charge */ }
+  try { v=await verifyDiscoveredVideo(r.video,now,false,true,backfill&&requestedArchive(r)); } catch { /* no charge */ }
   if(!isRegular(v,r.programmes,now,c.activatedAt)||v.id!==r.video.id||v.channelId!==r.video.channelId)
     return retry('metadata_not_verified');
   r.video=v;

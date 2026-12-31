@@ -157,7 +157,7 @@ function parseCycle(msg) {
 function rssCounts(values) {
   const safe = {};
   for (const [k,v] of Object.entries(values || {})) {
-    if (/^(http_[345]\d\d|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ABORT_ERR|EPIPE|CERT_HAS_EXPIRED|timeout|redirects|invalid_xml|other|item_processing|paused_429|deadline)$/.test(k)
+    if (/^(http_[345]\d\d|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ABORT_ERR|EPIPE|CERT_HAS_EXPIRED|timeout|redirects|invalid_xml|other|item_processing|paused_429|empty_feed|deadline)$/.test(k)
         && Number.isSafeInteger(v) && v>=0) safe[k]=v;
   }
   return safe;
@@ -212,6 +212,8 @@ function summaryDiag(r) {
 
 export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [], youtube = null, ko = null, config = {}, analysisRecovery = null, analysisHistory = null } = {}) {
   const issues = [];
+  if(config.captionPipeline===true && !youtube?.videos)issues.push('유튜브 수집 상태 조회 불가');
+  if(analysisHistory && analysisHistory.state!=='available')issues.push('뉴스 분석 이력 조회 불가');
   if(analysisRecovery?.pending)issues.push(`뉴스 분석 자동 재처리 대기 ${analysisRecovery.pending}건`);
   if(analysisRecovery?.reviewRequired)issues.push(`뉴스 분석 확인 필요 ${analysisRecovery.reviewRequired}건`);
   const sorted = [...logs].filter(l => l && Number.isFinite(Date.parse(l.timestamp)) && typeof l.message === 'string').sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
@@ -230,6 +232,9 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
   else if (lastRss?.googleTotal && lastRss.googleFailed === lastRss.googleTotal) {
     issues.push(`Google 뉴스 RSS 피드 ${lastRss.googleTotal}곳 전체 수집 실패`);
   }
+  if(lastRss?.googleErrors?.empty_feed && lastRss.backup?.total &&
+      (lastRss.backup.errors?.empty_feed||0)+lastRss.backup.failed>=lastRss.backup.total)
+    issues.push('Google 뉴스 빈 응답 및 대체 피드 수집 결과 없음');
   const reportLog = sorted.find(l => l.message.startsWith('[StatusReport]'));
   const reportText = reportLog ? reportLog.message.replace(/^\[StatusReport\]\s*/, '') : null;
   const reportWarn = reportText && reportText.includes('⚠️') ? reportText.slice(reportText.indexOf('⚠️') + 2).trim() : null;

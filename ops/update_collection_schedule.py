@@ -19,7 +19,7 @@ SCHEDULE = "5,25 1-22/3 * * *"
 TIME_ZONE = "Asia/Seoul"
 POLL = "/api/jobs/poll"
 YOUTUBE = "/api/jobs/youtube-summaries"
-RETRY_SCHEDULE = "0,30 * * * *"
+RETRY_SCHEDULE = "*/3 * * * *"
 FIELDS = "json(name,schedule,timeZone,state,attemptDeadline,httpTarget.uri,httpTarget.httpMethod)"
 
 
@@ -140,13 +140,10 @@ def main():
         raise RuntimeError("Serving revision does not match this deployment")
     require_manual_github_clocks()
     location, job = one_job(matches, YOUTUBE)
-    if job.get("schedule") not in ("0 3,9,15,21 * * *", "0 3-21/6 * * *", "0 3-23/6 * * *", RETRY_SCHEDULE, "*/30 * * * *"):
+    if job.get("schedule") not in ("0 3,9,15,21 * * *", "0 3-21/6 * * *", "0 3-23/6 * * *", RETRY_SCHEDULE, "0,30 * * * *", "*/30 * * * *"):
         raise RuntimeError("Unrecognized YouTube schedule, left unchanged")
     if float(job.get("attemptDeadline", "180s").removesuffix("s")) < 180:
         raise RuntimeError("YouTube deadline is too short, left unchanged")
-    if job["schedule"] == "*/30 * * * *":
-        print("Verified existing YouTube half-hour clock.")
-        return
     change_schedule(location, job, RETRY_SCHEDULE)
 
 

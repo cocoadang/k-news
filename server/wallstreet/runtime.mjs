@@ -1,3 +1,4 @@
+import {extraSlot} from './freeContinuation.mjs';
 import { youtubeScheduleDecision } from './schedule.mjs';
 import { wallstreetConfig } from './config.mjs';
 import { tick } from './core.mjs';
@@ -78,6 +79,16 @@ export function registerWallstreetRoutes(app,{runtime,verifyAdmin,verifyJob,publ
     const startedAt=Date.now();
     const decision=youtubeScheduleDecision(req.get?.('X-CloudScheduler-ScheduleTime'),wallstreetConfig.dailyCheckTimes,startedAt);
     const {mode,slotAt}=decision;
+    if(mode==='skip'&&decision.reason==='outside_schedule_jitter'){
+      const slot=extraSlot(req.get?.('X-CloudScheduler-ScheduleTime'),startedAt);
+      if(slot!==undefined){
+        try{
+          const result=await runtime.run({freeSlot:slot});
+          if(result?.published>0)onRunFinished?.();
+          return res.json(result);
+        }catch{return res.status(503).json({status:'free_continuation_unavailable'});}
+      }
+    }
     if(mode==='skip'){
       logScheduleOutcome(decision,'ignored_schedule_time',startedAt);
       return res.json({status:'ignored_schedule_time'});

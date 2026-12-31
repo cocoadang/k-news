@@ -49,7 +49,7 @@ let diagnostics;
 export async function freeVideoStatus(env=process.env){
   if(env.K_SERVICE!==service)return {status:'disabled'};
   if(!diagnostics || diagnostics.until<Date.now()){
-    diagnostics={until:Date.now()+600000,result:access(fetch).then(r=>({model,status:r.reason||r.status,maxSeconds,singleSeconds,clipSeconds,freeLongSummary:true}))};
+    diagnostics={until:Date.now()+600000,result:access(fetch).then(r=>({model,status:r.reason||r.status,maxSeconds,singleSeconds,clipSeconds,freeLongSummary:true,continuationMinutes:3}))};
   }
   return diagnostics.result;
 }
@@ -104,6 +104,12 @@ async function transcribe(fetcher,key,v,clip) {
   try{return {status:'ok',segments:readTimedSpeech(reply.raw,v,clip)};}catch{return fail('invalid_output');}
 }
 
+export function quotaDelay(value,now=Date.now()){
+  const seconds=/^\d+$/.test(value||'')?Number(value):NaN;
+  const delta=Number.isFinite(seconds)?seconds*1000:
+    typeof value==='string'&&value.endsWith('GMT')?Date.parse(value)-now:NaN;
+  return Number.isFinite(delta)&&delta>0?Math.min(day,Math.max(90000,delta)):3600000;
+}
 async function request(fetcher,key,input){
   let stage='transport';
   try{
@@ -112,21 +118,27 @@ async function request(fetcher,key,input){
       headers:{'Content-Type':'application/json','x-goog-api-key':key},
       body:JSON.stringify({model,store:false,stream:false,input,generation_config:{max_output_tokens:8000,thinking_level:'low',tool_choice:'none'}})
     });
-    if(!res.ok){await res.body?.cancel();return fail(res.status===429?'quota':res.status===503?'busy':'rejected');}
-    stage='invalid_output';
+    if(!res.ok){
+      await res.body?.cancel();
+      if(res.status===429)return {...fail('quota'),delay:quotaDelay(res.headers?.get('retry-after'))};
+      return fail(res.status===503?'busy':'rejected');
+    }
+    // An interrupted stream has an unknown outcome even after HTTP 200.
+    stage='stream_truncated';
     const chunks=[];let size=0;
     for await(const part of res.body){
       size+=part.length;if(size>1000000)return fail(stage);
       chunks.push(part);
     }
     const data=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    stage='invalid_output';
     if(data.status!=='completed'||!Array.isArray(data.steps)||data.steps.some(s=>!['thought','model_output'].includes(s.type)))return fail(stage);
     const raw=data.steps.filter(s=>s.type==='model_output').flatMap(s=>s.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
     return {status:'ok',raw};
   }catch{return fail(stage);}
 }
 
-export function managedFreeVideo(env,fetcher=fetch,expected=fingerprint){
+export function managedFreeVideo(env,fetcher=fetch,expected=fingerprint,requestClock){
   if(env.K_SERVICE!==service)return;
   async function reserve(s,r,now,seconds,slot){
     const budget=s.freeVideoBudget??={calls:[]};
@@ -135,11 +147,18 @@ export function managedFreeVideo(env,fetcher=fetch,expected=fingerprint){
     if(recent.some(x=>x.id===r.video.id && (slot.step?
       x.step===slot.step && x.attempt>=slot.attempt:
       !x.step && (x.start==null || (x.start===slot.start && (x.attempt??0)>=slot.attempt)))))return;
-    if(budget.pauseUntil>now || recent.some(x=>now-x.at<90000) ||
-       recent.length>=30 || recent.reduce((n,x)=>n+x.seconds,seconds)>25200)return;
+    const last=Math.max(0,...recent.map(x=>x.at));
+    let next=Math.max(budget.pauseUntil||0,last+90000);
+    let used=recent.reduce((n,x)=>n+x.seconds,seconds),count=recent.length;
+    for(const c of [...recent].sort((a,b)=>a.at-b.at)){
+      if(count<30&&used<=25200)break;
+      next=Math.max(next,c.at+day);used-=c.seconds;count--;
+    }
+    if(next>now){r.capture.geminiNextAt=next;return;}
+    delete r.capture.geminiNextAt;
     const auth=await access(fetcher,expected);
-    if(auth.status!=='ready'){r.capture.geminiFailure=auth.reason;return;}
-    budget.calls=[...recent,{at:now,id:r.video.id,seconds,...slot}];
+    if(auth.status!=='ready'){r.capture.geminiFailure=auth.reason;r.capture.geminiNextAt=now+1800000;return;}
+    budget.calls=[...recent,{at:requestClock?.()??now,id:r.video.id,seconds,...slot}];
     return auth;
   }
   async function summarize({s,r,now,save}){
@@ -164,7 +183,7 @@ export function managedFreeVideo(env,fetcher=fetch,expected=fingerprint){
         return message?{status:'ok',message}:pending;
       }catch{result.reason='invalid_output';}
     }
-    if(result.reason==='quota')s.freeVideoBudget.pauseUntil=now+3600000;
+    if(result.reason==='quota')r.capture.geminiNextAt=s.freeVideoBudget.pauseUntil=(requestClock?.()??now)+result.delay;
     r.capture.geminiFailure=result.reason;
     if(!p.attempt && ['quota','busy','invalid_output'].includes(result.reason)){
       p.attempt=1;return pending;
@@ -189,7 +208,12 @@ export function managedFreeVideo(env,fetcher=fetch,expected=fingerprint){
        !Array.isArray(progress.parts)||progress.parts.length>=clips.length)return close('invalid_output');
     const index=progress.parts.length,clip=clips[index],seconds=clip.end-clip.start;
     const auth=await reserve(s,r,now,seconds,{start:clip.start,attempt:progress.attempt});
-    if(!auth)return;
+    if(!auth){
+      if(long && a.geminiNextAt>now && (a.geminiProgress || a.geminiNextAt-now<=3600000)){
+        a.geminiProgress=progress;return pending;
+      }
+      return;
+    }
     if(long){progress.inFlight=true;a.geminiProgress=progress;}
     else a.geminiAt=now;
     await save();
@@ -197,7 +221,7 @@ export function managedFreeVideo(env,fetcher=fetch,expected=fingerprint){
     delete progress.inFlight;
     if(result.status!=='ok'){
       a.geminiFailure=result.reason;
-      if(result.reason==='quota')s.freeVideoBudget.pauseUntil=now+3600000;
+      if(result.reason==='quota')r.capture.geminiNextAt=s.freeVideoBudget.pauseUntil=(requestClock?.()??now)+result.delay;
       if(long && !progress.attempt && ['quota','busy','invalid_output'].includes(result.reason)){
         progress.attempt=1;
         return pending;

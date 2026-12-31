@@ -55,7 +55,7 @@ class YouTubeClockTests(unittest.TestCase):
         poll = copy.deepcopy(self.poll)
         self.activate()
         self.activate()
-        self.assertEqual(self.updates, ["0,30 * * * *"])
+        self.assertEqual(self.updates, ["*/3 * * * *"])
         self.assertEqual(self.poll, poll)
 
     def test_block_wrong_service_schedule_or_deadline(self):

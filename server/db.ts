@@ -1,3 +1,4 @@
+import {articleKey} from './articleIdentity';
 import { NewsEvent, RawArticle, MonitorSettings, SystemLog, NewsCategory, CompanyProfile, TelegramSubscriber } from './types';
 import { INITIAL_COMPANIES } from './companyProfiles';
 import { firestoreRepo, getIsFirestoreAvailable, initFirestore } from './firestore';
@@ -805,19 +806,19 @@ class Database {
   }
 
   public isArticleProcessed(url: string, title: string): boolean {
-    const cleanUrl = url.split('?')[0].toLowerCase();
+    const cleanUrl = articleKey(url);
     const cleanTitle = title.trim().toLowerCase();
 
-    if (this.data.rawArticles.some(a => a.link.split('?')[0].toLowerCase() === cleanUrl || a.title.toLowerCase() === cleanTitle)) {
+    if (this.data.rawArticles.some(a => articleKey(a.link) === cleanUrl || a.title.toLowerCase() === cleanTitle)) {
       return true;
     }
 
     for (const evt of this.data.events) {
-      if (evt.primarySource.url.split('?')[0].toLowerCase() === cleanUrl || evt.primarySource.title.toLowerCase() === cleanTitle) {
+      if (articleKey(evt.primarySource.url) === cleanUrl || evt.primarySource.title.toLowerCase() === cleanTitle) {
         return true;
       }
       for (const rel of evt.relatedSources) {
-        if (rel.url.split('?')[0].toLowerCase() === cleanUrl || rel.title.toLowerCase() === cleanTitle) {
+        if (articleKey(rel.url) === cleanUrl || rel.title.toLowerCase() === cleanTitle) {
           return true;
         }
       }

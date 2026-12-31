@@ -2806,3 +2806,31 @@ test('source transaction uses fresh evidence and does not overwrite concurrent c
     _setIsFirestoreAvailableForTesting(false);
   }
 });
+
+test('article keys preserve publisher identity and compare original links on legacy collisions',async()=>{
+  const {articleKey,legacyUrlHash,computeUrlHash,sameStoredArticle}=await import('./articleIdentity');
+  const a='https://example.org/Read?id=1',b='https://example.org/Read?id=2';
+  assert.equal(legacyUrlHash(a),legacyUrlHash(b));
+  assert.notEqual(computeUrlHash(a),computeUrlHash(b));
+  assert.equal(sameStoredArticle(a,b),false);
+  assert.equal(sameStoredArticle(a,a+'&utm_source=test#ref'),true);
+  assert.notEqual(articleKey(a),articleKey(a.toLowerCase()));
+  assert.equal(articleKey(a+'&page=3'),articleKey('https://example.org/Read?page=3&gclid=ab&id=1'));
+});
+
+test('Google HTTP 200 empty triggers a single bounded alternative per company',async t=>{
+  t.mock.method(db,'getCompanies',()=>[{...INITIAL_COMPANIES.find(c=>c.id==='tsla')!,enabled:true}]);
+  t.mock.method(db,'isArticleProcessed',()=>false);
+  t.mock.method(db,'addRawArticles',async()=>{});
+  const logs=t.mock.method(db,'addLog',()=>{});
+  let total=0;
+  t.mock.method(Parser.prototype,'parseURL',async (url:string)=>{
+    if(url.includes('bing.com'))total++;
+    return {items:[]};
+  });
+  await collectNewArticles();
+  assert.equal(total,1);
+  const meta:any=logs.mock.calls.find(call=>String(call.arguments[2]).startsWith('[RSS]'))?.arguments[3];
+  assert.ok(meta.googleErrors.empty_feed>=1);
+  assert.equal(meta.backup.errors.empty_feed,1);
+});

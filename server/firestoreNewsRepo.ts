@@ -1,3 +1,4 @@
+import {legacyUrlHash,sameStoredArticle} from './articleIdentity';
 import crypto from 'node:crypto';
 import { getIsFirestoreAvailable, handleFirestoreError, initFirestore } from './firestoreConnection';
 import { computeUrlHash, computeNormalizedTitle, sanitizeForFirestore, stripTelegramLifecycleFields } from './firestoreValues';
@@ -83,7 +84,13 @@ export const firestoreNewsRepo = {
     try {
       const urlHash = computeUrlHash(link);
       const snap = await db.collection('articles').doc(urlHash).get();
-      if (snap.exists) return true;
+      if (snap.exists) return sameStoredArticle(link,snap.data()?.link);
+      // Older IDs collapsed query values and path case. Require the original link to match.
+      const legacy=legacyUrlHash(link);
+      if(legacy!==urlHash){
+        const old=await db.collection('articles').doc(legacy).get();
+        return old.exists && sameStoredArticle(link,old.data()?.link);
+      }
     } catch (e: any) {
       handleFirestoreError('isArticleProcessed', e);
     }

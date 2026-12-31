@@ -394,3 +394,75 @@ test('long recovery waits for free checks across restarts and never falls throug
   assert.deepEqual(x.calls.billable,[]);
   assert.equal(x.calls.telegram,0);
 });
+
+import {createHash} from 'node:crypto';
+import {managedFreeVideo} from './managedFreeVideo.mjs';
+import {extraSlot,wakeAt} from './freeContinuation.mjs';
+
+for(const [duration,minutes,expected] of [[1530,45,6],[5400,69,14]]){
+  test('free only scheduled continuation completes '+duration+'s at minute '+minutes+' without duplicate or paid work',async()=>{
+    const v={...episode(),durationSeconds:duration},x=harness([v]);
+    x.deps.config.vidiqApproved=x.deps.config.supadataApproved=false;
+    x.deps.publicCaptions={script:async()=>unavailable,direct:async()=>unavailable};
+    x.deps.transcriptApi={limit:91,get:async()=>unavailable};
+    x.deps.store.freeDue=async now=>!!wakeAt(x.state)&&wakeAt(x.state)<=now;
+    let requests=0;
+    const fake=async(url,opts)=>{
+      if(url.includes('/token'))return Response.json({access_token:'fake'});
+      if(url.endsWith('billingInfo'))return Response.json({projectId:'gen-lang-client-0434738950',billingEnabled:false});
+      if(url.endsWith('keyString'))return Response.json({keyString:'fake'});
+      requests++;
+      const body=JSON.parse(opts.body), p=body.input[0].processing;
+      let raw;
+      if(p){
+        const lines=[v.id];
+        for(let i=parseInt(p.start_offset);i<parseInt(p.end_offset);i+=6)
+          lines.push([Math.floor(i/60),i%60].map(n=>String(n).padStart(2,'0')).join(':')+' 국내외 시장의 동향을 설명하는 자료입니다 '+i);
+        raw=lines.join('\n');
+      }else{
+        const t=body.input[0].text;
+        if(t.includes('counter-evidence, corrections')){
+          raw=JSON.stringify({findings:[0,1,2].map(index=>({index,status:'clear',sourceIds:[],reason:'확인'}))});
+        }else if(t.includes('strict Korean evidence auditor')){
+          raw=JSON.stringify({checks:[0,1,2].map(index=>({index,supported:true,classificationCorrect:true,recommendedKind:'reported',reason:'확인'}))});
+        }else{
+          const {blocks}=JSON.parse(t.split('\n').at(-1));
+          raw=JSON.stringify({items:[0,0.5,0.95].map(f=>{
+            const b=blocks[Math.floor(f*blocks.length)];
+            return {title:'검증하지 않은 제목',text:b.text,kind:'reported',evidenceIds:[b.id]};
+          })});
+        }
+      }
+      return Response.json({status:'completed',steps:[{type:'model_output',content:[{type:'text',text:raw}]}]});
+    };
+    x.deps.geminiVideo=managedFreeVideo({K_SERVICE:'spacex-intelligence-news-monitor'},fake,createHash('sha256').update('fake').digest('hex'));
+    await x.regular();
+    for(let m=3;m<=minutes;m+=3){
+      x.at(m/60);
+      const at=START+m*60000;
+      if(m%30===0){await x.retry();continue;}
+      const slot=extraSlot(new Date(at).toISOString(),at);
+      assert.equal(slot,at);
+      await createTextRuntime(x.deps).run({freeSlot:slot});
+      const count=requests;
+      await createTextRuntime(x.deps).run({freeSlot:slot});
+      assert.equal(requests,count);
+    }
+    const r=x.state.videos[v.id];
+    assert.equal(r.stage,'sent',JSON.stringify([r.hold,r.capture.geminiFailure,requests]));
+    assert.equal(requests,expected);
+    assert.equal(x.state.freeVideoBudget.calls.reduce((n,c)=>n+c.seconds,0),duration);
+    assert.equal(wakeAt(x.state),null);
+    assert.doesNotMatch(r.parts[0].text,/검증하지 않은 제목/);
+    assert.deepEqual(x.calls.billable,[]);assert.deepEqual(x.calls.summary,[]);assert.equal(x.calls.telegram,0);
+  });
+}
+
+test('extra clock excludes normal half-hour slots, future, stale and malformed times',()=>{
+  const t=START+3*60000,raw=new Date(t).toISOString();
+  assert.equal(extraSlot(raw,t+1000),t);
+  assert.equal(extraSlot(raw,t-1),undefined);
+  assert.equal(extraSlot(raw,t+180000),undefined);
+  assert.equal(extraSlot(new Date(START).toISOString(),START),undefined);
+  assert.equal(extraSlot('invalid',t),undefined);
+});

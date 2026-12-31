@@ -1,3 +1,4 @@
+import {articleKey} from './articleIdentity';
 import Parser from 'rss-parser';
 import { backupFeed, failureReason, originalArticle, pool } from './rssRecovery';
 import { RawArticle, CompanyProfile } from './types';
@@ -500,6 +501,7 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
   const googleErrors: Record<string,number> = {};
   const backupErrors: Record<string,number> = {};
   const record = (counts:Record<string,number>, reason:string) => { counts[reason]=(counts[reason]||0)+1; };
+  const emptyGoogle=new Set<string>();
   let backupAccepted=0, backupFailed=0, backupRead=0;
   const limitedHosts = new Set<string>();
   let retries = 0;
@@ -541,6 +543,10 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
       if (feed.backup) backupRead += feedResult.items?.length || 0;
       const items = feedResult.items || [];
       totalFetched += items.length;
+      if(!items.length){
+        if(isGoogle(feed) && feed.companyId){emptyGoogle.add(feed.companyId);record(googleErrors,'empty_feed');}
+        if(feed.backup)record(backupErrors,'empty_feed');
+      }
 
       for (const item of items) {
         const rawTitle = item?.title;
@@ -567,7 +573,7 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
         if (feed.backup && (!dates.length || published < Date.now()-72*3600_000 || published > Date.now()+300_000)) continue;
 
         // 1. In-cycle deduplication (prevent duplicate entries across parallel feeds in the same run)
-        const normalizedLink = link.split('?')[0].trim().toLowerCase().replace(/\/+$/, '');
+        const normalizedLink = articleKey(link);
         const normalizedTitle = computeNormalizedTitle(cleanTitle);
         const seen = () => seenThisCycle.has(normalizedLink) ||
           (normalizedTitle.length > 5 && seenThisCycle.has(normalizedTitle));
@@ -697,6 +703,7 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
     }),
   ]);
   const missing = new Set(failedFeeds.filter(isGoogle).map(f=>f.companyId).filter(Boolean));
+  for(const id of emptyGoogle)missing.add(id);
   const backups = enabledCompanies.filter(c=>missing.has(c.id)).map(backupFeed);
   const backupUntil = Date.now()+25_000;
   await pool(backups, 2, async feed => {

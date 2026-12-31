@@ -98,7 +98,7 @@ export function monitorCaptionQueue(youtube, config, now) {
       captionPipeline.geminiCompletedClips+=count(r.capture.geminiProgress.parts?.length);
     }
     const cause=r.capture?.geminiFailure;
-    if (['identity','billing_check','billing_not_free','key_access','key_mismatch','quota','busy','transport','rejected','invalid_output'].includes(cause)) add(captionPipeline.geminiFailures,[cause]);
+    if (['identity','billing_check','billing_not_free','key_access','key_mismatch','quota','busy','transport','stream_truncated','rejected','invalid_output'].includes(cause)) add(captionPipeline.geminiFailures,[cause]);
     captionPipeline.vidiqCount += count(r.capture?.vidiqCount);
     const hold = done ? null : holds.has(r.hold) ? r.hold : automated ? 'caption_pending' : null;
     recent.push({id, programmes, publishedAt: epoch(r.video?.publishedAt), firstSeen: r.firstSeen,

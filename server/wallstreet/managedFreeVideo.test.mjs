@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {managedFreeVideo,readTimedSpeech,videoClips,joinSpeech} from './managedFreeVideo.mjs';
+import {managedFreeVideo,readTimedSpeech,videoClips,joinSpeech,quotaDelay} from './managedFreeVideo.mjs';
 import {tryGemini} from './extraCaptions.mjs';
 
 const env={K_SERVICE:'spacex-intelligence-news-monitor',GEMINI_API_KEY:'paid-never'};
@@ -91,7 +91,8 @@ test('cover every second without tiny tails or duplicated overlap',()=>{
 test('resume clips using original playback offsets, recheck billing, and charge each clip once',async()=>{
   const x=longCase();
   assert.equal((await x.run()).status,'pending');
-  assert.equal(await x.run({now:now+89000}),undefined);
+  assert.equal((await x.run({now:now+89000})).status,'pending');
+  assert.equal(x.r.capture.geminiNextAt,now+90000);
   x.r.capture=structuredClone(x.r.capture);
   assert.equal((await x.run({now:now+90000})).status,'pending');
   const done=await x.run({now:now+180000});
@@ -135,7 +136,7 @@ test('reject unknown reservation, changed metadata, rolling duration excess and 
 });
 
 test('free draft, counter check and audit share the rate ledger and require grounded playback references',async()=>{
-  const items=[0,1,2].map(i=>({text:'국내외 시장의 동향을 설명하는 자료입니다 '+i*18,kind:'reported',evidenceIds:['B000'+i]}));
+  const items=[0,30,65].map(i=>({title:'근거 없는 제목',text:'국내외 시장의 동향을 설명하는 자료입니다 '+i*18,kind:'reported',evidenceIds:['B'+String(i).padStart(4,'0')]}));
   const responses=[{items},{findings:items.map((_,index)=>({index,status:'clear',sourceIds:[],reason:'확인'}))},
     {checks:items.map((_,index)=>({index,supported:true,classificationCorrect:true,recommendedKind:'reported',reason:'확인'}))}];
   const x=setup(free,'trial',200,(processing,n)=>{
@@ -151,7 +152,28 @@ test('free draft, counter check and audit share the rate ledger and require grou
   assert.equal((await x.summarize({now:now+90000})).status,'pending');
   const verified=await x.summarize({now:now+180000});
   assert.equal(verified.status,'ok');
+  assert.doesNotMatch(verified.message,/근거 없는 제목/);
   assert.match(verified.message,/watch\?v=videoTest01&t=/);
   assert.deepEqual(x.s.freeVideoBudget.calls.map(x=>[x.step,x.seconds]),[['draft',0],['counter',0],['audit',0]]);
   assert.equal(x.calls.length,12);
+});
+
+test('header-only success followed by a broken stream is never replayed',async()=>{
+  const x=setup(free,'trial',200,()=>new Response(new ReadableStream({start(c){c.error(Error('broken'));}})));
+  x.r.video=longVideo;
+  assert.equal((await x.run()).reason,'stream_truncated');
+  assert.equal(await x.run({now:now+120000}),undefined);
+  assert.equal(x.calls.length,4);
+});
+test('retry-after seconds, dates, invalid values and fallback preserve the quota window',async()=>{
+  assert.equal(quotaDelay('300',now),300000);
+  assert.equal(quotaDelay('1',now),90000);
+  assert.equal(quotaDelay(new Date(600000).toUTCString(),0),600000);
+  for(const v of [null,'oops','-1'])assert.equal(quotaDelay(v,now),3600000);
+  const x=setup(free,'trial',200,()=>new Response(null,{status:429,headers:{'Retry-After':'600'}}));
+  x.r.video=longVideo;
+  assert.equal((await x.run()).status,'pending');
+  assert.equal(x.s.freeVideoBudget.pauseUntil,now+600000);
+  assert.equal((await x.run({now:now+300000})).status,'pending');
+  assert.equal(x.calls.length,4);
 });

@@ -1,3 +1,4 @@
+import {wakeAt} from './freeContinuation.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { emptyState } from './core.mjs';
@@ -63,6 +64,10 @@ function headOf(snap) {
 export class FirestoreWallstreetStore {
   constructor(db) { this.db=db; this.col=db.collection(COLLECTION); this.head=this.col.doc('head'); }
   chunk(i) {return this.col.doc(`state-${String(i).padStart(3,'0')}`);}
+  async freeDue(now){
+    const h=headOf(await this.head.get());
+    return !!h&&!h.owner&&Number.isSafeInteger(h.freeWakeAt)&&h.freeWakeAt>0&&h.freeWakeAt<=now;
+  }
   async read() {
     // Consistent snapshot only: never take the worker ownership lock or write state.
     return this.db.runTransaction(async tx=>{
@@ -100,7 +105,7 @@ export class FirestoreWallstreetStore {
         const next=expected+1;
         enc.chunks.forEach((base64,index)=>tx.set(this.chunk(index),{revision:next,index,base64}));
         for(let i=enc.chunks.length;i<h.count;i++) tx.delete(this.chunk(i));
-        tx.set(this.head,{...h,revision:next,count:enc.chunks.length,hash:enc.hash,encoding:enc.encoding,lockedAt:Date.now()});
+        tx.set(this.head,{...h,freeWakeAt:wakeAt(state),revision:next,count:enc.chunks.length,hash:enc.hash,encoding:enc.encoding,lockedAt:Date.now()});
       });
       revision=expected+1;
     };

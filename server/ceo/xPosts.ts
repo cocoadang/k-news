@@ -5,7 +5,7 @@
  * - 월 비용 상한(기본 USD 5)을 넘기지 않도록 요청 전에 최대 비용을 예약하고, 결과 수로 정산합니다.
  * - 최근 글 수집은 유지. 유료 과거 기록 확장은 기본 중단(저장된 과거 글은 유지).
  */
-import { createHash } from 'node:crypto';
+import { createHash,randomUUID } from 'node:crypto';
 
 export const X_POST_USD = 0.005;
 export const X_DEFAULT_CAP_USD = 5;
@@ -39,7 +39,13 @@ export interface XState {
   lastRun?: { at: string; status: string; fetched: number; kept: number; usd: number; recentCursorResets?: string[] };
 }
 export const emptyXState = (): XState => ({ version: 1, months: {}, accounts: {}, posts: {} });
-export interface XStore { read(options?: {requireStorage?: boolean}): Promise<XState>; write(s: XState, added: XPost[]): Promise<void> }
+interface XMeter {
+  claim(now:number):Promise<void>;
+  book(now:number,max:number,cap:number):Promise<number|null>;
+  settle(now:number,actual:number):Promise<number>;
+  commit(s:XState,added:XPost[]):Promise<void>;
+}
+export interface XStore { meter?:()=>XMeter; read(options?: {requireStorage?: boolean}): Promise<XState>; write(s: XState, added: XPost[]): Promise<void> }
 
 const month = (ms: number) => new Date(ms).toISOString().slice(0, 7);
 const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10);
@@ -57,7 +63,7 @@ export function recentSinceId(id:string|undefined, now:number):string|undefined 
 }
 
 /** 검색 1회: 결과 수만큼 과금. 예약(max_results×단가)이 상한을 넘으면 요청하지 않음 */
-async function search(o: { token: string; fetchImpl: typeof fetch; s: XState; now: number; cap: number; archive: boolean; query: string; sinceId?: string; untilId?:string; endTime?: string; startTime?: string; max: number }) {
+async function search(o: { meter?:XMeter; token: string; fetchImpl: typeof fetch; s: XState; now: number; cap: number; archive: boolean; query: string; sinceId?: string; untilId?:string; endTime?: string; startTime?: string; max: number }) {
   const reserve = o.max * X_POST_USD;
   if (spentUsd(o.s, o.now) + reserve > o.cap) return { ok: false as const, reason: 'cap' };
   const u = new URL(`https://api.x.com/2/tweets/search/${o.archive ? 'all' : 'recent'}`);
@@ -70,13 +76,24 @@ async function search(o: { token: string; fetchImpl: typeof fetch; s: XState; no
   if (o.untilId) u.searchParams.set('until_id', o.untilId);
   if (o.endTime) u.searchParams.set('end_time', o.endTime);
   if (o.startTime) u.searchParams.set('start_time', o.startTime);
+  const m=month(o.now);
+  if(o.meter){
+    const total=await o.meter.book(o.now,reserve,o.cap);
+    if(total===null)return {ok:false as const,reason:'cap'};
+    o.s.months[m]={usd:total};
+  }
+  // Ambiguous transport or malformed replies keep the full reservation.
   const res = await o.fetchImpl(u, { headers: { Authorization: `Bearer ${o.token}` }, signal: AbortSignal.timeout(15000) });
+  if(o.meter && [401,403,429].includes(res.status))o.s.months[m]={usd:await o.meter.settle(o.now,0)};
   if (res.status === 401 || res.status === 403) return { ok: false as const, reason: `http_${res.status}` };
   if (res.status === 429) return { ok: false as const, reason: 'rate_limited' };
   if (!res.ok) return { ok: false as const, reason: `http_${res.status}` };
   const body: any = await res.json();
   const data: any[] = Array.isArray(body?.data) ? body.data : [];
-  const m = month(o.now); o.s.months[m] = { usd: Math.round(((o.s.months[m]?.usd || 0) + data.length * X_POST_USD) * 1e6) / 1e6 };
+  const validCount=(Array.isArray(body?.data)||body?.meta?.result_count===0) &&
+    (body?.meta?.result_count===undefined||body.meta.result_count===data.length) && data.length<=o.max;
+  if(o.meter && validCount)o.s.months[m]={usd:await o.meter.settle(o.now,data.length*X_POST_USD)};
+  if(!o.meter)o.s.months[m] = { usd: Math.round(((o.s.months[m]?.usd || 0) + data.length * X_POST_USD) * 1e6) / 1e6 };
   return { ok: true as const, data, more: !!body?.meta?.next_token,
     incomplete: !!body?.errors?.length || (!Array.isArray(body?.data) && body?.meta?.result_count!==0) ||
       (typeof body?.meta?.result_count==='number' && body.meta.result_count!==data.length), oldestTime: data.length ? data.map(d => d.created_at).sort()[0] as string : undefined };
@@ -87,6 +104,9 @@ export async function collectXPosts(o: { token?: string; store: XStore; fetchImp
   const f = o.fetchImpl || fetch;
   const cap = o.capUsd ?? X_DEFAULT_CAP_USD;
   // A missing ledger must never be treated as zero monthly spend for paid reads.
+  if(!Number.isFinite(cap)||cap<=0)throw Error('x_invalid_cap');
+  const meter=o.store.meter?.();
+  await meter?.claim(o.now());
   const s = await o.store.read({requireStorage: true});
   let fetched = 0, kept = 0; const notes: string[] = []; const added: XPost[] = []; const recentCursorResets:string[]=[];
   const keep = (a: XAccount, d: any) => {
@@ -113,7 +133,7 @@ export async function collectXPosts(o: { token?: string; store: XStore; fetchImp
       if (st.page && !recentSinceId(st.page.untilId,o.now())) {
         notes.push(a.username+':page_expired'); delete st.page;
       }
-      const r = await search({ token: o.token, fetchImpl: f, s, now: o.now(), cap, archive: false,
+      const r = await search({ meter, token: o.token, fetchImpl: f, s, now: o.now(), cap, archive: false,
         query, sinceId, untilId:st.page?.untilId, max: 100 });
       if (!r.ok) { st.check = {at,status:r.reason}; notes.push(`${a.username}:${r.reason}`); if (r.reason==='http_401'||r.reason==='http_403') break; continue; }
       fetched += r.data.length;
@@ -145,7 +165,7 @@ export async function collectXPosts(o: { token?: string; store: XStore; fetchImp
       if (!st.backfillUntil) st.backfillUntil = r.oldestTime || new Date(o.now() - 7 * 86400000).toISOString();
       // 2) 과거 기록(상한의 절반을 넘게 쓰지 않을 때만, 계정당 1회 100건)
       if (o.archiveBackfill === true && !st.backfillDone && !st.archiveUnavailable && spentUsd(s, o.now()) < cap / 2 && o.now() < o.deadline - 5000) {
-        const b = await search({ token: o.token, fetchImpl: f, s, now: o.now(), cap, archive: true, query, endTime: st.backfillUntil, startTime: sixYears.toISOString(), max: 100 });
+        const b = await search({ meter, token: o.token, fetchImpl: f, s, now: o.now(), cap, archive: true, query, endTime: st.backfillUntil, startTime: sixYears.toISOString(), max: 100 });
         if (b.ok) { fetched += b.data.length; b.data.forEach(d => keep(a, d)); if (!b.data.length) st.backfillDone = true; else st.backfillUntil = b.oldestTime; }
         else if (b.reason === 'http_403') st.archiveUnavailable = true;
         else notes.push(`${a.username}:archive_${b.reason}`);
@@ -154,7 +174,7 @@ export async function collectXPosts(o: { token?: string; store: XStore; fetchImp
   }
   const usd = spentUsd(s, o.now());
   s.lastRun = { at: new Date(o.now()).toISOString(), status: notes.length ? 'partial' : 'ok', fetched, kept, usd, recentCursorResets };
-  await o.store.write(s, added);
+  if(meter)await meter.commit(s,added);else await o.store.write(s, added);
   return { status: notes.length ? 'x_partial' : 'x_ok', fetched, kept, monthUsd: usd, notes: notes.slice(0, 6), recentCursorResets };
 }
 
@@ -175,6 +195,64 @@ export function firestoreXStore(getDb: () => any, cacheMs = 600_000): XStore {
   let cache: { at: number; posts: Record<string, XPost> } | null = null;
   const db = () => getDb();
   return {
+    meter(){
+      const owner=randomUUID();
+      const store=db();
+      if(!store)throw Error('firestore_unavailable');
+      const ref=store.collection('ceo_x_state').doc('state');
+      const round=(x:number)=>Math.round(x*1e6)/1e6;
+      const transact=(action:(tx:any,current:any)=>any)=>store.runTransaction(async(tx:any)=>{
+        const snap=await tx.get(ref),cur=snap.data();
+        if(!snap.exists||cur?.version!==1||!cur.months||typeof cur.months!=='object'||Array.isArray(cur.months)||
+          Object.values(cur.months).some((m:any)=>!Number.isFinite(m?.usd)||m.usd<0))
+          throw Error('x_ledger_unavailable');
+        return action(tx,cur);
+      });
+      function owned(cur:any){if(cur.writer?.id!==owner)throw Error('x_owner_lost');}
+      let serial=0;
+      return {
+        claim:now=>transact((tx,cur)=>{
+          if(cur.writer?.until>now)throw Error('x_collection_busy');
+          tx.update(ref,{writer:{id:owner,until:now+180000}});
+        }),
+        book:(now,max,cap)=>{
+          const id=++serial,key=month(now);
+          return transact((tx,cur)=>{
+            owned(cur);
+            if(cur.writer.until<=now)throw Error('x_lease_expired');
+            const total=round((cur.months[key]?.usd??0)+max);
+            if(total>cap)return null;
+            tx.update(ref,{months:{...cur.months,[key]:{usd:total}},writer:{...cur.writer,reservation:id,key,max}});
+            return total;
+          });
+        },
+        settle:(now,actual)=>{
+          const serialAtCall=serial;
+          return transact((tx,cur)=>{
+            owned(cur);const {reservation,key,max}=cur.writer;
+            if(reservation!==serialAtCall||key!==month(now)||actual<0||actual>max)throw Error('x_settlement_conflict');
+            const total=round(cur.months[key].usd-max+actual);
+            if(!Number.isFinite(total)||total<0)throw Error('x_ledger_invalid');
+            tx.update(ref,{months:{...cur.months,[key]:{usd:total}},writer:{id:owner,until:cur.writer.until}});
+            return total;
+          });
+        },
+        async commit(state,added){
+          // Immutable post IDs make a crash before cursor advancement safe to replay.
+          try{
+            for(let i=0;i<added.length;i+=400){
+              const b=store.batch();
+              for(const p of added.slice(i,i+400))b.set(store.collection('ceo_x_posts').doc(p.id),p);
+              await b.commit();
+            }
+            await transact((tx,cur)=>{
+              owned(cur);
+              tx.update(ref,{accounts:state.accounts,lastRun:state.lastRun,writer:null});
+            });
+          }finally{cache=null;}
+        },
+      };
+    },
     async read(options) {
       const d = db();
       if (!d) {
@@ -182,6 +260,7 @@ export function firestoreXStore(getDb: () => any, cacheMs = 600_000): XStore {
         return emptyXState();
       }
       const snap = await d.collection('ceo_x_state').doc('state').get();
+      if(options?.requireStorage && (!snap.exists || snap.data()?.version!==1 || !snap.data()?.months))throw Error('x_ledger_unavailable');
       const st = snap.exists && snap.data()?.version === 1 ? snap.data() : {};
       if (!cache || Date.now() - cache.at > cacheMs) {
         const q = await d.collection('ceo_x_posts').get();

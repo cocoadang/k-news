@@ -397,3 +397,12 @@ test('live caption status supersedes old warnings and reports actual retry time,
   assert.doesNotMatch(JSON.stringify(after),/private_token/);
   assert.equal(health().youtube.captionPipeline.overdue,0);
 });
+
+test('missing enabled video state or unreadable news history cannot return healthy',()=>{
+  for(const state of ['unavailable','failed']){
+    const h=buildOpsHealth({now,lastPollTime:at(1),analysisHistory:{state,windows:[]},config:{captionPipeline:true},youtube:null});
+    assert.equal(h.ok,false);assert.equal(h.youtube,null);
+    assert.ok(h.issues.some(x=>x.includes('뉴스 분석 이력')));
+    assert.ok(h.issues.some(x=>x.includes('유튜브 수집 상태')));
+  }
+});

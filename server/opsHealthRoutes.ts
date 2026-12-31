@@ -36,7 +36,7 @@ export function createOpsHealthRouter(getRuntime: () => CeoRuntime) {
           reviewRequired:events.filter(e=>(e.analysisStatus==='failed'&&!mayResumeAnalysis(e))||['inflight','review_required'].includes(e.analysisAutoRetry?.status||'')).length,
           recovered:events.filter(e=>e.analysisAutoRetry?.status==='recovered').length};
         const freeVideo = await videoCheck;
-        opsHealthCache = { at: lastPollTime ? Date.now() : 0, body: buildOpsHealth({ lastPollTime, logs, youtube, ko, config: wallstreetConfig, analysisRecovery, analysisHistory }) };
+        opsHealthCache = { at: lastPollTime && analysisHistory.state==='available' && (!wallstreetConfig.captionPipeline || youtube?.videos) ? Date.now() : 0, body: buildOpsHealth({ lastPollTime, logs, youtube, ko, config: wallstreetConfig, analysisRecovery, analysisHistory }) };
         if (opsHealthCache.body.youtube?.captionPipeline) opsHealthCache.body.youtube.captionPipeline.freeVideo = freeVideo;
       }
       const body = opsHealthCache.body;

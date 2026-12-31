@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { TELEGRAM_LIFECYCLE_KEYS, type TelegramLifecycleKey } from './types';
 
 /**
@@ -82,10 +81,7 @@ export function sanitizeForFirestore<T>(data: T): T {
 }
 
 // Compute deterministic URL Hash for permanent duplicate checking
-export function computeUrlHash(url: string): string {
-  const normalized = url.trim().toLowerCase().split('?')[0].replace(/\/+$/, '');
-  return crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 32);
-}
+export {computeUrlHash} from './articleIdentity';
 
 // Compute deterministic Title Hash for normalization checking
 export function computeNormalizedTitle(title: string): string {

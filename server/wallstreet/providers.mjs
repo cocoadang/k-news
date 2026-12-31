@@ -95,7 +95,7 @@ export function createConfiguredWallstreetRuntime({getFirestore,readPublicState,
     const paced=config.captionPipeline?createSupadataFetch(fetcher,1050):fetcher;
     if(config.captionPipeline){
       dependencies.transcriptApi??=createTranscriptApi(env,fetcher);
-      dependencies.geminiVideo??=managedFreeVideo(env,fetcher)??createGeminiCaptions(env,fetcher);
+      dependencies.geminiVideo??=managedFreeVideo(env,fetcher,undefined,Date.now)??createGeminiCaptions(env,fetcher);
       dependencies.publicCaptions??=createPublicCaptions({fetcher});
       if(config.speech?.enabled&&config.supadataApproved===true&&env.SUPADATA_API_KEY){
         dependencies.speech??=createSpeechFallback({apiKey:env.SUPADATA_API_KEY,organizationId:config.supadataOrganizationId,approved:true,fetcher:paced});

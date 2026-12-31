@@ -59,6 +59,21 @@ export function captionDue(r,now,backfill=false){
   return next!==null&&now+60000>=next;
 }
 
+export function acceptCaption(r,v,now,method,result){
+    const a=r.capture;
+    if(result?.status!=='ok')return false;
+    const t=result.segments;
+    try{ validateTranscript(t,v); }catch{return false;}
+    if(t.length<20 || t[0].start>90 || t.at(-1).start<v.durationSeconds-90 ||
+       t.some((x,i)=>i>0&&x.start-t[i-1].start>180))return false;
+    r.transcript=t;
+    r.source={method,pipeline:1,verifiedAt:now,videoId:v.id,channelId:v.channelId,
+      durationSeconds:v.durationSeconds,sha256:digest(t)};
+    r.stage='text_summary';a.lastAt=now;
+    delete a.geminiNextAt;delete a.geminiProgress;delete r.hold;delete a.nextAt;delete a.jobId;delete r.captionFailure;
+    return true;
+}
+
 export function queueOrder(a,b,now=0){
   const rank=r=>r.speech?.status==='pending'||r.capture?.jobId?0:r.stage==='text_summary'||r.capture?.geminiProgress?1:
     Number.isFinite(r.firstSeen)&&now-r.firstSeen>=6*H?2:3;
@@ -92,6 +107,7 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
     const next=delays.find(d=>d>age);
     // Poll accepted jobs in the following slot even if the previous clock arrived late.
     a.nextAt=soon?(Math.floor(now/SLOT)+1)*SLOT:next?r.firstSeen+next:now+24*H;
+    if(reason==='gemini_clip_pending' && a.geminiNextAt>now)a.nextAt=a.geminiNextAt;
     // A 12/24-hour backoff should not miss the next available daily quota.
     // Use an existing scheduler tick, and never pull a pending job forward.
     if(dailyHold&&!soon&&!a.jobId&&r.speech?.status!=='pending'){
@@ -109,19 +125,7 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
   if(!isRegular(v,r.programmes,now,c.activatedAt)||v.id!==r.video.id||v.channelId!==r.video.channelId)
     return retry('metadata_not_verified');
   r.video=v;
-  const accept=(method,result)=>{
-    if(result?.status!=='ok')return false;
-    const t=result.segments;
-    try{ validateTranscript(t,v); }catch{return false;}
-    if(t.length<20 || t[0].start>90 || t.at(-1).start<v.durationSeconds-90 ||
-       t.some((x,i)=>i>0&&x.start-t[i-1].start>180))return false;
-    r.transcript=t;
-    r.source={method,pipeline:1,verifiedAt:now,videoId:v.id,channelId:v.channelId,
-      durationSeconds:v.durationSeconds,sha256:digest(t)};
-    r.stage='text_summary';a.lastAt=now;
-    delete a.geminiProgress;delete r.hold;delete a.nextAt;delete a.jobId;delete r.captionFailure;
-    return true;
-  };
+  const accept=(method,result)=>acceptCaption(r,v,now,method,result);
 
   // Signed, time-limited recovery. Preserve the scheduled slot and all other
   // provider reservations. Only a validated capture enters the normal budget.
@@ -260,7 +264,8 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
       const result=await tryTranscriptApi({s,r,now,save,transcriptApi});
       if(accept('transcript_api',result))return save();
     }
-    if(age<3*H)return retry(reason);
+    const earlyLong=early && geminiVideo?.summarize && v.durationSeconds>720 && v.durationSeconds<=5400;
+    if(age<3*H && !earlyLong)return retry(reason);
     if(!continuing && geminiVideo && !a.geminiAt && room(72000)){
       const result=await tryGemini({s,r,now,save,geminiVideo});
       if(accept('gemini_video',result))return save();

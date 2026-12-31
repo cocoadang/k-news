@@ -1,3 +1,4 @@
+import {continueFree,advanceBrief} from './freeContinuation.mjs';
 import {canStartFastPilot,FAST_WORKER_MS} from './config.mjs';
 import {publicSummaryLibrary} from './library.mjs';
 import {createHash} from 'node:crypto';
@@ -169,7 +170,9 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         return {status:'imported'};
       });
     },
-    async run({manualRunId,fastLane=false,retryOnly=false,scheduledSlotAt,dispatchId}={}){if(fastLane&&(c.fastLaneEnabled!==true||manualRunId))return {status:'fast_lane_disabled'};if(fastLane&&!canStartFastPilot(c.fastPilotEndsAt,clock()))return {status:'fast_pilot_window_closed'};if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
+    async run({manualRunId,fastLane=false,retryOnly=false,scheduledSlotAt,dispatchId,freeSlot}={}){
+      if(freeSlot!==undefined){check();return continueFree({store,c,clock,slot:freeSlot,geminiVideo});}
+      if(fastLane&&(c.fastLaneEnabled!==true||manualRunId))return {status:'fast_lane_disabled'};if(fastLane&&!canStartFastPilot(c.fastPilotEndsAt,clock()))return {status:'fast_pilot_window_closed'};if(manualRunId!==undefined&&(typeof manualRunId!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,79}$/.test(manualRunId)))throw Error('invalid_manual_run_id');if(!c.enabled)return {status:'disabled'};check();
       const unified=c.captionPipeline===true&&!fastLane;
       if(retryOnly&&(!unified||manualRunId))return {status:'caption_retry_disabled'};
       return store.exclusive(async(s,save,{recoveredLock=false}={})=>{const now=clock();s.text ||= {coverage:{}};s.text.coverage ||= {};
@@ -470,22 +473,10 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
             if(!verifiedCaptionSource(r)||!r.transcript?.length||!geminiVideo?.summarize||
                c.summaryApproved!==true||c.combinedTokenCapVerified!==true||automaticRetry||
                deadlineAt-clock()<72000 || (retryOnly&&summaries>=3))continue;
-            if(now-r.firstSeen>7*86400000){
-              delete r.freeBrief;r.stage='text_review_required';r.hold='gemini_summary_expired';await save();continue;
-            }
             const before=s.freeVideoBudget?.calls?.at(-1)?.at;
-            const result=await geminiVideo.summarize({s,r,now,save});
+            if(await advanceBrief({s,r,now,save,geminiVideo}))newlyPublished++;
             if(s.freeVideoBudget?.calls?.at(-1)?.at!==before)summaries++;
-            if(result.status==='pending'){
-              r.hold='gemini_summary_pending';await save();continue;
-            }
-            delete r.freeBrief;
-            if(result.status!=='ok'){
-              r.stage='text_review_required';r.hold='gemini_summary_review';await save();continue;
-            }
-            r.webOnly=true;
-            r.parts=splitMessage(result.message).map(text=>({text,hash:hash(text),status:'pending'}));
-            r.stage='text_delivery';newlyPublished++;
+            continue;
           }else if(r.stage==='text_summary'||automaticRetry){
             // Count attempted generations, including failures. Each one still
             // reserves its full ceiling against both budgets before any call.

@@ -244,3 +244,29 @@ test('strategy backup validates US date and freshness and preserves a real zero'
   assert.equal(get('2026-11-06',30,true),null);
   assert.equal(get('2026-11-06',101),null);
 });
+
+test('X production claims serialize overlapping jobs and preserve ambiguous charges',async()=>{
+  let record:any={version:1,months:{'2026-11':{usd:4.5}},accounts:{}};
+  const snap=()=>({exists:!!record,data:()=>structuredClone(record)});
+  let last=Promise.resolve();
+  const db={collection:()=>({doc:()=>({get:async()=>snap()}),get:async()=>[]}),
+    runTransaction:(fn:any)=>{
+      const next=last.then(()=>fn({get:async()=>snap(),update:(_:any,data:any)=>Object.assign(record,structuredClone(data))}));
+      last=next.then(()=>{},()=>{});return next;
+    }};
+  const store=firestoreXStore(()=>db);
+  let requests=0;
+  const opts={token:'local',now:()=>NOW,deadline:NOW+60000,store,capUsd:5,accounts:[X_ACCOUNTS[0]],
+    fetchImpl:async()=>{requests++;assert.equal(record.months['2026-11'].usd,5);throw Error('interrupted');}};
+  const pair=await Promise.allSettled([collectXPosts(opts),collectXPosts(opts)]);
+  assert.equal(pair.filter(x=>x.status==='rejected').length,1);
+  assert.equal(requests,1);assert.equal(record.months['2026-11'].usd,5);
+  await collectXPosts(opts);assert.equal(requests,1);
+  record.months['2026-11'].usd=4.5;
+  const m=store.meter!();await m.claim(NOW);await m.book(NOW,0.5,5);
+  assert.equal(await m.settle(NOW,0.005),4.505);
+  await assert.rejects(m.settle(NOW,0.005),/conflict/);
+  record=null;
+  await assert.rejects(collectXPosts(opts),/ledger_unavailable/);
+  assert.equal(requests,1);
+});

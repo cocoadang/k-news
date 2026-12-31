@@ -185,7 +185,8 @@ export function createTextRuntime({store,discovery,reconciliationDiscovery,summa
         // Only a signed GitHub workflow can supply a dispatch number. The
         // short-lived allowlist cannot claim or clear a scheduler slot.
         const backfill=retryOnly&&scheduledSlotAt===undefined&&Number.isSafeInteger(dispatchId)&&dispatchId>0&&
-          now<c.captionBackfill?.until&&Array.isArray(c.captionBackfill.ids);
+          now<c.captionBackfill?.until&&Array.isArray(c.captionBackfill.ids)&&
+          (c.captionBackfill.mode==='gemini_video'?'gemini_video':true);
         if(backfill && dispatchId<=(s.text.lastBackfillDispatch??0))return {status:'caption_retry_duplicate'};
         if(!backfill&&retryOnly&&Number.isFinite(s.text.lastCaptionRetrySlot)&&s.text.lastCaptionRetrySlot>=retrySlot)return {status:'caption_retry_duplicate'};
         const active=r=>r.recipient===c.recipient&&r.video?.id&&!c.excludedVideoIds?.includes(r.video.id)&&

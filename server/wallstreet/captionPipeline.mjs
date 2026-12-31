@@ -48,6 +48,9 @@ export function captionDue(r,now,backfill=false){
   if(r.stage!=='text_waiting'||r.parts||r.publication||r.transcript||r.source||r.telegramParts||
     !Number.isFinite(r.firstSeen)||r.firstSeen>now||!Number.isFinite(r.video?.publishedAt)||
     r.video.publishedAt>now||now-r.video.publishedAt>WINDOW)return false;
+  if(backfill==='gemini_video')return now-r.firstSeen>=SLOT && !r.capture?.geminiAt &&
+    !r.capture?.jobId && r.speech?.status!=='pending' &&
+    r.capture?.scriptFailure==='watch_restricted' && r.capture?.directFailure==='watch_restricted';
   if(backfill)return now-r.firstSeen>=SLOT &&
     (!r.capture?.backfillAt || (requestedArchive(r)&&r.hold==='metadata_not_verified'&&!r.capture?.archiveCheckedAt)) &&
     !r.capture?.transcriptAt && !r.capture?.jobId && r.speech?.status!=='pending';
@@ -69,7 +72,11 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
   if(!captionDue(r,now,backfill)||c.excludedVideoIds?.includes(r.video.id)||
      r.programmes?.some(id=>c.disabledProgrammes?.includes(id)))return;
   const a=r.capture??={};
-  if(backfill){
+  const videoOnly=backfill==='gemini_video';
+  if(videoOnly){
+    if(!geminiVideo?.run || c.captionBackfill?.mode!=='gemini_video' ||
+       !(c.captionBackfill.until>now) || !c.captionBackfill.ids?.includes(r.video.id))return;
+  }else if(backfill){
     if(!transcriptApi||s.transcriptApi?.pauseUntil>now||s.transcriptApi?.ids?.length>=transcriptApi.limit)return;
     // One early check only. Preserve pending jobs and the normal retry schedule.
     a.backfillAt=now;
@@ -116,6 +123,14 @@ export async function collectCaptions({r,s,c,now,clock,save,backfill=false,verif
     return true;
   };
 
+  // Signed, time-limited recovery. Preserve the scheduled slot and all other
+  // provider reservations. Only a validated capture enters the normal budget.
+  if(videoOnly){
+    if(!room(72000))return;
+    const result=await tryGemini({s,r,now,save,geminiVideo});
+    if(accept('gemini_video',result))r.webOnly=true;
+    return save();
+  }
   if(a.jobId){
     let answer;
     try{answer=await supadata?.poll(a.jobId);}catch{/* No repeat submission. */}

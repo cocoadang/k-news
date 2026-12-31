@@ -323,3 +323,25 @@ test('operator recovery accepts complete visible Korean timestamps for a waiting
   assert.deepEqual(x.calls.billable,[]);
   assert.equal(x.state.videos[v.id].stage,'sent');
 });
+
+test('signed video-only recovery keeps the clock, prior trial charge and all other waiting IDs intact',async()=>{
+  const v=episode('bullbear'),other=episode('bullbear',1),x=harness([v,other]);
+  x.deps.config.captionBackfill={mode:'gemini_video',until:START+2*HOUR,ids:[v.id]};
+  for(const video of [v,other])x.state.videos[video.id]={video,programmes:['bullbear'],stage:'text_waiting',
+    firstSeen:START,recipient:PUBLIC_CHANNEL_ID,capture:{nextAt:START+3*HOUR,transcriptAt:START+HOUR/2,
+      scriptFailure:'watch_restricted',directFailure:'watch_restricted'}};
+  const ids=[];
+  x.deps.geminiVideo={run:async({r,save,now})=>{ids.push(r.video.id);r.capture.geminiAt=now;await save();return captions;}};
+  x.at(1);
+  const run=dispatchId=>createTextRuntime(x.deps).run({retryOnly:true,dispatchId});
+  assert.equal((await run(450)).published,1);
+  assert.equal((await run(451)).status,'caption_retry_idle');
+  assert.deepEqual(ids,[v.id]);
+  assert.equal(x.state.videos[v.id].source.method,'gemini_video');
+  assert.equal(x.state.videos[v.id].capture.transcriptAt,START+HOUR/2);
+  assert.equal(x.state.videos[v.id].webOnly,true);
+  assert.equal(x.state.videos[other.id].stage,'text_waiting');
+  assert.equal(x.state.text.lastCaptionRetrySlot,undefined);
+  assert.equal(x.calls.telegram,0);
+  assert.deepEqual(x.calls.billable,[]);
+});

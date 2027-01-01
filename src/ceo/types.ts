@@ -216,6 +216,8 @@ export interface CeoDataset {
 
 /** 읽기 전용 조회 API(GET /api/ceo/dataset) 응답 */
 export interface CeoSourceReport {
+  secVerification?: 'exact'|'pinned_body';
+  secRawSha256?: string;
   feedName: string;
   feedUrl: string;
   ok: boolean;

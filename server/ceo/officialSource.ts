@@ -89,7 +89,7 @@ export async function loadOfficialArticles(
 
 /** 독립 공식 원문 탐색. 진행 위치만 저장하며 본문 전체·모델 출력은 저장하지 않습니다. */
 export interface DiscoveryCandidate { url: string; modified?: string; title?: string; filedAt?: string }
-export interface DiscoveryStream { pending: DiscoveryCandidate[]; indexes: string[]; indexChecked?: Record<string, number>; checked: Record<string, { at: number; modified: string; ok: boolean }>; updatedAt: number }
+export interface DiscoveryStream { edgarIndex?: boolean; pending: DiscoveryCandidate[]; indexes: string[]; indexChecked?: Record<string, number>; checked: Record<string, { at: number; modified: string; ok: boolean }>; updatedAt: number }
 export interface DiscoveryState { version: 1; streams: Record<string, DiscoveryStream>; nextProvider?: number }
 export const DISCOVERY_VERSION = '2';
 export const DISCOVERY_LIMITS = { articlesPerCompany: 3, indexesPerStream: 2, pendingPerStream: 180, checkedPerStream: 2000, quotesPerArticle: 6, seconds: 45 };
@@ -462,9 +462,8 @@ export async function loadDiscoveredArticles(o: {
         if (backup && !parsed.articles.length) {
           const json = await backup(TESLA_INDEX, Math.min(deadline, o.now()+6000));
           parsed.articles = teslaFilings(json, cutoff.getTime(), now);
-          report.feedUrl = TESLA_INDEX;
-          report.feedName = 'Tesla SEC EDGAR · 8-K (IR 대체)';
-        }
+          stream.edgarIndex=true;
+        }else if(p.id==='tesla-sec' && url===p.index){delete stream.edgarIndex;}
         if (p.mode === 'feed') {
           const feed = await o.parseFeed(html);
           parsed.articles = feed.filter(it => /SpaceX|Elon Musk/i.test(it.title)).filter(it => discoveryArticleAllowed(p, it.link)).map(it => ({ url: it.link, title: it.title, modified: it.pubDate || undefined }));
@@ -488,9 +487,18 @@ export async function loadDiscoveredArticles(o: {
         if (url === p.index) stream.updatedAt = now;
       } catch (e: any) { indexFailed = true; report.ok = false; report.error = String(e?.message || e).slice(0, 150); }
     }
+    if(p.id==='tesla-sec' && !indexFailed && (stream.edgarIndex ||
+       (!stream.updatedAt ? false : stream.pending.some(x=>x.filedAt && x.url.startsWith('https://www.sec.gov/Archives/edgar/data/1318605/'))))){
+      report.feedUrl=TESLA_INDEX;
+      report.feedName='Tesla SEC EDGAR · 8-K (IR 대체)';
+    }
     let read = 0;
     // Give each verified interview source one turn within the unchanged company quota.
-    const maxReads = p.seedUrls?.some(u => !stream.checked[u]?.ok) ? 1 : DISCOVERY_LIMITS.articlesPerCompany;
+    // Spend only the unused IR share while that index is cooling down.
+    // Both Tesla streams still share their original combined cap and deadline.
+    const irPaused=p.id==='tesla-sec' && (teslaCooldown('https://ir.tesla.com/press',o.previousSources,now) ||
+      reports.some(r=>r.feedUrl==='https://ir.tesla.com/press' && r.error==='HTTP 403'));
+    const maxReads = p.seedUrls?.some(u => !stream.checked[u]?.ok) ? 1 : DISCOVERY_LIMITS.articlesPerCompany*(irPaused?2:1);
     const denied=p.id==='tesla' && indexFailed && report.error==='HTTP 403';
     while (!denied && stream.pending.length && read < maxReads && (usedByCompany.get(p.companyId) || 0) < DISCOVERY_LIMITS.articlesPerCompany * (p.companyId === 'tsla' ? 2 : 1) && o.now() < deadline) {
       const c = stream.pending.shift()!; read++; usedByCompany.set(p.companyId, (usedByCompany.get(p.companyId) || 0) + 1);

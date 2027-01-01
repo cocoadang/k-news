@@ -1,3 +1,4 @@
+import {computeUrlHash,legacyUrlHash} from '../articleIdentity';
 /**
  * CEO 발언 이력 (검증된 발언의 확인 이력). 최신 피드 창에서 빠진 기사를 '삭제'로 보지 않기 위한 최소 계약.
  *
@@ -99,7 +100,21 @@ export function reconcileHistory(input: ReconcileInput): HistoryRecord[] {
 
 /** 화면에 보일 발언: verified + not_rechecked (확인 이력 포함) */
 export function visibleStatements(records: HistoryRecord[]): CeoStatement[] {
-  return records.filter(r => r.status === 'verified' || r.status === 'not_rechecked').map(r => ({
+  // Historical URL keys lowercased the SEC path. Hide the old copy only
+  // if the same filing, speaker and evidence have a current-key successor.
+  // Never discard the stored history or collapse repeated current occurrences.
+  const successor=new Set<string>();
+  const legacy=new Map<HistoryRecord,string>();
+  for(const r of records){
+    const s=r.statement, ev=s.evidence[0], url=ev?.url;
+    if(s.sourceType!=='filed_transcript'||s.evidence.length!==1||!url?.startsWith('https://www.sec.gov/Archives/edgar/'))continue;
+    const id=computeUrlHash(url);
+    const key=statementKey({...s,evidence:[{...ev,articleId:id}]});
+    if(ev.articleId===id)successor.add(key);
+    else if(ev.articleId===legacyUrlHash(url))legacy.set(r,key);
+  }
+  return records.filter(r => (r.status === 'verified' || r.status === 'not_rechecked') &&
+    !(legacy.has(r)&&successor.has(legacy.get(r)!))).map(r => ({
     ...r.statement,
     verification: { status: r.status as 'verified' | 'not_rechecked', firstVerifiedAt: r.firstVerifiedAt, lastVerifiedAt: r.lastVerifiedAt },
   }));

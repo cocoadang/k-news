@@ -420,3 +420,16 @@ test('KST rolling allowance ages out even with no new paid reservations',()=>{
   youtube.supadata.used=80;
   assert.equal(read(now).programmeAvailable,null);
 });
+
+test('bounded RSS history retains separate runs and omits raw data',()=>{
+ const sample={timestamp:at(7),message:'[RSS] 피드 실패 1/27곳 · 잘못된 기사 형식 0건 · Google 뉴스 실패 0/21곳 · 재시도 0곳',
+   details:{googleErrors:{empty_feed:1},outcomes:[{company:'nvda',kind:'investment',status:'empty_feed',items:0,url:'secret'},
+     {company:'secret',kind:'company',status:'ok',items:2},{company:'nvda',kind:'backup',status:'ok',items:10}]}};
+ const current={...sample,timestamp:at(1)};
+ const result=buildOpsHealth({now,logs:[current],rssLogs:[sample,current,{timestamp:'bad'}]});
+ assert.equal(result.news.rssRuns.length,2);
+ assert.equal(result.news.lastRss.at,at(1));
+ assert.equal(result.news.rssRuns[1].outcomes.length,2);
+ assert.ok(!JSON.stringify(result.news.rssRuns).includes('secret'));
+ assert.deepEqual(buildOpsHealth({now}).news.rssRuns,[]);
+});

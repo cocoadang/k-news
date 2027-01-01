@@ -15,7 +15,16 @@ export function createOpsHealthRouter(getRuntime: () => CeoRuntime) {
         const { freeVideoStatus } = await import('./wallstreet/managedFreeVideo.mjs');
         const videoCheck = freeVideoStatus();
         let logs: any[] = [];
-        try { logs = await firestoreRepo.getLogs(200); } catch { logs = []; }
+        // Reserve 12 of the existing 200 reads for six-hour collection runs.
+        // High-volume noise exclusions used to evict the prior cycle.
+        const dbForRss=getIsFirestoreAvailable()?initFirestore():null;
+        const recentLimit=dbForRss?188:200;
+        let rssLogs:any[]=[];
+        try { logs = await firestoreRepo.getLogs(recentLimit); } catch { logs = []; }
+        if(dbForRss)try{
+          const snap=await dbForRss.collection('logs').orderBy('rssAt','desc').limit(12).get();
+          rssLogs=snap.docs.map(d=>d.data());
+        }catch{/* still expose recent runs, never invent missing slots */}
         if (!logs.length) logs = db.getLogs(200);
         const analysisHistory = await readAnalysisWindows(getIsFirestoreAvailable() ? initFirestore() : null);
         let youtube: any = null;
@@ -36,7 +45,7 @@ export function createOpsHealthRouter(getRuntime: () => CeoRuntime) {
           reviewRequired:events.filter(e=>(e.analysisStatus==='failed'&&!mayResumeAnalysis(e))||['inflight','review_required'].includes(e.analysisAutoRetry?.status||'')).length,
           recovered:events.filter(e=>e.analysisAutoRetry?.status==='recovered').length};
         const freeVideo = await videoCheck;
-        opsHealthCache = { at: lastPollTime && analysisHistory.state==='available' && (!wallstreetConfig.captionPipeline || youtube?.videos) ? Date.now() : 0, body: buildOpsHealth({ lastPollTime, logs, youtube, ko, config: wallstreetConfig, analysisRecovery, analysisHistory }) };
+        opsHealthCache = { at: lastPollTime && analysisHistory.state==='available' && (!wallstreetConfig.captionPipeline || youtube?.videos) ? Date.now() : 0, body: buildOpsHealth({ lastPollTime, logs, rssLogs, recentLimit, youtube, ko, config: wallstreetConfig, analysisRecovery, analysisHistory }) };
         if (opsHealthCache.body.youtube?.captionPipeline) opsHealthCache.body.youtube.captionPipeline.freeVideo = freeVideo;
       }
       const body = opsHealthCache.body;

@@ -170,9 +170,21 @@ function googleBreakdown(total,details){
   return {googleErrors,...(googleSkipped<=total?{googleAttempted:total-googleSkipped,googleSkipped}:{})};
 }
 
+function feedResults(details) {
+  if(!Array.isArray(details?.outcomes))return {};
+  const outcomes=[];
+  for(const row of details.outcomes.slice(0,64)){
+    if(!row||!['aapl','amzn','googl','ant','msft','avgo','spacex','nvda','tsla','meta','all'].includes(row.company)||
+      !['investment','company','macro','backup'].includes(row.kind)||count(row.items)===null||
+      (row.status!=='ok'&&!(typeof row.status==='string'&&Object.hasOwn(rssCounts({[row.status]:1}),row.status))))continue;
+    outcomes.push({company:row.company,kind:row.kind,status:row.status,items:row.items});
+  }
+  return {outcomes};
+}
 function parseRss(log) {
   const m = /^\[RSS\] 피드 실패 (\d+)\/(\d+)곳 · 잘못된 기사 형식 (\d+)건 · Google 뉴스 실패 (\d+)\/(\d+)곳 · 재시도 (\d+)곳$/.exec(log?.message);
   return m ? { at: log.timestamp, failed: +m[1], total: +m[2], malformed: +m[3],
+    ...feedResults(log.details),
     googleFailed: +m[4], googleTotal: +m[5], retries: +m[6],
     ...(log.details?.googleErrors ? googleBreakdown(+m[5],log.details.googleErrors) : {}),
     ...(log.details?.backup ? {backup:{...Object.fromEntries(['total','failed','read','accepted']
@@ -217,7 +229,7 @@ function summaryDiag(r) {
     retried: !!r.summaryRetried, laterRunRetried: !!r.summaryLaterRunRetried };
 }
 
-export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [], youtube = null, ko = null, config = {}, analysisRecovery = null, analysisHistory = null } = {}) {
+export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [], rssLogs = [], recentLimit=200, youtube = null, ko = null, config = {}, analysisRecovery = null, analysisHistory = null } = {}) {
   const issues = [];
   if(config.captionPipeline===true && !youtube?.videos)issues.push('유튜브 수집 상태 조회 불가');
   if(analysisHistory && analysisHistory.state!=='available')issues.push('뉴스 분석 이력 조회 불가');
@@ -234,7 +246,10 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
   const pollAgeH = lastPollTime ? (now - Date.parse(lastPollTime)) / H : null;
   if (pollAgeH == null) issues.push('마지막 뉴스 수집 완료 시각을 확인할 수 없음');
   else if (pollAgeH > 6.5) issues.push('마지막 뉴스 수집 완료 후 6시간 30분 초과');
-  const lastRss = parseRss(sorted.find(l => l.message.startsWith('[RSS]')));
+  const rssRuns=[...new Map([...sorted,...rssLogs].filter(l=>typeof l?.message==='string'&&
+    Number.isFinite(Date.parse(l.timestamp)) && Date.parse(l.timestamp)<=now && l.message.startsWith('[RSS]'))
+    .map(parseRss).filter(Boolean).map(row=>[row.at,row])).values()].sort(desc).slice(0,12);
+  const lastRss = rssRuns[0]??null;
   if (lastRss?.total && lastRss.failed === lastRss.total) issues.push(`뉴스 RSS 피드 ${lastRss.total}곳 전체 수집 실패`);
   else if (lastRss?.googleTotal && lastRss.googleFailed === lastRss.googleTotal) {
     issues.push(`Google 뉴스 RSS 피드 ${lastRss.googleTotal}곳 전체 수집 실패`);
@@ -261,6 +276,7 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     else if (a) runs.push({ at: l.timestamp, kind: 'analysis_only', ...a });
   }
   const { historyCoverage, budgetWindows } = mergeHistory(now, sorted, analysisHistory, runs, budgetRuns);
+  historyCoverage.logLimitReached=sorted.length>=recentLimit;
   if (reportLog?.level === 'warn' && now - Date.parse(reportLog.timestamp) < 26 * H) {
     // The live queue below already reports both video counts. Replaying a
     // previous tally here would leave recovered episodes in the active alerts.
@@ -396,7 +412,7 @@ export function buildOpsHealth({ now = Date.now(), lastPollTime = null, logs = [
     news: {
       automaticRetry: analysisRecovery,
       lastPollTime, pollAgeHours: pollAgeH == null ? null : Math.round(pollAgeH * 10) / 10,
-      lastCycle: cycleLog ? { at: cycleLog.timestamp, ...parseCycle(cycleLog.message) } : null, lastRss,
+      lastCycle: cycleLog ? { at: cycleLog.timestamp, ...parseCycle(cycleLog.message) } : null, lastRss, rssRuns,
       lastStatusReport: reportLog ? { at: reportLog.timestamp, level: reportLog.level, warning: reportWarn, text: reportText.slice(0, 600) } : null,
       // Both data sources are bounded. Preserve older scheduled receipts even with many newer log entries.
       analysisRuns: historyCoverage.receipts ? runs : runs.slice(0, 48),

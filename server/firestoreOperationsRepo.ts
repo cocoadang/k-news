@@ -51,7 +51,9 @@ export const firestoreOperationsRepo = {
     const db = initFirestore();
     if (!db) return;
     try {
-      await db.collection('logs').doc(log.id).set(sanitizeForFirestore(log));
+      // Sparse timestamp on the existing document, no additional write.
+      const entry=log.module==='Collector' && log.message.startsWith('[RSS]')?{...log,rssAt:log.timestamp}:log;
+      await db.collection('logs').doc(log.id).set(sanitizeForFirestore(entry));
     } catch (e: any) {
       handleFirestoreError('addLog', e);
     }

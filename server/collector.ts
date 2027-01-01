@@ -367,7 +367,7 @@ export function matchCompaniesForArticle(
  * combining searchKeywords and coreBusinesses with strategic investment triggers.
  * (e.g. `Apple ("Vision Pro" OR "Apple Intelligence" OR Services) (revenue OR earnings OR capex OR deal OR contract OR antitrust) when:2d`)
  */
-function buildCompanyInvestmentQuery(comp: CompanyProfile): string {
+export function buildCompanyInvestmentQuery(comp: CompanyProfile): string {
   // 1. Company Identity Clause
   let companyClause: string;
   if (comp.id === 'googl' || comp.name.toLowerCase().includes('google') || comp.name.toLowerCase().includes('alphabet')) {
@@ -413,9 +413,20 @@ function buildCompanyInvestmentQuery(comp: CompanyProfile): string {
     }
   }
 
+  // This feed targets US English. Never require Korean phrases from the
+  // dashboard as mandatory English news keywords.
+  const fallback:Record<string,string[]> = {
+    nvda:['GPU','chips','data center'],msft:['Azure','Copilot','cloud'],
+    googl:['Gemini','Waymo','cloud'],tsla:['Cybercab','Robotaxi','Optimus'],
+    spacex:['Starship','Starlink','launch'],
+  };
+  const english=focusItems.filter(t=>/^[a-z0-9][a-z0-9 .-]*$/i.test(t));
+  for(const term of fallback[comp.id]||[]){
+    if(english.length<3&&!english.some(t=>t.toLowerCase()===term.toLowerCase()))english.push(term);
+  }
   let focusClause = '';
-  if (focusItems.length > 0) {
-    const formattedTerms = focusItems.map(term => term.includes(' ') ? `"${term}"` : term).join(' OR ');
+  if (english.length > 0) {
+    const formattedTerms = english.map(term => term.includes(' ') ? `"${term}"` : term).join(' OR ');
     focusClause = `(${formattedTerms}) `;
   }
 
@@ -502,6 +513,13 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
   const backupErrors: Record<string,number> = {};
   const record = (counts:Record<string,number>, reason:string) => { counts[reason]=(counts[reason]||0)+1; };
   const emptyGoogle=new Set<string>();
+  const outcomes:{company:string;kind:string;status:string;items:number}[]=[];
+  const recordFeed=(feed:FeedItemTarget,status:string,items=0)=>{
+    if(!isGoogle(feed)&&!feed.backup)return;
+    const kind=feed.backup?'backup':!feed.companyId?'macro':
+      feed.name.endsWith('High-Yield Intelligence')?'investment':'company';
+    outcomes.push({company:feed.companyId||'all',kind,status,items});
+  };
   let backupAccepted=0, backupFailed=0, backupRead=0;
   const limitedHosts = new Set<string>();
   const until=Date.now()+45_000;
@@ -546,7 +564,7 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
       const items = feedResult.items || [];
       totalFetched += items.length;
       if(!items.length){
-        if(isGoogle(feed) && feed.companyId){emptyGoogle.add(feed.companyId);record(googleErrors,'empty_feed');}
+        if(isGoogle(feed)){if(feed.companyId)emptyGoogle.add(feed.companyId);record(googleErrors,'empty_feed');}
         if(feed.backup)record(backupErrors,'empty_feed');
       }
 
@@ -627,7 +645,10 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
         // Match against enabled companies
         const { matchedCompanyIds } = matchCompaniesForArticle(cleanTitle, snippet, enabledCompanies);
 
-        if (feed.backup && (!feed.companyId || !matchedCompanyIds.includes(feed.companyId))) continue;
+        // Broad search hits need actual company evidence even when the search
+        // engine expands a query. Never attach an unrelated ticker by default.
+        if ((feed.backup || (isGoogle(feed) && feed.companyId && feed.sourceType==='news_aggregator')) &&
+            (!feed.companyId || !matchedCompanyIds.includes(feed.companyId))) continue;
         // If feed is company-specific, ensure it is matched
         if (feed.companyId && !matchedCompanyIds.includes(feed.companyId)) {
           matchedCompanyIds.push(feed.companyId);
@@ -680,8 +701,10 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
         newRelevantArticles.push(rawArticle);
         if (feed.backup) backupAccepted++;
       }
+      recordFeed(feed,items.length?'ok':'empty_feed',items.length);
     } catch (err: unknown) {
       const code = phase === 'read' ? failureReason(err) : 'item_processing';
+      recordFeed(feed,code);
       if (feed.backup) { backupFailed++; record(backupErrors,code); }
       else {
         failedFeeds.push(feed);
@@ -699,6 +722,7 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
       if (reason) {
         failedFeeds.push(feed);
         record(googleErrors,reason);
+        recordFeed(feed,reason);
         return;
       }
       await collectFeed(feed);
@@ -711,7 +735,9 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
   await pool(backups, 2, async feed => {
     if (limitedHosts.has('www.bing.com') || Date.now() >= backupUntil) {
       backupFailed++;
-      record(backupErrors,limitedHosts.has('www.bing.com')?'paused_429':'deadline');
+      const reason=limitedHosts.has('www.bing.com')?'paused_429':'deadline';
+      record(backupErrors,reason);
+      recordFeed(feed,reason);
       return;
     }
     await collectFeed(feed);
@@ -722,7 +748,7 @@ export async function collectNewArticles(): Promise<{ totalFetched: number; newR
   const allFailed = failedFeeds.length === feeds.length && !newRelevantArticles.length;
   db.addLog('Collector', allFailed ? 'error' : failedFeeds.length || malformed ? 'warn' : 'info',
     `[RSS] 피드 실패 ${failedFeeds.length}/${feeds.length}곳 · 잘못된 기사 형식 ${malformed}건 · Google 뉴스 실패 ${googleFailed}/${googleFeeds}곳 · 재시도 ${retries}곳`,
-    {failedFeeds: failedFeeds.map(feed => feed.name).sort().slice(0, 10), malformed, googleErrors,
+    {failedFeeds: failedFeeds.map(feed => feed.name).sort().slice(0, 10), malformed, googleErrors, outcomes,
       backup:{total:backups.length, failed:backupFailed, read:backupRead, accepted:backupAccepted, errors:backupErrors}});
   if (allFailed) {
     // Let the scheduler mark this slot failed, without advancing lastPollTime.

@@ -35,7 +35,7 @@ export const OFFICIAL_AND_REGULATORY_FEEDS: OfficialFeedSource[] = [
   {
     id: 'faa-news',
     name: 'FAA Press Releases & Licensing',
-    url: 'https://www.faa.gov/newsroom/press_releases/rss.xml',
+    url: 'https://www.faa.gov/newsroom/press_releases/rss',
     type: 'agency_regulatory',
     companyId: 'spacex',
     credibilityScore: 10,
@@ -96,15 +96,18 @@ export function getCompanyOfficialQueries(company: CompanyProfile): OfficialFeed
   const newsroom = rankedCompanyNewsrooms.get(company.id);
 
   if (newsroom) {
-    const query = encodeURIComponent(`site:${newsroom} when:3d`);
+    // Preserve the newsroom and include tightly scoped announcements from
+    // other publishers in the same query. These require company matching.
+    const brand=company.id==='ant'?'Anthropic':company.name.split('/')[0].trim().replace(/"/g,'');
+    const query = encodeURIComponent(`site:${newsroom} OR ("${brand}" (announces OR unveils OR launches)) when:3d`);
     return [{
       id: `${company.id}-official-query`,
-      name: `${company.name} Official Newsroom`,
+      name: `${company.name} Newsroom & Announcements`,
       url: `https://news.google.com/rss/search?q=${query}&hl=en-US&gl=US&ceid=US:en`,
-      type: 'official_announcement',
+      type: 'news_aggregator',
       companyId: company.id,
-      credibilityScore: 10,
-      description: `${company.name} 공식 발표`,
+      credibilityScore: 9,
+      description: `${company.name} 공식 발표 및 관련 보도`,
     }];
   }
 
@@ -112,8 +115,8 @@ export function getCompanyOfficialQueries(company: CompanyProfile): OfficialFeed
     list.push({
       id: 'spacex-official-query',
       name: 'SpaceX Official & Starship Flight Updates',
-      url: 'https://news.google.com/rss/search?q=(site:spacex.com+OR+"SpaceX"+(Starship+OR+Starlink+OR+Starshield+OR+Falcon+OR+FAA+OR+NASA+OR+Pentagon))+when:3d&hl=en-US&gl=US&ceid=US:en',
-      type: 'official_announcement',
+      url: 'https://news.google.com/rss/search?q=site:spacex.com+OR+(site:faa.gov+SpaceX)+OR+(SpaceX+(Starship+OR+Starlink+OR+Falcon+OR+FAA+OR+NASA+OR+Pentagon))+when:3d&hl=en-US&gl=US&ceid=US:en',
+      type: 'news_aggregator',
       companyId: 'spacex',
       credibilityScore: 10,
       description: 'SpaceX 공식 발표 및 주요 항공우주 기관 계약',
@@ -131,9 +134,9 @@ export function getCompanyOfficialQueries(company: CompanyProfile): OfficialFeed
   } else if (company.id === 'googl') {
     list.push({
       id: 'alphabet-ir-query',
-      name: 'Alphabet IR & Cloud Regulatory',
-      url: 'https://news.google.com/rss/search?q=(site:abc.xyz+OR+"Alphabet"+OR+"Google"+(Gemini+OR+DeepMind+OR+Cloud+OR+TPU+OR+Waymo+OR+DOJ+OR+Antitrust))+when:3d&hl=en-US&gl=US&ceid=US:en',
-      type: 'investor_relations',
+      name: 'Alphabet Financial & Cloud Regulatory',
+      url: 'https://news.google.com/rss/search?q=("Google+Cloud"+OR+Alphabet)+(earnings+OR+revenue+OR+DOJ+OR+antitrust+OR+capex+OR+Waymo)+when:3d&hl=en-US&gl=US&ceid=US:en',
+      type: 'news_aggregator',
       companyId: 'googl',
       credibilityScore: 10,
       description: 'Alphabet IR 및 Google AI/클라우드/반독점 주요 동향',

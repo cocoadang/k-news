@@ -480,6 +480,8 @@ export class CeoRuntime {
       const r = secArticle(e, bytes);
       if (r.ok === false) { hold(r.reason); continue; } // 해시 불일치 등: 기사로 쓰지 않음 → 이전 기록은 not_rechecked
       rep.ok = true; rep.withBody = 1;
+      rep.secVerification = r.verification;
+      rep.secRawSha256 = r.sha256;
       articles.push({ ...r.article, articleId: id });
       const check = extractSecQuotes(e, r.article.body);
       if (check.rejected.length) rep.rejectedQuotes = check.rejected;

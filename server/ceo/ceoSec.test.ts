@@ -249,7 +249,23 @@ async function main() {
     assert.ok(!JSON.stringify(CURATED_SEC_EXHIBITS).includes(PC_TODO));
   });
 
-  await test('Only the precise SEC trailer is recognized for diagnostics, without authorizing a new digest',()=>{
+  await test('One public SEC copy per matching old/new URL key without reviving removed evidence',async()=>{
+    const {visibleStatements}=await import('./history');
+    const {computeUrlHash,legacyUrlHash}=await import('../articleIdentity');
+    const base=(await buildSec(ENTRY_B,HTML_B)).statements[0];
+    const url=CURATED_SEC_EXHIBITS[1].url;
+    const row=(articleId:string)=>({key:articleId,articleId,statement:{...base,evidence:[{...base.evidence[0],url,articleId}]},
+      status:'not_rechecked' as const,firstVerifiedAt:'2026-11-01',lastVerifiedAt:'2026-11-01',lastCheckedAt:'2026-11-01'});
+    const old=row(legacyUrlHash(url)),fresh=row(computeUrlHash(url));
+    assert.notEqual(old.articleId,fresh.articleId);
+    assert.equal(visibleStatements([old]).length,1);
+    assert.equal(visibleStatements([old,fresh]).length,1);
+    assert.equal(visibleStatements([old,fresh,fresh]).length,2);
+    assert.equal(visibleStatements([old,{...fresh,status:'source_removed'}]).length,0);
+    assert.equal(visibleStatements([old,{...fresh,statement:{...fresh.statement,personId:'other'}}]).length,2);
+  });
+
+  await test('Only the precise SEC trailer is recognized and unknown content stays on hold',()=>{
     const end='</BODY>\n</HTML>\n</TEXT>\n</DOCUMENT>\n';
     const source=(path:string)=>'<script type="text/javascript"  src="/'+path+'"></script>';
     const one=bytesOf('body'+source('test/123456789')+end);

@@ -1,6 +1,6 @@
 import test, {type TestContext} from 'node:test';
 import Parser from 'rss-parser';
-import { collectNewArticles } from './collector';
+import { collectNewArticles, buildCompanyInvestmentQuery } from './collector';
 import { getCollectionSlot } from './collectionSchedule';
 import assert from 'node:assert';
 import crypto from 'node:crypto';
@@ -2848,4 +2848,14 @@ test('RSS spaces Google starts, rotates company priority and stops queued reques
   assert.equal(at,2500);
   const pending=googleGate(9000,()=>stop,()=>at,async()=>{stop=true;});
   assert.deepEqual(await Promise.all([pending(),pending(),pending()]),[null,'paused_429','paused_429']);
+});
+
+test('English news searches avoid mandatory Korean terms and retain business context',async()=>{
+ const company=INITIAL_COMPANIES.find(c=>c.id==='nvda')!;
+ const q=buildCompanyInvestmentQuery({...company,coreBusinesses:['중국 AI 칩 시장','앱','고객 통제'],searchKeywords:[]});
+ assert.doesNotMatch(q,/[가-힣]/);
+ assert.match(q,/GPU OR chips/);
+ assert.match(q,/earnings/);
+ const {backupFeed}=await import('./rssRecovery');
+ assert.equal(new URL(backupFeed({...company,id:'googl'}).url).searchParams.get('q'),'Google');
 });

@@ -109,6 +109,23 @@ async function main() {
     assert.equal(held?.since,previous.refreshedAt);
     assert.equal(teslaCooldown(sources[0].feedUrl,{refreshedAt:new Date(now+3600000).toISOString(),sources:[{...sources[0],held}]},now+86400000),undefined);
   });
+  await test('Tesla IR hold transfers only unused company slots to the official EDGAR backlog',async()=>{
+    const {DISCOVERY_PROVIDERS,loadDiscoveredArticles}=await import('./officialSource');
+    const {TESLA_INDEX}=await import('./teslaEdgar');
+    const now=Date.parse('2027-01-01T00:00:00Z');
+    const providers=DISCOVERY_PROVIDERS.filter(p=>p.id==='tesla'||p.id==='tesla-sec');
+    const report={feedName:'Tesla',feedUrl:'https://ir.tesla.com/press',ok:false,error:'HTTP 403',itemsInFeed:0,matchedExisting:0,withBody:0};
+    let direct=0,docs=0;
+    const pending=Array.from({length:9},(_,i)=>({url:'https://www.sec.gov/Archives/edgar/data/1318605/00000000000000000'+i+'/tsla-20261101.htm',filedAt:'2026-11-01'}));
+    const result=await loadDiscoveredArticles({providers,now:()=>now,deadline:now+85000,existing:[],parseFeed:async()=>[],
+      previousSources:{refreshedAt:new Date(now-3600000).toISOString(),sources:[report]},
+      previous:{version:1,streams:{'tesla-sec':{pending,checked:{},indexes:[],updatedAt:now,edgarIndex:true}}},
+      fetchText:async()=>{direct++;return '';},fetchSecText:async()=>{docs++;return '<html></html>';}});
+    assert.equal(direct,0);
+    assert.equal(docs,6);
+    assert.equal(result.reports.find(r=>r.feedUrl===TESLA_INDEX)?.itemsInFeed,3);
+    assert.ok(result.reports.find(r=>r.feedUrl===report.feedUrl)?.held);
+  });
   // ---------------------------------------------------------------- 기본 부품
   await test('B1 기사 ID = 기존 computeUrlHash와 같은 규칙 (복제본 동일성)', async () => {
     const { computeUrlHash } = await import('../firestore');

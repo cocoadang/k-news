@@ -6,7 +6,7 @@
  *   한 FONT에 여러 턴이 들어 있고, 화자 표기는 대문자 'ELON MUSK:' 형식(이름 내부 공백, 콜론 앞 공백 0, 뒤 1).
  *
  * 바이트 단계 (secArticle, 원본 바이트 — 먼저 확인):
- * - 원본 크기·SHA256이 사람이 확인한 고정본과 같아야 함. 다르면 '재검토 필요' 보류(인용 만들지 않음, 이전 확인 기록은 지우지 않음)
+ * - 원본 크기·SHA256 대조. 검증된 두 문서에 한해 마지막 외부 스크립트 하나를 제외한 전 바이트의 고정 해시도 대조. 그 밖의 변경은 보류
  * - UTF-8 엄격 디코딩
  * - <img>(대소문자 무관) 파일명으로 페이지를 나누고, 각 이미지 바로 뒤 텍스트층(다음 이미지 전까지)을 그 페이지 텍스트로 봄
  * - 도입·Exhibit B 시작·인용 이미지가 각각 문서에 정확히 1번, 순서는 도입 ≤ Exhibit B 시작 < 인용 페이지(Exhibit A 범위 제외)
@@ -142,7 +142,7 @@ export const CURATED_SEC_EXHIBITS: CuratedSecExhibit[] = [
 ];
 
 /** 고정 항목이 바뀌면 추출기 버전이 바뀌어 다시 추출 */
-export const SEC_HASH = shortHash('sec-3' + JSON.stringify(CURATED_SEC_EXHIBITS));
+export const SEC_HASH = shortHash('sec-4' + JSON.stringify(CURATED_SEC_EXHIBITS));
 
 /** 운영 요청 가능 여부: PC 실원문 통과 확인 + 미확인 표시 없음 */
 export function secReady(e: CuratedSecExhibit): { ok: true } | { ok: false; reason: string } {
@@ -176,36 +176,46 @@ export function secPages(html: string): { file: string; text: string }[] {
   return out;
 }
 
-// Diagnostic only. An unreviewed raw digest still fails even if the only
-// difference is the path of the trailing script injected by the host.
+// Only these two reviewed SEC documents have a second, script-free pin.
+// Never run or parse the substituted tag. No text or whitespace normalization.
 function trailerOnly(e:CuratedSecExhibit,bytes:Uint8Array){
   const known:Record<string,string>={
     'sec-fwp-cfointerview-exb':'9857e8d61ad6a27a47447ffe4fcde621767db178819ada33ff4c99827ab3783b',
     'sec-eu-interviewtranscript06-exb':'71315429d9f70ccedf42147ce3cec180bf2fc1b44b8de85d3de3444ca69190d1',
   };
-  return !!known[e.secId] && trailerDigest(bytes)===known[e.secId];
+  const pinned=CURATED_SEC_EXHIBITS.find(x=>x.secId===e.secId);
+  if(!pinned || !e.pcConfirmed || e.url!==pinned.url || e.rawSha256!==pinned.rawSha256 || e.rawBytes!==pinned.rawBytes)return;
+  const body=withoutTrailer(bytes);
+  if(!body || !known[e.secId] || crypto.createHash('sha256').update(body).digest('hex')!==known[e.secId])return;
+  return {body,digest:known[e.secId]};
 }
 
 export function trailerDigest(bytes:Uint8Array){
-  const tail=Buffer.from(bytes.subarray(-512)).toString('latin1');
-  const match=/<script type="text\/javascript" {1,2}src="\/[A-Za-z0-9_/-]{10,300}"><\/script>(?=<\/BODY>\n<\/HTML>\n<\/TEXT>\n<\/DOCUMENT>\n$)/.exec(tail);
-  if(!match)return undefined;
-  const pos=bytes.length-tail.length+match.index;
-  return crypto.createHash('sha256').update(bytes.subarray(0,pos)).update(bytes.subarray(pos+match[0].length)).digest('hex');
+  const clean=withoutTrailer(bytes);
+  return clean && crypto.createHash('sha256').update(clean).digest('hex');
 }
 
-export type SecArticleResult = { ok: true; article: SourceArticle; sha256: string } | { ok: false; reason: string; sha256?: string };
+function withoutTrailer(bytes:Uint8Array){
+  const tail=Buffer.from(bytes.subarray(-512)).toString('latin1');
+  const match=/<script type="text\/javascript" {1,2}src="\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+){1,12}"><\/script>(?=<\/BODY>\n<\/HTML>\n<\/TEXT>\n<\/DOCUMENT>\n$)/.exec(tail);
+  if(!match)return undefined;
+  const pos=bytes.length-tail.length+match.index;
+  return Buffer.concat([bytes.subarray(0,pos),bytes.subarray(pos+match[0].length)]);
+}
+
+export type SecArticleResult = { ok: true; article: SourceArticle; sha256: string; verification: "exact"|"pinned_body" } | { ok: false; reason: string; sha256?: string };
 
 /** 바이트 단계 검증 → 기사(도입·Exhibit B 시작·인용 페이지 텍스트층만). 실패하면 보류 사유 */
 export function secArticle(e: CuratedSecExhibit, bytes: Uint8Array): SecArticleResult {
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
   const reviewedRaw = [{ rawBytes: e.rawBytes, rawSha256: e.rawSha256 }, ...(e.reviewedRawVariants || [])];
-  if (!reviewedRaw.some(v => bytes.byteLength === v.rawBytes && sha256 === v.rawSha256)) {
-    if(trailerOnly(e,bytes))return {ok:false,sha256,reason:'공시 본문 일치, 끝 스크립트 경로 변경 — 원본 재검토 필요, 인용을 만들지 않음'};
+  const exact=reviewedRaw.some(v => bytes.byteLength === v.rawBytes && sha256 === v.rawSha256);
+  const pinned=exact?undefined:trailerOnly(e,bytes);
+  if (!exact&&!pinned) {
     return { ok: false, sha256, reason: `원문 바이트가 사람이 확인한 고정본과 다름(크기 ${bytes.byteLength}/${e.rawBytes}, SHA256 ${sha256.slice(0, 12)}…≠${e.rawSha256.slice(0, 12)}…) — 재검토 필요, 인용을 만들지 않음` };
   }
   let html: string;
-  try { html = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return { ok: false, sha256, reason: 'UTF-8 엄격 디코딩 실패 — 재검토 필요' }; }
+  try { html = new TextDecoder('utf-8', { fatal: true }).decode(pinned?.body??bytes); } catch { return { ok: false, sha256, reason: 'UTF-8 엄격 디코딩 실패 — 재검토 필요' }; }
   const pages = secPages(html);
   const idx = (f: string) => pages.map((p, i) => (p.file === f.toLowerCase() ? i : -1)).filter(i => i >= 0);
   const [intro, start, quote] = [e.introImage, e.exhibitStartImage, e.quoteImage].map(idx);
@@ -216,8 +226,8 @@ export function secArticle(e: CuratedSecExhibit, bytes: Uint8Array): SecArticleR
   if (total !== 1) return { ok: false, sha256, reason: total ? `인용이 문서 텍스트층에 ${total}번 있어 위치를 하나로 정할 수 없음` : '문서 텍스트층에서 인용을 찾지 못함' };
   if (hits[0].i !== quote[0]) return { ok: false, sha256, reason: `인용이 지정 이미지(${e.quoteImage}) 페이지 텍스트층에 있지 않음` };
   const sections = [...new Set([intro[0], start[0], quote[0]])].map(i => `${PAGE_MARK(pages[i].file)}\n${pages[i].text}`);
-  const body = [`SEC EDGAR 제출 문서 · 원본 SHA256 ${sha256}`, ...sections].join('\n');
-  return { ok: true, sha256, article: {
+  const body = [pinned?`SEC EDGAR 제출 문서 · 스크립트 제외 검증본 SHA256 ${pinned.digest}`:`SEC EDGAR 제출 문서 · 원본 SHA256 ${sha256}`, ...sections].join('\n');
+  return { ok: true, sha256, verification:exact?'exact':'pinned_body', article: {
     articleId: '', title: e.title, body, sourceName: `${e.orgName} · ${e.title}`, url: e.url, publishedAt: null,
     topicId: e.topicId, sourceKind: 'sec', secId: e.secId,
   } };

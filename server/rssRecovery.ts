@@ -13,7 +13,7 @@ export function failureReason(error: unknown): string {
 
 // Never promote a search result to a first-party announcement.
 export function backupFeed(company: CompanyProfile) {
-  const term = company.id === 'googl' ? 'Google OR Alphabet' : company.name.split('/')[0].trim();
+  const term = company.id === 'googl' ? 'Google' : company.name.split('/')[0].trim();
   return {name:'Bing News - '+company.name, url:'https://www.bing.com/news/search?format=rss&setlang=en-US&cc=US&q='+encodeURIComponent(term),
     sourceType:'news_aggregator' as const, defaultCredibility: 7, companyId:company.id, backup:true};
 }
